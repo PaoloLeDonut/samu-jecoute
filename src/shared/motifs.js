@@ -188,6 +188,9 @@ const CONSIGNES = [
   c('aerer', 'Aérer, évacuer', 'Ouvrez grand les fenêtres et sortez tout le monde dehors, tout de suite. Ne touchez à aucun interrupteur.', 'D\'accord, on sort tous !'),
   c('jeun', 'Ne rien donner', 'Ne lui donnez rien à boire ni à manger, aucun médicament.', 'D\'accord.'),
   c('calme', 'Calmer, respirer lentement', 'Asseyez la personne au calme et respirez lentement avec elle : on inspire… on souffle doucement…', 'D\'accord, on respire doucement…'),
+  c('urgences_moyens', 'Urgences par ses propres moyens', 'Vous pouvez l\'emmener aux urgences par vos propres moyens. Ne conduisez pas vous-même si vous êtes le patient : faites-vous accompagner.', 'D\'accord, on y va avec la voiture.'),
+  c('medecin_traitant', 'Contacter le médecin traitant', 'Contactez votre médecin traitant pour un rendez-vous, aujourd\'hui ou demain. Rappelez le 15 si ça s\'aggrave.', 'D\'accord, j\'appelle le docteur.'),
+  c('mmg', 'Maison médicale de garde', 'Rendez-vous à la maison médicale de garde la plus proche, sans rendez-vous, ce soir. Rappelez le 15 si ça s\'aggrave.', 'D\'accord, on y va.'),
   c('accueil', 'Préparer l\'accueil des secours', 'Ouvrez la porte, allumez la lumière, attachez les animaux et envoyez quelqu\'un accueillir les secours.', 'D\'accord, je m\'en occupe.'),
   c('surveiller', 'Surveiller, rappeler si aggravation', 'Restez à côté, surveillez-la, et rappelez le 15 immédiatement si ça s\'aggrave.', 'D\'accord, je vous rappelle si besoin.'),
 ];

@@ -1,5 +1,5 @@
 // Outils communs aux deux fenêtres : horloge, formatage, abonnement à l'état.
-/* global window, document */
+/* global saisieProgiciel, window, document */
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -82,6 +82,55 @@ function moi(etat) {
 }
 const estMR = (etat) => { const op = moi(etat); return !!op && op.fonction === 'MR'; };
 
+// ---- Clavier : son des touches et saisie « progiciel » ----
+
+let audioClavier = null;
+/** Petit clic de clavier mécanique (bruit blanc très court). */
+function sonTouche() {
+  try {
+    audioClavier = audioClavier || new AudioContext();
+    const ctx = audioClavier;
+    const duree = 0.025;
+    const tampon = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duree), ctx.sampleRate);
+    const d = tampon.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+    const source = ctx.createBufferSource();
+    source.buffer = tampon;
+    source.playbackRate.value = 0.85 + Math.random() * 0.3;
+    const filtre = ctx.createBiquadFilter();
+    filtre.type = 'bandpass';
+    filtre.frequency.value = 1800 + Math.random() * 1200;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.35;
+    source.connect(filtre).connect(gain).connect(ctx.destination);
+    source.start();
+  } catch {
+    // pas de son disponible : tant pis
+  }
+}
+document.addEventListener('keydown', (e) => {
+  if (e.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+  sonTouche();
+}, true);
+
+/** Champs où l'on tape du texte (pas les mots de passe ni les nombres). */
+const estChampTexte = (el) => (el.tagName === 'TEXTAREA'
+  || (el.tagName === 'INPUT' && ['text', 'search', ''].includes(el.getAttribute('type') || '')));
+
+// Tout ce qui est tapé passe en majuscules, accents « cassés » (BÃ‰ZIERS).
+// En phase de capture : les autres écouteurs reçoivent déjà le texte converti.
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!e.isTrusted || !estChampTexte(el) || e.isComposing) return;
+  const v = el.value;
+  const curseur = el.selectionStart ?? v.length;
+  const avant = saisieProgiciel(v.slice(0, curseur));
+  const apres = saisieProgiciel(v.slice(curseur));
+  if (avant + apres === v) return;
+  el.value = avant + apres;
+  el.setSelectionRange(avant.length, avant.length);
+}, true);
+
 /** Barre du haut : « NOM Prénom - Fonction », mode de jeu et joueurs connectés. */
 function majBarreTitre(etat) {
   const op = moi(etat);
@@ -91,10 +140,18 @@ function majBarreTitre(etat) {
   let mode = '';
   if (INFOS && INFOS.mode === 'heberger') mode = ` — Hôte de la partie (${(INFOS.adresses || []).map((a) => `${a}:${INFOS.port}`).join(', ')})`;
   else if (INFOS && INFOS.mode === 'rejoindre') mode = ` — En réseau (${INFOS.adresse})`;
-  if (connectes.length > 1) mode += ` — ${connectes.length} opérateurs connectés`;
   const texte = `${(op.nom || '').toUpperCase()} ${op.prenom || ''} - ${fonction}${mode}`;
-  document.querySelectorAll('.barre-titre .operateur').forEach((el) => {
-    if (el.textContent !== texte) el.textContent = texte;
+  const nb = (f) => connectes.filter((o) => o.fonction === f).length;
+  const textes = {
+    '.barre-titre .operateur': texte,
+    '.barre-titre .effectifs': `${nb('ARM')} ARM - ${nb('MR')} MR`,
+    '.barre-etat .poste': `Poste : ${op.poste || '—'}`,
+  };
+  for (const [sel, t] of Object.entries(textes)) {
+    document.querySelectorAll(sel).forEach((el) => { if (el.textContent !== t) el.textContent = t; });
+  }
+  document.querySelectorAll('.barre-titre .effectifs').forEach((el) => {
+    el.title = connectes.map((o) => `${o.poste || ''}  ${(o.nom || '').toUpperCase()} ${o.prenom || ''}`).join('\n');
   });
   document.body.classList.toggle('mode-mr', op.fonction === 'MR');
 }
@@ -189,11 +246,15 @@ function htmlOrientation(d, vehicules) {
     const services = h.services.map((s) => REF.services[s]).join(', ') || 'sans urgences vitales';
     return `<option value="${h.id}">${echapper(h.court)} — ${km.toFixed(0)} km — ${echapper(services)}</option>`;
   }).join('');
+  // Une équipe médicale sur place : accompagne-t-elle le transport ?
+  const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'VLSM'].includes(v.type));
   return `<div class="orientation" data-orientation="${d.id}">
     <b>${echapper(vehicules.map((v) => v.nom).join(' + '))} :</b>
     <select>${options}</select>
     <button type="button" class="btn btn-petit" data-orienter="${d.id}">Transporter</button>
     <button type="button" class="btn btn-petit" data-laisser="${d.id}">Laisser sur place</button>
+    ${medicale ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
+      <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
   </div>`;
 }
 
@@ -206,21 +267,21 @@ function htmlOrientation(d, vehicules) {
 function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) {
   const blocs = [];
   for (const d of dossiers) {
-    const aOrienter = etat.vehicules.filter((v) => v.dossierId === d.id && v.statut === 'bilan');
+    const aOrienter = etat.vehicules.filter((v) => v.dossierId === d.id && ['bilan', 'sur_place'].includes(v.statut));
     const bilans = d.bilans.filter((b) => tous || !b.traite).slice().reverse();
     // Une seule décision d'orientation par dossier, sous le dernier bilan complet.
     const aDecider = bilans.find((b) => b.type === 'complet' && !b.traite);
     for (const b of bilans) {
       const flash = b.type === 'flash';
-      blocs.push(`<div class="bilan ${flash ? 'flash' : ''} ${b.traite ? 'traite' : ''}">
+      blocs.push(`<div class="bilan ${flash ? 'flash' : ''} ${b.niveau || ''} ${b.traite ? 'traite' : ''}">
         <div class="entete-bilan">
-          <span>${formatHeure(b.a, true)} — BILAN ${flash ? 'FLASH' : 'COMPLET'} — ${echapper(b.vehicule)}</span>
+          <span>${formatHeure(b.a, true)} — BILAN ${flash ? 'FLASH' : 'COMPLET'} — ${echapper(b.vehicule)}${b.niveau === 'medical' ? ' (médical)' : b.niveau === 'infirmier' ? ' (infirmier)' : ''}</span>
           ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}
           ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
         <div class="texte-bilan">${echapper(b.texte)}</div>
         ${flash && !b.traite ? '<div><i>Demande de renfort SMUR : engagez un moyen médicalisé depuis le dossier.</i></div>' : ''}
-        ${b === aDecider && aOrienter.length ? htmlOrientation(d, aOrienter) : ''}
+        ${b === aDecider && aOrienter.some((v) => v.statut === 'bilan') ? htmlOrientation(d, aOrienter) : ''}
       </div>`);
     }
   }
@@ -229,20 +290,31 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
 
 /** Comme majHTML, mais conserve les hôpitaux déjà sélectionnés dans les listes. */
 function majHTMLOrientation(el, html) {
-  const choix = new Map([...el.querySelectorAll('[data-orientation] select')]
-    .map((s) => [s.closest('[data-orientation]').dataset.orientation, s.value]));
+  const choix = new Map([...el.querySelectorAll('[data-orientation]')].map((o) => {
+    const c = o.querySelector('[data-smur-transporte]');
+    return [o.dataset.orientation, { hopital: o.querySelector('select').value, smur: c ? c.checked : null }];
+  }));
   majHTML(el, html);
   el.querySelectorAll('[data-orientation]').forEach((o) => {
     const val = choix.get(o.dataset.orientation);
-    if (val) o.querySelector('select').value = val;
+    if (!val) return;
+    o.querySelector('select').value = val.hopital;
+    const c = o.querySelector('[data-smur-transporte]');
+    if (c && val.smur !== null) c.checked = val.smur;
   });
 }
 
 /** Traite les clics sur les boutons d'orientation et de bilan. Renvoie true si traité. */
 function gererClicBilan(b) {
   if (b.dataset.orienter) {
-    const select = b.closest('[data-orientation]').querySelector('select');
-    window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.orienter, hopitalId: select.value });
+    const bloc = b.closest('[data-orientation]');
+    const option = bloc.querySelector('[data-smur-transporte]');
+    window.samu.dispatch({
+      type: 'ORIENTER',
+      dossierId: b.dataset.orienter,
+      hopitalId: bloc.querySelector('select').value,
+      smurTransporte: option ? option.checked : true,
+    });
     return true;
   }
   if (b.dataset.laisser) {

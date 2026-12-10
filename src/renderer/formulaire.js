@@ -1,11 +1,11 @@
 // Formulaire du dossier de régulation, partagé par la fenêtre de prise
 // d'appel et la fenêtre « dossier ». Construit à partir de la description
 // envoyée par le moteur (catalog.ONGLETS_DOSSIER).
-/* global document, echapper */
+/* global document, echapper, reparerAccents */
 
 /** Met en minuscules et retire les accents, pour la recherche. */
 function normaliser(texte) {
-  return String(texte).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return reparerAccents(String(texte)).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
 /**

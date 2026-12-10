@@ -589,7 +589,9 @@ body {
 .bilan.traite { opacity: 0.6; }
 .bilan .entete-bilan { font-weight: bold; color: var(--marine); display: flex; gap: 6px; align-items: center; }
 .bilan.flash .entete-bilan { color: #c00000; }
-.bilan .texte-bilan { margin: 2px 0; }
+.bilan .texte-bilan { margin: 2px 0; white-space: pre-line; user-select: text; }
+.bilan.medical .texte-bilan { font-family: var(--police-mono); }
+.option-transport { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; }
 .orientation { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
 .orientation select { max-width: 330px; }
 .vide-bilans { padding: 6px; color: var(--ombre); font-style: italic; }
@@ -641,3 +643,9 @@ body.connexion { background: var(--marine); }
 
 /* ---- Main courante (fenêtre 2) ---- */
 .main-courante { font-size: 10px; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Saisie en majuscules (style progiciel) ---- */
+input:not([type]), input[type="text"], input[type="search"], textarea { text-transform: uppercase; }
+
+/* ---- Barre du haut : opérateurs connectés ---- */
+.barre-titre .effectifs { margin-left: auto; margin-right: 16px; font-weight: bold; letter-spacing: 1px; }

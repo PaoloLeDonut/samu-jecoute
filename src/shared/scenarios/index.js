@@ -22,6 +22,15 @@ const SCENARIOS = [
   ...require('./familles/divers'),
 ];
 
+// Réponses aux questions ciblées, ajoutées aux scénarios et variantes.
+const CIBLEES = require('./reponses-ciblees');
+for (const s of SCENARIOS) {
+  Object.assign(s.reponses, { ...(CIBLEES[s.id] || {}), ...s.reponses });
+  for (const v of s.variantes) v.reponses = { ...(CIBLEES[`${s.id}/${v.id}`] || {}), ...v.reponses };
+}
+const { QUESTIONS } = require('../catalog');
+const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
+
 function trouverScenario(id) {
   return SCENARIOS.find((s) => s.id === id) || null;
 }
@@ -68,6 +77,7 @@ function reponse(scenarioId, varianteId, questionId, etat = null) {
   return (e.reponses && e.reponses[questionId])
     || (v && v.reponses[questionId])
     || s.reponses[questionId]
+    || DEFAUTS.get(questionId)
     || s.reponseParDefaut;
 }
 
@@ -96,8 +106,20 @@ function effetConsigne(scenarioId, varianteId, etat, consigneId) {
     || (v && v.consignes && v.consignes[consigneId])
     || (s.consignes && s.consignes[consigneId])
     || null;
+  // Réorienter un patient grave sans secours : l'appelant proteste.
+  if (!texte && REORIENTATIONS.includes(consigneId) && estGrave(scenarioId, varianteId, etat)) {
+    return { texte: PROTESTATIONS[consigneId], vers: null };
+  }
   return { texte, vers: null };
 }
+
+// Consignes qui orientent le patient sans envoyer de moyen.
+const REORIENTATIONS = ['urgences_moyens', 'medecin_traitant', 'mmg'];
+const PROTESTATIONS = {
+  urgences_moyens: 'Quoi ?! Mais je ne peux pas l\'emmener, elle est vraiment très mal ! Vous n\'envoyez personne ?',
+  medecin_traitant: 'Le médecin traitant ?! Mais c\'est grave, là, maintenant ! Envoyez quelqu\'un !',
+  mmg: 'La maison médicale ?! Mais on ne peut pas bouger, c\'est trop grave ! Envoyez des secours !',
+};
 
 /** Règle d'aggravation déclenchée après `ecouleS` secondes dans l'état. */
 function regleTemporelle(scenarioId, varianteId, etat, ecouleS) {
