@@ -2,8 +2,18 @@
 // Les interfaces n'ont accès qu'à ces fonctions.
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Identifiant de ce joueur auprès du moteur (donné par le processus principal).
+const arg = process.argv.find((a) => a.startsWith('--operateur='));
+const operateurId = arg ? arg.slice('--operateur='.length) : '';
+
 contextBridge.exposeInMainWorld('samu', {
-  operateurId: 'local',
+  operateurId,
+  /** Écran de connexion : lance la partie ({ nom, prenom, fonction, mode, adresse, port, motDePasse }). */
+  demarrer: (choix) => ipcRenderer.invoke('connexion:demarrer', choix),
+  /** Écran de connexion : port par défaut et adresses de cette machine. */
+  connexionDefaut: () => ipcRenderer.invoke('connexion:defaut'),
+  /** Mode de jeu (solo, hébergement, réseau). */
+  getInfos: () => ipcRenderer.invoke('jeu:infos'),
   /** Envoie une action au moteur, ex. { type: 'APPEL_SUIVANT' }. */
   dispatch: (action) => ipcRenderer.send('jeu:action', action),
   /** Récupère l'état courant du jeu. */
@@ -11,7 +21,7 @@ contextBridge.exposeInMainWorld('samu', {
   /** Données fixes : listes, communes, hôpitaux, types de moyens. */
   getReferentiel: () => ipcRenderer.invoke('jeu:referentiel'),
   /** Propositions d'adresses dans l'Hérault (nécessite Internet). */
-  chercherAdresses: (texte) => ipcRenderer.invoke('geo:adresses', texte),
+  chercherAdresses: (texte, options) => ipcRenderer.invoke('geo:adresses', texte, options),
   /** Ouvre (ou met au premier plan) la fenêtre d'un dossier. */
   ouvrirDossier: (dossierId) => ipcRenderer.send('fenetre:dossier', dossierId),
   /** Appelle cb(etat, evenement) à chaque changement de l'état. */

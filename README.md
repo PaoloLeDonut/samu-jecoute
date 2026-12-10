@@ -22,16 +22,34 @@ GitHub Actions compile l'exe sous Windows et le joint à la Release.
 ## Jouer
 Le jeu se déroule dans l'**Hérault (34)**.
 
+Au lancement, l'écran de connexion demande votre **nom**, votre **prénom** et
+votre **fonction** :
+- **ARM** : vous décrochez les appels, remplissez le dossier, engagez les
+  moyens et transférez au médecin régulateur ;
+- **MR (médecin régulateur)** : vous ne recevez pas d'appels « normaux », seulement
+  ceux transférés en régulation (« Transférer RM »). Ils s'affichent dans la
+  **file de régulation** (fenêtre 1, classés par priorité puis attente, avec le
+  motif, la commune et le résumé de l'ARM) et dans l'onglet *En attente RM* de
+  la fenêtre 2. Vous choisissez celui à **Prendre** / **Réguler**. Seul MR, un ARM
+  automatique décroche les appels et vous les transfère.
+
 - **Fenêtre 1 — Module ARM** : dialogue, dossier à remplir, interrogatoire,
   consignes, carte, moyens engageables.
 - **Fenêtre 2 — Tableau de suivi** : dossiers, carte des moyens, bilans à
   traiter, état des moyens, fil des appels. Avec deux écrans, chaque fenêtre
   s'ouvre sur son écran.
 - Un appel arrive quelques secondes après le lancement, puis toutes les 40 à
-  90 s, depuis une commune de l'Hérault tirée au sort selon sa population.
+  90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
+  tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
+  département (les communes peuplées sortent plus souvent).
+- **55 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+  intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun.
 - **Lieu** : la commune propose les 341 communes du département ; l'adresse
-  propose les adresses de l'Hérault (géocodage IGN, **Internet nécessaire**).
-  Choisir une proposition localise l'intervention sur la carte.
+  propose les adresses de tout l'Hérault (géocodage IGN, **Internet
+  nécessaire**) — une même rue apparaît dans chaque commune où elle existe.
+  Si la commune est déjà saisie, ses adresses sortent en premier. Choisir la
+  commune après l'adresse garde la position précise (ou recherche l'adresse
+  dans la nouvelle commune).
 - **Motif** : liste unique codifiée (ACR01, CARD01, RESP05…), recherche par
   code, libellé ou mots du langage courant.
 - **Consignes** (RCP, DAE, désobstruction, PLS, compression…) : elles ont un
@@ -40,15 +58,21 @@ Le jeu se déroule dans l'**Hérault (34)**.
   Si l'appelant n'est plus en ligne, il rappelle. L'aggravation s'arrête quand
   un moyen arrive sur place.
 - **Moyens** : VSAV et VLSM (SDIS 34), VLM et AR (SMUR), hélicoptère, Dragon,
-  ASSU (seules certaines sociétés sont de garde). Une fois le lieu localisé,
+  ASSU (seules certaines sociétés sont de garde). Dans chaque caserne, une
+  partie des VSAV est indisponible (au moins un reste disponible). Toutes les
+  2 à 4 minutes, des moyens changent : une ASSU prend la garde, une autre la
+  quitte ; un VSAV redevient disponible, un autre part en indisponibilité
+  (dernier changement en bas de la fenêtre 2, la main courante en info-bulle). Une fois le lieu localisé,
   ils sont classés par délai d'arrivée. Cycle : déclenché → en route → sur
   place → bilan → transport → hôpital → retour base. Les délais de
   déclenchement et de trajet sont accélérés ×2.
 - **Bilans** : un moyen non médicalisé auprès d'un patient grave sans SMUR
-  envoie un **bilan flash** (demande de renfort), puis tout moyen envoie un
-  **bilan complet** : on l'oriente vers un hôpital ou on le laisse sur place
-  (fenêtre 2 ou fiche dossier). Le dossier se clôt quand tous les moyens ont
-  fini.
+  envoie un **bilan flash** (demande de renfort), puis un **seul bilan
+  complet** par patient : celui du VLM / VLSM / AR s'il y en a un d'engagé,
+  sinon celui du premier moyen sur place. On oriente alors le patient (une
+  décision pour tous les moyens) : le moyen de transport l'emmène, l'équipe
+  médicale l'accompagne, les autres rentrent ; ou on le laisse sur place. Le
+  dossier se clôt quand tous les moyens ont fini.
 - **Transférer RM** : l'appel part en file d'attente du médecin régulateur.
 - **Fiche dossier** : clic sur un dossier → fenêtre dédiée (modifier,
   contre-appeler, engager un renfort, orienter, clôturer, réouvrir).
@@ -56,18 +80,59 @@ Le jeu se déroule dans l'**Hérault (34)**.
 
 Fond de carte : IGN Plan (Géoplateforme, données ouvertes), via Leaflet.
 
+## Jouer à plusieurs (réseau)
+Une partie en réseau = **un seul moteur de jeu** (sur le PC qui héberge) et
+des joueurs qui s'y connectent : tous voient les mêmes appels, dossiers et
+moyens. Chacun a sa propre fonction (ARM ou MR) : les ARM décrochent et
+transfèrent, les MR régulent.
+
+**Sur un même réseau (maison, salle de formation)**
+1. Sur le PC hôte : lancez le jeu, choisissez **Héberger une partie en
+   réseau** (port 8015 par défaut, mot de passe facultatif). L'adresse à
+   donner aux autres s'affiche sous le choix, et dans la barre de titre
+   (ex. `192.168.1.20:8015`).
+2. Au premier lancement, Windows demande d'autoriser le jeu sur le
+   pare-feu : acceptez pour les **réseaux privés**.
+3. Sur les autres PC : **Rejoindre une partie**, saisissez cette adresse (et le
+   mot de passe s'il y en a un).
+
+**Par Internet**
+- Le plus simple : un réseau privé virtuel gratuit comme
+  [Tailscale](https://tailscale.com) ou [ZeroTier](https://www.zerotier.com).
+  Chaque joueur l'installe et rejoint le même réseau ; on utilise alors
+  l'adresse Tailscale/ZeroTier de l'hôte (`100.x.y.z:8015`). Pas de réglage
+  de box.
+- Sinon : ouvrir (rediriger) le port TCP 8015 de la box de l'hôte vers son
+  PC, et donner l'adresse IP publique. Mettez alors un mot de passe.
+- Ou faire tourner un **serveur dédié** sans fenêtre, sur un PC allumé en
+  permanence ou un petit serveur loué (Node.js 20+) :
+  ```
+  git clone https://github.com/PaoloLeDonut/samu-centre15-sim.git
+  cd samu-centre15-sim
+  npm install --omit=dev
+  npm run serveur -- --port 8015 --mot-de-passe monsecret
+  ```
+  Tous les joueurs choisissent alors **Rejoindre une partie**.
+
+⚠️ Les échanges ne sont pas chiffrés et le mot de passe est la seule
+protection : ne laissez pas un port ouvert sur Internet en dehors des
+parties.
+
 ## Structure
 - `src/shared/engine.js` : moteur de jeu — détient tout l'état, modifié
-  uniquement par des actions (`APPEL_SUIVANT`, `ENGAGER_MOYEN`, `ORIENTER`…).
-  Sans dépendance à Electron : il pourra tourner sur un serveur multijoueur.
+  uniquement par des actions (`APPEL_SUIVANT`, `PRENDRE_REGULATION`,
+  `ORIENTER`…) envoyées au nom d'un opérateur. Sans dépendance à Electron.
 - `src/shared/catalog.js` / `motifs.js` : listes RDR, motifs codifiés,
   consignes, questions.
 - `src/shared/formulaire.js` : onglets et champs du dossier.
-- `src/shared/scenarios/` : un fichier par scénario d'appel, avec ses
-  variantes, leurs bilans et l'évolution du patient (`clinique`).
-- `src/shared/geo/` : communes de l'Hérault et calculs de distance.
+- `src/shared/scenarios/` : scénarios d'appel, leurs variantes, bilans et
+  évolution du patient (`clinique`). `familles/` regroupe les scénarios écrits
+  avec `fabrique.js`, qui complète les réponses banales de l'appelant.
+- `src/shared/geo/` : communes et adresses réelles de l'Hérault, distances.
 - `src/shared/moyens.js` / `hopitaux.js` : flotte et établissements.
-- `src/main/` : processus Electron — fenêtres, liaison interfaces ↔ moteur
-  (IPC), géocodage d'adresses.
+- `src/server/` : serveur multijoueur (WebSocket) et serveur dédié
+  (`npm run serveur`).
+- `src/main/` : processus Electron — connexion, fenêtres, session locale ou
+  réseau (`session.js`), géocodage d'adresses.
 - `src/renderer/` : interfaces (HTML/CSS/JS) ; `vendor/leaflet` : carte.
-- `test/` : tests du moteur (`npm test`).
+- `test/` : tests du moteur et du réseau (`npm test`).

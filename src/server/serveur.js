@@ -1,0 +1,121 @@
+// Serveur multijoueur : un seul moteur de jeu, partagé par tous les
+// joueurs connectés en WebSocket. Chaque joueur reçoit un identifiant
+// d'opérateur ; ses actions passent par engine.dispatch(sonId, action),
+// exactement comme en solo.
+//
+// Protocole (messages JSON) :
+//   client → serveur  { t: 'bonjour', nom, prenom, fonction, motDePasse?, version }
+//                     { t: 'action', action: { type, ... } }
+//   serveur → client  { t: 'bienvenue', operateurId, referentiel, etat }
+//                     { t: 'refus', raison }
+//                     { t: 'etat', etat }            (au plus toutes les 200 ms)
+//                     { t: 'evenement', evenement }  (bilan reçu, etc.)
+
+const os = require('os');
+const { WebSocketServer } = require('ws');
+
+const PORT_PAR_DEFAUT = 8015;
+
+/**
+ * @param {import('../shared/engine').GameEngine} engine
+ * @param {object} [o]
+ * @param {number} [o.port]
+ * @param {string} [o.motDePasse]  si renseigné, exigé des joueurs
+ * @param {number} [o.intervalleMs] délai minimal entre deux envois de l'état
+ * @param {(texte: string) => void} [o.journal]
+ * @returns {Promise<{ port: number, fermer: () => Promise<void>, joueurs: () => Array }>}
+ */
+function demarrerServeur(engine, o = {}) {
+  const intervalleMs = o.intervalleMs ?? 200;
+  const journal = o.journal || (() => {});
+  const wss = new WebSocketServer({ port: o.port ?? PORT_PAR_DEFAUT, maxPayload: 256 * 1024 });
+  const joueurs = new Set();
+  let seq = 0;
+  let minuteur = null;
+
+  const envoyer = (ws, msg) => { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
+  const diffuser = (msg) => { const texte = JSON.stringify(msg); for (const ws of joueurs) envoyer(ws, texte); };
+
+  const surChangement = (evenement) => {
+    if (evenement && evenement.type) diffuser({ t: 'evenement', evenement });
+    if (!minuteur) {
+      minuteur = setTimeout(() => {
+        minuteur = null;
+        diffuser({ t: 'etat', etat: engine.getState() });
+      }, intervalleMs);
+    }
+  };
+  engine.on('change', surChangement);
+
+  wss.on('connection', (ws, req) => {
+    const ip = req.socket.remoteAddress;
+    ws.vivant = true;
+    ws.on('pong', () => { ws.vivant = true; });
+    ws.on('message', (donnees) => {
+      let msg;
+      try { msg = JSON.parse(donnees); } catch { return; }
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.t === 'bonjour' && !ws.operateurId) {
+        if (o.motDePasse && msg.motDePasse !== o.motDePasse) {
+          envoyer(ws, { t: 'refus', raison: 'Mot de passe incorrect.' });
+          ws.close();
+          return;
+        }
+        ws.operateurId = `J${++seq}`;
+        joueurs.add(ws);
+        engine.dispatch(ws.operateurId, {
+          type: 'CONNEXION', nom: msg.nom, prenom: msg.prenom, fonction: msg.fonction,
+        });
+        envoyer(ws, {
+          t: 'bienvenue', operateurId: ws.operateurId, referentiel: engine.getReferentiel(), etat: engine.getState(),
+        });
+        journal(`${msg.prenom || ''} ${msg.nom || ''} (${msg.fonction}) connecté depuis ${ip}`);
+      } else if (msg.t === 'action' && ws.operateurId && msg.action && typeof msg.action.type === 'string') {
+        // Un joueur n'agit qu'en son nom : l'identifiant vient de la connexion.
+        engine.dispatch(ws.operateurId, msg.action);
+      }
+    });
+    ws.on('close', () => {
+      if (!ws.operateurId) return;
+      joueurs.delete(ws);
+      engine.dispatch(ws.operateurId, { type: 'DECONNEXION' });
+      journal(`${ws.operateurId} déconnecté`);
+    });
+    ws.on('error', () => {});
+  });
+
+  // Détecte les joueurs partis sans prévenir (coupure réseau).
+  const battement = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.vivant) { ws.terminate(); continue; }
+      ws.vivant = false;
+      ws.ping();
+    }
+  }, 15000);
+
+  return new Promise((resolve, reject) => {
+    wss.once('error', reject);
+    wss.once('listening', () => {
+      resolve({
+        port: wss.address().port,
+        joueurs: () => [...joueurs].map((ws) => ws.operateurId),
+        fermer: () => new Promise((fin) => {
+          clearInterval(battement);
+          clearTimeout(minuteur);
+          engine.off('change', surChangement);
+          for (const ws of wss.clients) ws.terminate();
+          wss.close(() => fin());
+        }),
+      });
+    });
+  });
+}
+
+/** Adresses IPv4 de cette machine sur le réseau local. */
+function adressesLocales() {
+  return Object.values(os.networkInterfaces()).flat()
+    .filter((a) => a && a.family === 'IPv4' && !a.internal)
+    .map((a) => a.address);
+}
+
+module.exports = { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT };

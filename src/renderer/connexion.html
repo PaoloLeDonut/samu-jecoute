@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>REGUL15 - Connexion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="connexion">
+  <header class="barre-titre">
+    <span class="operateur">REGUL15 — Identification</span>
+    <span class="horloge" data-horloge></span>
+  </header>
+  <form id="form" class="panneau cadre-connexion" autocomplete="off">
+    <div class="logo-connexion">SAMU 34 — Centre 15</div>
+    <fieldset>
+      <legend>Opérateur</legend>
+      <label class="ligne-connexion"><span>Nom</span><input id="nom" maxlength="40" required></label>
+      <label class="ligne-connexion"><span>Prénom</span><input id="prenom" maxlength="40" required></label>
+      <div class="ligne-connexion"><span>Fonction</span>
+        <label><input type="radio" name="fonction" value="ARM" checked> ARM — assistant de régulation</label>
+      </div>
+      <div class="ligne-connexion"><span></span>
+        <label><input type="radio" name="fonction" value="MR"> MR — médecin régulateur</label>
+      </div>
+      <p class="aide-connexion" id="aide-fonction"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Partie</legend>
+      <div class="ligne-connexion"><span></span><label><input type="radio" name="mode" value="solo" checked> Seul</label></div>
+      <div class="ligne-connexion"><span></span><label><input type="radio" name="mode" value="heberger"> Héberger une partie en réseau</label></div>
+      <div class="ligne-connexion"><span></span><label><input type="radio" name="mode" value="rejoindre"> Rejoindre une partie</label></div>
+      <label class="ligne-connexion" data-pour="rejoindre"><span>Serveur</span><input id="adresse" placeholder="192.168.1.20:8015"></label>
+      <label class="ligne-connexion" data-pour="heberger"><span>Port</span><input id="port" type="number" min="1024" max="65535"></label>
+      <label class="ligne-connexion" data-pour="heberger rejoindre"><span>Mot de passe</span><input id="mdp" type="password" placeholder="facultatif"></label>
+      <p class="aide-connexion" id="aide-mode"></p>
+    </fieldset>
+    <p id="erreur" class="erreur-connexion" hidden></p>
+    <div class="boutons-connexion">
+      <button type="submit" id="valider" class="btn btn-vert">Se connecter</button>
+    </div>
+  </form>
+  <script src="common.js"></script>
+  <script src="connexion.js"></script>
+</body>
+</html>

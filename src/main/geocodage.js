@@ -3,23 +3,30 @@
 // principal : les fenêtres n'ont pas d'accès direct au réseau.
 
 const URL_GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
+const geo = require('../shared/geo');
 // Centre approximatif de l'Hérault, pour favoriser les résultats proches.
 const CENTRE = { lat: 43.6, lon: 3.6 };
 
 /**
  * @param {string} texte saisie de l'utilisateur
  * @param {(url: string, opts?: object) => Promise<Response>} fetchFn
+ * @param {object} [options]
+ * @param {string} [options.commune] ne chercher que dans cette commune
  * @returns {Promise<Array<{label, adresse, commune, cp, lat, lon, type}>>}
  */
-async function chercherAdresses(texte, fetchFn) {
+async function chercherAdresses(texte, fetchFn, options = {}) {
   const q = String(texte || '').trim().slice(0, 200);
   if (q.length < 3) return [];
+  // Tout le département (depcode) : la même rue sort dans chaque commune
+  // où elle existe ; ou une seule commune si elle est connue.
+  const c = options.commune ? geo.commune(options.commune) : null;
   const params = new URLSearchParams({
     q,
-    limit: '15',
+    limit: c ? '8' : '20',
     autocomplete: '1',
-    lat: String(CENTRE.lat),
-    lon: String(CENTRE.lon),
+    lat: String(c ? c.lat : CENTRE.lat),
+    lon: String(c ? c.lon : CENTRE.lon),
+    ...(c ? { citycode: c.code } : { depcode: '34' }),
   });
   const controleur = new AbortController();
   const minuteur = setTimeout(() => controleur.abort(), 5000);
@@ -29,7 +36,7 @@ async function chercherAdresses(texte, fetchFn) {
     const json = await rep.json();
     return (json.features || [])
       .filter((f) => String(f.properties.citycode || '').startsWith('34'))
-      .slice(0, 8)
+      .slice(0, 12)
       .map((f) => {
         const p = f.properties;
         const [lon, lat] = f.geometry.coordinates;

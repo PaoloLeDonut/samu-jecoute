@@ -3,7 +3,9 @@ const assert = require('node:assert');
 const { GameEngine } = require('../src/shared/engine');
 
 // Moteur avec horloge et minuteries manuelles, pour des tests déterministes.
-function creer({ premierAppelMs = 3000 } = {}) {
+// Par défaut, tous les VSAV sont disponibles et les moyens ne tournent pas,
+// pour que les tests ne dépendent pas du tirage de la flotte.
+function creer({ premierAppelMs = 3000, flotteReelle = false } = {}) {
   let t = new Date(2026, 11, 10, 11, 45).getTime();
   const enAttente = [];
   const engine = new GameEngine({
@@ -11,7 +13,11 @@ function creer({ premierAppelMs = 3000 } = {}) {
     random: () => 0, // → scénario « chute-rue », variante « avc »
     schedule: (fn, ms) => enAttente.push({ fn, at: t + ms }),
     premierAppelMs,
+    premiereRotationMs: flotteReelle ? undefined : 1e12,
   });
+  if (!flotteReelle) {
+    for (const v of engine.state.vehicules) if (v.type === 'VSAV' && v.statut === 'indisponible') v.statut = 'disponible';
+  }
   // Avance l'horloge seconde par seconde (minuteries puis tick du moteur).
   const avancer = (ms) => {
     const fin = t + ms;
@@ -201,7 +207,8 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
   const { QUESTIONS, MOTIFS } = require('../src/shared/catalog');
   const { SCENARIOS } = require('../src/shared/scenarios');
   const ids = new Set(QUESTIONS.map((q) => q.id));
-  assert.strictEqual(SCENARIOS.length, 3);
+  assert.ok(SCENARIOS.length >= 50, `${SCENARIOS.length} scénarios`);
+  assert.strictEqual(new Set(SCENARIOS.map((s) => s.id)).size, SCENARIOS.length);
   for (const s of SCENARIOS) {
     assert.strictEqual(s.variantes.length, 5, s.id);
     for (const id of ids) assert.ok(s.reponses[id], `${s.id} : ${id}`);
@@ -389,8 +396,30 @@ test('pas de bilan flash quand un SMUR est engagé', () => {
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
   avancer(400000);
-  assert.ok(dossier.bilans.length >= 2);
-  assert.ok(dossier.bilans.every((b) => b.type === 'complet'));
+  assert.strictEqual(dossier.bilans.length, 1, 'un seul bilan complet');
+  assert.strictEqual(dossier.bilans[0].type, 'complet');
+  assert.strictEqual(dossier.bilans[0].vehiculeId, 'VLM_LUNEL', 'le VLM passe le bilan');
+  assert.strictEqual(engine.trouverVehicule('VSAV_200').statut, 'bilan');
+  // orientation du dossier : le VSAV transporte, le VLM l'accompagne
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP' });
+  assert.strictEqual(engine.trouverVehicule('VSAV_200').statut, 'transport');
+  assert.strictEqual(engine.trouverVehicule('VLM_LUNEL').statut, 'transport');
+});
+
+test('VSAV seul sur place : il passe le bilan quand le SMUR est libéré', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'parietale');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  const vsav = engine.trouverVehicule('VSAV_200');
+  avancer(vsav.mission.arriveeA - engine.now() + 1000);
+  // Le VLM est libéré avant d'arriver : le VSAV ne doit pas attendre indéfiniment.
+  engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  avancer(400000);
+  assert.strictEqual(dossier.bilans.length, 1);
+  assert.strictEqual(dossier.bilans[0].vehiculeId, 'VSAV_200');
 });
 
 test('laisser sur place : le moyen rentre, le dossier se clôt', () => {
@@ -420,21 +449,37 @@ test('commune saisie à la main : localisée au centre de la commune', () => {
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'circonstances.commune', valeur: 'saint jean de vedas' });
   assert.strictEqual(dossier.localisation.commune, 'Saint-Jean-de-Védas');
   assert.strictEqual(dossier.localisation.precision, 'commune');
+  // commune inconnue ou saisie partielle : la localisation ne bouge pas
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'circonstances.commune', valeur: 'Paris' });
-  assert.strictEqual(dossier.localisation, null);
+  assert.strictEqual(dossier.localisation.commune, 'Saint-Jean-de-Védas');
+  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'circonstances.commune', valeur: 'Mont' });
+  assert.strictEqual(dossier.localisation.commune, 'Saint-Jean-de-Védas');
   // coordonnées hors Hérault refusées
   engine.dispatch('local', { type: 'LOCALISER', dossierId: dossier.id, commune: 'Paris', lat: 48.85, lon: 2.35 });
-  assert.strictEqual(dossier.localisation, null);
+  assert.strictEqual(dossier.localisation.commune, 'Saint-Jean-de-Védas');
+});
+
+test('adresse puis commune : la localisation précise est conservée', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'LOCALISER', dossierId: dossier.id, adresse: '12 Rue Victor Hugo', commune: 'Lunel', lat: 43.676, lon: 4.135, precision: 'adresse' });
+  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'circonstances.commune', valeur: 'Lunel' });
+  assert.strictEqual(dossier.localisation.precision, 'adresse');
+  assert.strictEqual(dossier.localisation.lat, 43.676);
 });
 
 test('la commune de l\'appel est dans l\'Hérault et utilisée dans les réponses', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const { appel } = decrocher(engine);
   const { commune } = require('../src/shared/geo');
-  assert.ok(commune(appel.commune), appel.commune);
+  assert.ok(commune(appel.lieu.commune), appel.lieu.commune);
+  assert.ok(appel.lieu.adresse && appel.lieu.lat > 43 && appel.lieu.lat < 44.2);
   engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'commune' });
   avancer(1500);
-  assert.strictEqual(appel.dialogue.at(-1).texte, `À ${appel.commune}.`);
+  assert.strictEqual(appel.dialogue.at(-1).texte, `À ${appel.lieu.commune}.`);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'adresse' });
+  avancer(1500);
+  assert.ok(appel.dialogue.at(-1).texte.includes(appel.lieu.adresse));
 });
 
 test('flotte : moyens de l\'Hérault, ASSU partiellement de garde', () => {
@@ -483,6 +528,10 @@ test('géocodage : seules les adresses de l\'Hérault sont gardées', async () =
   };
   const r = await chercherAdresses('12 avenue victor hugo', faux);
   assert.match(url, /data\.geopf\.fr\/geocodage\/search/);
+  assert.match(url, /depcode=34/, 'tout le département');
+  await chercherAdresses('12 avenue victor hugo', faux, { commune: 'Lunel' });
+  assert.match(url, /citycode=34145/, 'une commune précise');
+  assert.doesNotMatch(url, /depcode/);
   assert.strictEqual(r.length, 1);
   assert.deepStrictEqual(
     { adresse: r[0].adresse, commune: r[0].commune, lat: r[0].lat, lon: r[0].lon },
@@ -490,4 +539,94 @@ test('géocodage : seules les adresses de l\'Hérault sont gardées', async () =
   );
   assert.deepStrictEqual(await chercherAdresses('ab', faux), [], 'trop court');
   assert.deepStrictEqual(await chercherAdresses('rue de la paix', async () => { throw new Error('hors ligne'); }), []);
+});
+
+test('VSAV : une partie indisponible dans chaque caserne, au moins un disponible', () => {
+  const { engine } = creer({ premierAppelMs: 1e12, flotteReelle: true });
+  const vsav = engine.state.vehicules.filter((v) => v.type === 'VSAV');
+  assert.ok(vsav.some((v) => v.statut === 'indisponible'));
+  for (const base of new Set(vsav.map((v) => v.base))) {
+    assert.ok(vsav.some((v) => v.base === base && v.statut === 'disponible'), base);
+  }
+});
+
+test('rotation des moyens : ASSU et VSAV changent de disponibilité', () => {
+  let t = 0;
+  let graine = 1;
+  const random = () => ((graine = (graine * 16807) % 2147483647) / 2147483647);
+  const engine = new GameEngine({ now: () => t, random, schedule: () => {}, premierAppelMs: 1e12 });
+  const photo = () => engine.state.vehicules.map((v) => v.statut).join();
+  const avant = photo();
+  for (let i = 0; i < 40; i++) { t += 300000; engine.tick(); }
+  assert.notStrictEqual(photo(), avant);
+  assert.ok(engine.state.mainCourante.some((l) => /ASSU/.test(l.texte)));
+  assert.ok(engine.state.mainCourante.some((l) => /VSAV|indisponible|disponible/.test(l.texte)));
+  // chaque secteur ASSU garde une ambulance de garde, chaque caserne un VSAV
+  const v = engine.state.vehicules;
+  for (const s of new Set(v.filter((x) => x.type === 'ASSU').map((x) => x.secteur))) {
+    assert.ok(v.some((x) => x.type === 'ASSU' && x.secteur === s && x.statut === 'disponible'), s);
+  }
+  for (const b of new Set(v.filter((x) => x.type === 'VSAV').map((x) => x.base))) {
+    assert.ok(v.some((x) => x.type === 'VSAV' && x.base === b && x.statut === 'disponible'), b);
+  }
+});
+
+test('connexion : nom, prénom et fonction de l\'opérateur', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'Martin', prenom: 'Julie', fonction: 'ARM' });
+  const op = engine.getState().operateurs.local;
+  assert.deepStrictEqual([op.nom, op.prenom, op.fonction, op.connecte], ['Martin', 'Julie', 'ARM', true]);
+});
+
+test('médecin régulateur : reçoit des appels transférés et choisit lequel prendre', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1000 });
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  avancer(1000);
+  // pas d'appel entrant : un ARM automatique a déjà pris l'appel et le transfère
+  assert.strictEqual(entrants(engine).length, 0);
+  const appel = engine.getState().appels.find((a) => a.statut === 'regulation');
+  assert.ok(appel);
+  const dossier = engine.trouverDossier(appel.dossierId);
+  assert.strictEqual(dossier.statut, 'attente_rm');
+  assert.ok(dossier.regulation.motif && dossier.regulation.priorite);
+  assert.ok(dossier.circonstances.adresse && dossier.localisation);
+  // un MR ne prend pas d'appel « normal » ni ne transfère
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  assert.strictEqual(engine.appelActif('local'), null);
+  engine.dispatch('local', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  assert.strictEqual(engine.appelActif('local'), appel);
+  assert.strictEqual(dossier.statut, 'actif');
+  assert.strictEqual(dossier.regulePar, 'Dr House');
+  assert.strictEqual(appel.dialogue.at(-1).qui, 'MR');
+  engine.dispatch('local', { type: 'TRANSFERER_RM' });
+  assert.strictEqual(engine.appelActif('local'), appel);
+  // conseil sans moyen : le dossier se termine
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.strictEqual(dossier.statut, 'termine');
+  assert.match(dossier.fin, /Conseil médical/);
+});
+
+test('déconnexion : l\'appel en cours retourne en file', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'A', prenom: 'B', fonction: 'ARM' });
+  const a = engine.genererAppel();
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  engine.dispatch('local', { type: 'DECONNEXION' });
+  assert.strictEqual(a.statut, 'en_attente');
+  assert.strictEqual(engine.appelActif('local'), null);
+});
+
+test('toutes les variantes se jouent : questions, consignes, bilans', () => {
+  const { QUESTIONS, CONSIGNES } = require('../src/shared/catalog');
+  const sc = require('../src/shared/scenarios');
+  for (const s of sc.SCENARIOS) {
+    for (const v of s.variantes) {
+      const etats = v.clinique ? Object.keys(v.clinique.etats) : [null];
+      for (const e of etats) {
+        for (const q of QUESTIONS) assert.ok(sc.reponse(s.id, v.id, q.id, e), `${s.id}/${v.id}/${e}/${q.id}`);
+        assert.ok(sc.bilan(s.id, v.id, e, 'complet'), `${s.id}/${v.id}/${e} : bilan`);
+        for (const c of CONSIGNES) sc.effetConsigne(s.id, v.id, e, c.id);
+      }
+    }
+  }
 });

@@ -212,9 +212,19 @@ function vehicule(id, type, base, lieu, extra = {}) {
  */
 function creerFlotte(random = Math.random) {
   const flotte = [];
-  for (const [id, cis, indispo] of VSAV) {
+  // VSAV : dans chaque caserne, environ un sur trois est indisponible au
+  // départ (équipage incomplet, entretien…), mais au moins un reste disponible.
+  const parCis = {};
+  for (const [id, cis, indispo] of VSAV) (parCis[cis] = parCis[cis] || []).push([id, indispo]);
+  for (const [cis, liste] of Object.entries(parCis)) {
     const [nomCis, lieu] = CIS[cis];
-    flotte.push(vehicule(id, 'VSAV', nomCis, lieu, indispo ? { statut: 'indisponible' } : {}));
+    const indisponibles = new Set();
+    liste.forEach(([id, indispo]) => {
+      if ((indispo || random() < 0.3) && indisponibles.size < liste.length - 1) indisponibles.add(id);
+    });
+    for (const [id] of liste) {
+      flotte.push(vehicule(id, 'VSAV', nomCis, lieu, indisponibles.has(id) ? { statut: 'indisponible' } : {}));
+    }
   }
   for (const [id, cis, cat] of VLSM) {
     const [nomCis, lieu] = CIS[cis];

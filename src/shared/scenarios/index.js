@@ -6,12 +6,20 @@
 // pathologie, une victime ou un lieu différents.
 //
 // Pour ajouter un scénario : créer un fichier sur le modèle des autres,
-// puis l'ajouter à la liste ci-dessous.
+// puis l'ajouter à la liste ci-dessous. Les familles (dossier familles/)
+// utilisent la fabrique (fabrique.js), qui complète les réponses banales.
 
 const SCENARIOS = [
   require('./chute-rue'),
   require('./douleur-thoracique'),
   require('./detresse-respiratoire'),
+  ...require('./familles/domicile'),
+  ...require('./familles/medical'),
+  ...require('./familles/enfants'),
+  ...require('./familles/trauma'),
+  ...require('./familles/circonstances'),
+  ...require('./familles/toxpsy'),
+  ...require('./familles/divers'),
 ];
 
 function trouverScenario(id) {

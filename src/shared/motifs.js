@@ -184,6 +184,8 @@ const CONSIGNES = [
   c('demi_assis', 'Position demi-assise', 'Installez la personne en position demi-assise, le dos calé, et desserrez ses vêtements.', 'D\'accord, je l\'installe.'),
   c('resucrer', 'Resucrer', 'Si la personne peut avaler sans s\'étouffer, donnez-lui du sucre : un verre de jus de fruit ou trois morceaux de sucre.', 'D\'accord, je lui donne du sucre.'),
   c('traitement', 'Traitement d\'urgence', 'A-t-elle un traitement d\'urgence ? Ventoline : 4 bouffées. Stylo d\'adrénaline : dans la cuisse, maintenant.', 'Je regarde…'),
+  c('refroidir', 'Refroidir la brûlure', 'Passez la brûlure sous l\'eau tiède du robinet, pendant 15 minutes. Enlevez ce qui n\'est pas collé à la peau : vêtements, bijoux.', 'D\'accord, je la mets sous l\'eau.'),
+  c('aerer', 'Aérer, évacuer', 'Ouvrez grand les fenêtres et sortez tout le monde dehors, tout de suite. Ne touchez à aucun interrupteur.', 'D\'accord, on sort tous !'),
   c('jeun', 'Ne rien donner', 'Ne lui donnez rien à boire ni à manger, aucun médicament.', 'D\'accord.'),
   c('calme', 'Calmer, respirer lentement', 'Asseyez la personne au calme et respirez lentement avec elle : on inspire… on souffle doucement…', 'D\'accord, on respire doucement…'),
   c('accueil', 'Préparer l\'accueil des secours', 'Ouvrez la porte, allumez la lumière, attachez les animaux et envoyez quelqu\'un accueillir les secours.', 'D\'accord, je m\'en occupe.'),

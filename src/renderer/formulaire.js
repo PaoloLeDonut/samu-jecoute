@@ -100,7 +100,7 @@ function brancherCombo(input, liste, { chercher, onChoix, delai = 0, surFocus = 
  * @param {object} opts
  * @param {(champ: string, valeur: string, immediat: boolean) => void} opts.onSaisie
  * @param {Array} [opts.communes] communes de l'Hérault { nom, cp, lat, lon }
- * @param {(texte: string) => Promise<Array>} [opts.chercherAdresses]
+ * @param {(texte: string, options?: {commune?: string}) => Promise<Array>} [opts.chercherAdresses]
  * @param {(lieu: object) => void} [opts.onLocaliser] adresse ou commune
  *   choisie dans les propositions : { adresse?, commune, lat, lon, precision }
  */
@@ -238,9 +238,19 @@ function creerFormulaire(conteneur, catalog, {
         }
         return [...debut, ...dedans].slice(0, 30).map((c) => ({ label: c.nom, detail: c.cp, commune: c }));
       },
-      onChoix: ({ commune: c }) => {
+      onChoix: async ({ commune: c }) => {
         ecrire('circonstances.commune', c.nom);
         onLocaliser({ commune: c.nom, lat: c.lat, lon: c.lon, precision: 'commune' });
+        // Adresse déjà saisie : on la cherche dans la commune choisie.
+        const champAdresse = conteneur.querySelector('[data-champ="circonstances.adresse"]');
+        const adresse = champAdresse && champAdresse.value.trim();
+        if (!adresse || !chercherAdresses) return;
+        const r = await chercherAdresses(adresse, { commune: c.nom });
+        const a = r.find((x) => x.type !== 'municipality');
+        if (a && normaliser(a.commune) === normaliser(c.nom)) {
+          onLocaliser({ adresse: a.adresse, commune: a.commune, lat: a.lat, lon: a.lon, precision: 'adresse' });
+          ecrire('circonstances.adresse', a.adresse);
+        }
       },
     });
   });
@@ -252,11 +262,12 @@ function creerFormulaire(conteneur, catalog, {
       surFocus: false,
       delai: 300,
       chercher: async (t) => {
-        // Si la commune est déjà connue, on l'ajoute à la recherche.
-        const commune = conteneur.querySelector('[data-champ="circonstances.commune"]');
-        const avecCommune = commune && commune.value && !normaliser(t).includes(normaliser(commune.value))
-          ? `${t} ${commune.value}` : t;
-        const r = await chercherAdresses(avecCommune);
+        // Commune déjà connue : on cherche d'abord dans celle-ci, puis dans
+        // tout le département (la même rue existe dans plusieurs communes).
+        const champ = conteneur.querySelector('[data-champ="circonstances.commune"]');
+        const commune = champ && communes.find((c) => normaliser(c.nom) === normaliser(champ.value));
+        let r = commune ? await chercherAdresses(t, { commune: commune.nom }) : [];
+        if (!r.length) r = await chercherAdresses(t);
         return r.map((a) => ({ label: a.label, adresse: a }));
       },
       onChoix: ({ adresse: a }) => {

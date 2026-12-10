@@ -2,7 +2,7 @@
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
-   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER */
+   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -143,28 +143,67 @@ function renduCarte(dossier) {
 }
 
 function renduBarre(appel) {
-  const entrants = etat.appels.filter((a) => a.statut === 'entrant');
+  // Le médecin régulateur ne décroche pas les appels entrants : sa file,
+  // ce sont les appels transférés en régulation.
+  const mr = estMR(etat);
+  const entrants = etat.appels.filter((a) => a.statut === (mr ? 'regulation' : 'entrant'));
   const n = entrants.length;
-  ui.compteur.textContent = `${n} APPEL${n > 1 ? 'S' : ''} EN ATTENTE`;
+  ui.suivant.hidden = mr;
+  ui.rm.hidden = mr;
+  ui.compteur.textContent = mr
+    ? `${n} APPEL${n > 1 ? 'S' : ''} À RÉGULER`
+    : `${n} APPEL${n > 1 ? 'S' : ''} EN ATTENTE`;
   ui.compteur.classList.toggle('sonne', n > 0);
   ui.suivant.disabled = !!appel || n === 0;
   ui.attente.disabled = !appel;
   ui.rm.disabled = !appel;
   ui.raccrocher.disabled = !appel;
 
-  const plusRecent = entrants.reduce((m, a) => Math.max(m, a.recuA), 0);
+  const plusRecent = entrants.reduce((m, a) => Math.max(m, a.transfereRmA || a.recuA), 0);
   if (plusRecent > dernierAppelEntrant) {
     sonnerie();
     dernierAppelEntrant = plusRecent;
   }
 }
 
+const RANG_PRIORITE = { P0: 0, P1: 1, P2: 2, P3: 3 };
+
+/** File de régulation du médecin : appels transférés, les plus graves d'abord. */
+function htmlFileRegulation() {
+  const now = Date.now();
+  const lignes = etat.appels
+    .filter((a) => a.statut === 'regulation')
+    .map((a) => ({ a, d: etat.dossiers.find((x) => x.id === a.dossierId) }))
+    .filter(({ d }) => d)
+    .sort((x, y) => (RANG_PRIORITE[x.d.regulation.priorite] ?? 9) - (RANG_PRIORITE[y.d.regulation.priorite] ?? 9)
+      || (x.a.transfereRmA || 0) - (y.a.transfereRmA || 0));
+  if (!lignes.length) return '<p class="vide">Aucun appel à réguler.</p>';
+  return `<table class="file-regulation">
+    <thead><tr><th>Prio.</th><th>Attente</th><th>Motif</th><th>Commune</th><th>Résumé ARM</th><th></th></tr></thead>
+    <tbody>${lignes.map(({ a, d }) => `<tr>
+      <td><span class="pastille priorite-${echapper(d.regulation.priorite || '')}">${echapper(d.regulation.priorite || '?')}</span></td>
+      <td>${formatDuree(now - (a.transfereRmA || a.recuA))}</td>
+      <td>${echapper(d.regulation.motif || '—')}</td>
+      <td>${echapper(d.circonstances.commune || '—')}</td>
+      <td class="resume-arm">${echapper(d.regulation.resume || '')}</td>
+      <td><button type="button" class="btn btn-petit btn-vert" data-prendre="${a.id}">Prendre</button></td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+ui.dialogue.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-prendre]');
+  if (b) envoyer({ type: 'PRENDRE_REGULATION', appelId: b.dataset.prendre });
+});
+
 function renduDialogue(appel) {
   if (!appel) {
     ui.infoAppel.textContent = '';
-    if (nbLignesDialogue !== -1) {
-      ui.dialogue.innerHTML = '<p class="vide">Aucun appel en cours.</p>';
-      nbLignesDialogue = -1;
+    nbLignesDialogue = -1;
+    if (estMR(etat)) {
+      ui.infoAppel.textContent = '— File de régulation';
+      majHTML(ui.dialogue, htmlFileRegulation());
+    } else {
+      majHTML(ui.dialogue, '<p class="vide">Aucun appel en cours.</p>');
     }
     return;
   }
@@ -174,6 +213,7 @@ function renduDialogue(appel) {
   ui.dialogue.dataset.appel = appel.id;
   nbLignesDialogue = appel.dialogue.length;
   ui.dialogue.innerHTML = htmlDialogue(appel.dialogue);
+  ui.dialogue._html = null;
   ui.dialogue.scrollTop = ui.dialogue.scrollHeight;
 }
 

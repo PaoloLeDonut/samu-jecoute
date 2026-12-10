@@ -44,4 +44,7 @@ function decaler(point, graine, rayonKm = 1.2) {
   };
 }
 
-module.exports = { COMMUNES, commune, normaliser, distanceKm, interpoler, decaler };
+// Adresses réelles par commune (code INSEE) : [[adresse, lat, lon], …]
+const ADRESSES = require('./adresses34');
+
+module.exports = { COMMUNES, ADRESSES, commune, normaliser, distanceKm, interpoler, decaler };
