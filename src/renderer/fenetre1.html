@@ -2,8 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://data.geopf.fr">
   <title>REGUL15 - Module ARM</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="fenetre1">
@@ -32,8 +33,8 @@
     </section>
 
     <section class="panneau zone-carto">
-      <h2>Cartographie</h2>
-      <div class="a-venir enfonce">MODULE CARTOGRAPHIQUE NON INSTALLÉ<br><small>Contactez votre administrateur (poste 4412)</small></div>
+      <h2>Cartographie — Hérault (34)</h2>
+      <div id="carte" class="carte enfonce"></div>
     </section>
 
     <section class="panneau zone-formulaire">
@@ -48,9 +49,18 @@
 
     <section class="panneau zone-moyens">
       <h2>Moyens engageables</h2>
+      <div id="filtres-moyens" class="filtres-moyens">
+        <button type="button" class="btn-categorie actif" data-famille="">Tous</button>
+        <button type="button" class="btn-categorie" data-famille="SMUR">SMUR</button>
+        <button type="button" class="btn-categorie" data-famille="SP">Pompiers</button>
+        <button type="button" class="btn-categorie" data-famille="ASSU">ASSU</button>
+        <button type="button" class="btn-categorie" data-famille="AERO">Aérien</button>
+        <label><input type="checkbox" id="seulement-dispo" checked> Engageables seulement</label>
+      </div>
+      <div id="info-lieu" class="info-lieu"></div>
       <div class="table-defilante enfonce">
         <table class="table">
-          <thead><tr><th>Moyen</th><th>Type</th><th>Statut</th><th></th></tr></thead>
+          <thead><tr><th>Moyen</th><th>Base</th><th>Statut</th><th>Dist.</th><th>Arrivée</th><th></th></tr></thead>
           <tbody id="moyens"></tbody>
         </table>
       </div>
@@ -64,7 +74,9 @@
     <span>REGUL15 v3.2.7</span>
   </footer>
 
+  <script src="vendor/leaflet/leaflet.js"></script>
   <script src="common.js"></script>
+  <script src="carte.js"></script>
   <script src="formulaire.js"></script>
   <script src="questions.js"></script>
   <script src="fenetre1.js"></script>

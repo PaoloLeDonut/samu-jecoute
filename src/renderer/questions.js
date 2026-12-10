@@ -1,15 +1,18 @@
 // Panneau d'interrogatoire, partagé par la fenêtre de prise d'appel et
-// la fenêtre « dossier » : questions réflexes, catégories, questions.
+// la fenêtre « dossier » : questions réflexes, catégories, questions, et
+// consignes à donner à l'appelant (gestes de secours, conduite à tenir).
 /* global document, echapper */
 
 /**
  * @param {HTMLElement} conteneur
  * @param {object} catalog
  * @param {(questionId: string) => void} onPoser
+ * @param {(consigneId: string) => void} [onConsigne]
  */
-function creerQuestions(conteneur, catalog, onPoser) {
+function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
   let categorieActive = catalog.CATEGORIES_QUESTIONS[0].id;
   let posees = [];
+  let consignes = [];
 
   const bouton = (q, classe) => `<button type="button" class="${classe}" data-question="${q.id}"
       title="${echapper(q.texte)}"><span class="coche">✔</span>${echapper(q.label)}</button>`;
@@ -25,7 +28,12 @@ function creerQuestions(conteneur, catalog, onPoser) {
       ${catalog.CATEGORIES_QUESTIONS.map((c) => `
         <button type="button" class="btn-categorie" data-categorie="${c.id}">${echapper(c.label)}</button>`).join('')}
     </div>
-    <div class="liste-questions enfonce"></div>`;
+    <div class="liste-questions enfonce"></div>
+    <fieldset class="bloc-consignes">
+      <legend>CONSIGNES À L'APPELANT</legend>
+      <div class="consignes">${catalog.CONSIGNES.map((c) => `<button type="button" class="btn btn-consigne"
+        data-consigne="${c.id}" title="${echapper(c.texte)}"><span class="coche">✔</span>${echapper(c.label)}</button>`).join('')}</div>
+    </fieldset>`;
 
   const liste = conteneur.querySelector('.liste-questions');
 
@@ -54,6 +62,8 @@ function creerQuestions(conteneur, catalog, onPoser) {
     if (cat) return afficherCategorie(cat.dataset.categorie);
     const q = e.target.closest('[data-question]');
     if (q && !q.disabled) onPoser(q.dataset.question);
+    const c = e.target.closest('[data-consigne]');
+    if (c && !c.disabled) onConsigne(c.dataset.consigne);
     return undefined;
   });
 
@@ -64,10 +74,17 @@ function creerQuestions(conteneur, catalog, onPoser) {
     maj(appel) {
       const nouvelles = appel ? appel.questionsPosees : [];
       conteneur.classList.toggle('inactif', !appel);
-      conteneur.querySelectorAll('[data-question]').forEach((b) => { b.disabled = !appel; });
+      conteneur.querySelectorAll('[data-question], [data-consigne]').forEach((b) => { b.disabled = !appel; });
       if (nouvelles.join() !== posees.join()) {
         posees = nouvelles.slice();
         majMarques();
+      }
+      const donnees = appel ? appel.consignesDonnees || [] : [];
+      if (donnees.join() !== consignes.join()) {
+        consignes = donnees.slice();
+        conteneur.querySelectorAll('[data-consigne]').forEach((b) => {
+          b.classList.toggle('posee', consignes.includes(b.dataset.consigne));
+        });
       }
     },
   };

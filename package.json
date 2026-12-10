@@ -1,7 +1,7 @@
 {
   "name": "samu-centre15",
   "productName": "SAMU Centre 15",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Simulation de régulation d'appels SAMU Centre 15",
   "main": "src/main/main.js",
   "scripts": {
@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "electron": "^45.7.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "leaflet": "^1.9.4"
   }
 }

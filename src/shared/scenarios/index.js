@@ -36,26 +36,83 @@ function pitch(scenarioId, varianteId) {
   return (v && v.pitch) || s.pitch;
 }
 
+/** Évolution clinique de la variante (ou null si l'état ne change pas). */
+function clinique(scenarioId, varianteId) {
+  const v = trouverVariante(trouverScenario(scenarioId), varianteId);
+  return (v && v.clinique) || null;
+}
+
+/** Description d'un état clinique de la variante ({} si aucun). */
+function etatClinique(scenarioId, varianteId, etat) {
+  const c = clinique(scenarioId, varianteId);
+  return (c && etat && c.etats[etat]) || {};
+}
+
 /**
- * Réponse de l'appelant : la variante, sinon le scénario, sinon la réponse
- * par défaut. Lors d'un contre-appel, la situation a pu évoluer : la
- * variante peut alors donner d'autres réponses (`apresContreAppel`).
+ * Réponse de l'appelant à une question : l'état clinique actuel (la
+ * situation a pu évoluer), sinon la variante, sinon le scénario, sinon la
+ * réponse par défaut.
  */
-function reponse(scenarioId, varianteId, questionId, contreAppel = false) {
+function reponse(scenarioId, varianteId, questionId, etat = null) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
-  const evolution = contreAppel && v && v.apresContreAppel;
-  return (evolution && evolution[questionId])
+  const e = etatClinique(scenarioId, varianteId, etat);
+  return (e.reponses && e.reponses[questionId])
     || (v && v.reponses[questionId])
     || s.reponses[questionId]
     || s.reponseParDefaut;
 }
 
 /** Ce que dit l'appelant quand l'ARM le rappelle. */
-function reponseContreAppel(scenarioId, varianteId) {
+function reponseContreAppel(scenarioId, varianteId, etat = null) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
-  return (v && v.reponseContreAppel) || s.reponseContreAppel || 'Allô ? Oui ?';
+  const e = etatClinique(scenarioId, varianteId, etat);
+  return e.reponseContreAppel || (v && v.reponseContreAppel) || s.reponseContreAppel || 'Allô ? Oui ?';
+}
+
+/**
+ * Effet d'une consigne donnée à l'appelant.
+ * @returns {{ texte: string|null, vers: string|null }} texte = réponse
+ *   propre à la situation (null = réponse par défaut de la consigne),
+ *   vers = nouvel état clinique éventuel.
+ */
+function effetConsigne(scenarioId, varianteId, etat, consigneId) {
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  const c = clinique(scenarioId, varianteId);
+  const regle = c && c.regles.find((r) => r.de === etat && r.consigne === consigneId);
+  if (regle) return { texte: regle.reponse || null, vers: regle.vers || null };
+  const e = etatClinique(scenarioId, varianteId, etat);
+  const texte = (e.consignes && e.consignes[consigneId])
+    || (v && v.consignes && v.consignes[consigneId])
+    || (s.consignes && s.consignes[consigneId])
+    || null;
+  return { texte, vers: null };
+}
+
+/** Règle d'aggravation déclenchée après `ecouleS` secondes dans l'état. */
+function regleTemporelle(scenarioId, varianteId, etat, ecouleS) {
+  const c = clinique(scenarioId, varianteId);
+  return (c && c.regles.find((r) => r.de === etat && r.apresS != null && ecouleS >= r.apresS)) || null;
+}
+
+/** La victime relève-t-elle d'un renfort médical (SMUR) ? */
+function estGrave(scenarioId, varianteId, etat) {
+  const v = trouverVariante(trouverScenario(scenarioId), varianteId);
+  const e = etatClinique(scenarioId, varianteId, etat);
+  if (typeof e.grave === 'boolean') return e.grave;
+  return !!(v && ['P0', 'P1'].includes(v.attendu.priorite));
+}
+
+/** Texte du bilan passé par un moyen sur place ('flash' ou 'complet'). */
+function bilan(scenarioId, varianteId, etat, type) {
+  const v = trouverVariante(trouverScenario(scenarioId), varianteId);
+  const e = etatClinique(scenarioId, varianteId, etat);
+  if (type === 'flash') {
+    return e.bilanFlash || (v && v.bilanFlash) || 'Victime en situation de gravité. Demande de renfort SMUR.';
+  }
+  return e.bilan || (v && v.bilan) || 'Bilan sans particularité. Demande d\'orientation.';
 }
 
 module.exports = {
@@ -64,6 +121,12 @@ module.exports = {
   trouverVariante,
   tirerScenario,
   pitch,
+  clinique,
+  etatClinique,
   reponse,
   reponseContreAppel,
+  effetConsigne,
+  regleTemporelle,
+  estGrave,
+  bilan,
 };

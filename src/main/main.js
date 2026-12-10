@@ -4,9 +4,10 @@
 // Transport actuel : IPC Electron (local). Pour le multijoueur, le moteur
 // ira sur un serveur et ce fichier remplacera l'IPC par une connexion
 // réseau (WebSocket) — les interfaces, elles, ne changeront pas.
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, net } = require('electron');
 const path = require('path');
 const { GameEngine } = require('../shared/engine');
+const { chercherAdresses } = require('./geocodage');
 
 // Les sons du jeu (sonnerie) doivent pouvoir jouer sans clic préalable.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -98,15 +99,17 @@ function positions() {
   ];
 }
 
-function diffuser() {
+function diffuser(evenement) {
   const etat = engine.getState();
   for (const w of BrowserWindow.getAllWindows()) {
-    if (!w.isDestroyed()) w.webContents.send('jeu:etat', etat);
+    if (!w.isDestroyed()) w.webContents.send('jeu:etat', etat, evenement || null);
   }
 }
 
 app.whenReady().then(() => {
   ipcMain.handle('jeu:etat', () => engine.getState());
+  ipcMain.handle('jeu:referentiel', () => engine.getReferentiel());
+  ipcMain.handle('geo:adresses', (_e, texte) => chercherAdresses(texte, net.fetch.bind(net)));
   ipcMain.on('jeu:action', (_e, action) => engine.dispatch(OPERATEUR_LOCAL, action));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
   engine.on('change', diffuser);

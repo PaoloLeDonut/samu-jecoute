@@ -1,6 +1,7 @@
 // Fenêtre 1 : prise d'appel (dialogue, dossier, interrogatoire, moyens).
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
-   htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier,
+   htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
+   distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER */
 
 const api = window.samu;
@@ -16,6 +17,7 @@ const ui = {
   dialogue: $('dialogue'),
   numDossier: $('num-dossier'),
   moyens: $('moyens'),
+  infoLieu: $('info-lieu'),
   etatMessage: $('etat-message'),
 };
 
@@ -25,6 +27,10 @@ let questions = null;
 let dossierAffiche = null; // id du dossier affiché dans le formulaire
 let nbLignesDialogue = -1;
 let dernierAppelEntrant = 0;
+let carte = null;
+let lieuCentre = null; // dernier lieu sur lequel la carte a été centrée
+let filtreFamille = '';
+let dernierMessage = 0;
 
 const envoyer = (action) => api.dispatch(action);
 
@@ -40,16 +46,28 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'F8') envoyer({ type: 'SIMULER_APPEL' });
 });
 
-ui.moyens.addEventListener('click', (e) => {
+ui.moyens.addEventListener('pointerdown', (e) => {
   const engager = e.target.closest('[data-engager]');
   const liberer = e.target.closest('[data-liberer]');
+  const ligne = e.target.closest('[data-vehicule]');
   if (engager) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId: engager.dataset.engager });
-  if (liberer) envoyer({ type: 'LIBERER_MOYEN', vehiculeId: liberer.dataset.liberer });
+  else if (liberer) envoyer({ type: 'LIBERER_MOYEN', vehiculeId: liberer.dataset.liberer });
+  else if (ligne && carte) carte.centrerVehicule(ligne.dataset.vehicule, etat);
 });
+
+$('filtres-moyens').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-famille]');
+  if (!b) return;
+  filtreFamille = b.dataset.famille;
+  document.querySelectorAll('#filtres-moyens [data-famille]').forEach((x) => x.classList.toggle('actif', x === b));
+  if (etat) rendu(etat);
+});
+$('seulement-dispo').addEventListener('change', () => etat && rendu(etat));
 
 // ---- Construction (une fois le catalogue reçu) ---------------------------
 
-function initialiser(catalog) {
+function initialiser() {
+  const { catalog } = REF;
   // Saisie dans le formulaire → envoi au moteur (avec un léger délai).
   const minuteries = new Map();
   formulaire = creerFormulaire($('formulaire'), catalog, {
@@ -61,12 +79,25 @@ function initialiser(catalog) {
       if (immediat) maj();
       else minuteries.set(champ, setTimeout(maj, 250));
     },
+    communes: REF.communes,
+    chercherAdresses: api.chercherAdresses,
+    onLocaliser(lieu) {
+      if (!dossierAffiche) return;
+      // La saisie en cours est remplacée par la proposition choisie.
+      ['circonstances.adresse', 'circonstances.commune'].forEach((c) => clearTimeout(minuteries.get(c)));
+      envoyer({ type: 'LOCALISER', dossierId: dossierAffiche, ...lieu });
+    },
   });
   $('formulaire').addEventListener('submit', (e) => e.preventDefault());
 
-  questions = creerQuestions($('questions'), catalog, (questionId) => {
-    envoyer({ type: 'POSER_QUESTION', questionId });
-  });
+  questions = creerQuestions(
+    $('questions'),
+    catalog,
+    (questionId) => envoyer({ type: 'POSER_QUESTION', questionId }),
+    (consigneId) => envoyer({ type: 'DONNER_CONSIGNE', consigneId }),
+  );
+
+  carte = creerCarte($('carte'), { onDossier: (id) => api.ouvrirDossier(id) });
 }
 
 // ---- Rendu ---------------------------------------------------------------
@@ -76,9 +107,10 @@ function appelEnCours() {
   return op ? etat.appels.find((a) => a.id === op.appelActifId) : null;
 }
 
-function rendu(nouvelEtat) {
+function rendu(nouvelEtat, evenement) {
   etat = nouvelEtat;
-  if (!formulaire) initialiser(etat.catalog);
+  if (!formulaire) initialiser();
+  if (evenement && evenement.type === 'BILAN') bipBilan();
   const appel = appelEnCours();
   const dossier = appel && etat.dossiers.find((d) => d.id === appel.dossierId);
 
@@ -86,10 +118,28 @@ function rendu(nouvelEtat) {
   renduDialogue(appel);
   renduFormulaire(dossier);
   renduMoyens(dossier);
+  renduCarte(dossier);
   questions.maj(appel);
-  ui.etatMessage.textContent = appel
+  const op = etat.operateurs[api.operateurId];
+  const message = op && op.message && Date.now() - op.message.a < 8000 ? op.message : null;
+  ui.etatMessage.classList.toggle('alerte', !!message);
+  ui.etatMessage.textContent = message ? message.texte : appel
     ? `Communication en cours — ${appel.telephone} — Dossier ${dossier ? dossier.numero : '?'}`
     : 'Prêt';
+  if (message && message.a > dernierMessage) {
+    dernierMessage = message.a;
+    bipBilan();
+  }
+}
+
+function renduCarte(dossier) {
+  carte.maj(etat, { dossier });
+  const loc = dossier && dossier.localisation;
+  const cle = loc ? `${dossier.id}|${loc.lat}|${loc.lon}` : null;
+  if (cle && cle !== lieuCentre) {
+    carte.centrer(loc, loc.precision === 'adresse' ? 14 : 12);
+    lieuCentre = cle;
+  }
 }
 
 function renduBarre(appel) {
@@ -139,22 +189,50 @@ function renduFormulaire(dossier) {
 
 function renduMoyens(dossier) {
   const numeros = new Map(etat.dossiers.map((d) => [d.id, d.numero]));
-  majHTML(ui.moyens, etat.vehicules.map((v) => {
+  const lieu = dossier && dossier.localisation;
+  const seulementDispo = $('seulement-dispo').checked;
+  const now = Date.now();
+
+  ui.infoLieu.classList.toggle('alerte', !!dossier && !lieu);
+  ui.infoLieu.textContent = !dossier ? 'Aucun dossier en cours.'
+    : lieu ? `Lieu : ${lieu.libelle} (${lieu.precision === 'adresse' ? 'adresse précise' : 'centre commune'}) — moyens classés par délai d'arrivée`
+      : 'Lieu non localisé : choisissez une adresse ou une commune proposée pour classer et engager les moyens.';
+
+  const lignes = etat.vehicules
+    .filter((v) => v.statut !== 'hors_garde')
+    .filter((v) => !filtreFamille || familleMoyen(v.type) === filtreFamille)
+    .map((v) => {
+      const ici = !!dossier && v.dossierId === dossier.id;
+      const engageable = STATUTS_ENGAGEABLES.includes(v.statut);
+      const delai = lieu && engageable ? delaiArriveeMs(v, lieu, now) : null;
+      const km = lieu ? distanceKm(positionVehicule(v, now), lieu) : null;
+      return { v, ici, engageable, delai, km };
+    })
+    .filter((x) => x.ici || !seulementDispo || x.engageable);
+  // Engagés sur ce dossier d'abord, puis par délai d'arrivée (ou par nom).
+  lignes.sort((a, b) => (b.ici - a.ici)
+    || (b.engageable - a.engageable)
+    || ((a.delai ?? Infinity) - (b.delai ?? Infinity))
+    || a.v.nom.localeCompare(b.v.nom));
+
+  majHTML(ui.moyens, lignes.slice(0, 150).map(({ v, ici, engageable, delai, km }) => {
     let action = '';
     let statut = LIBELLES_STATUT_VEHICULE[v.statut];
-    const ici = dossier && v.dossierId === dossier.id;
-    if (v.statut === 'disponible') {
-      action = `<button class="btn btn-petit" data-engager="${v.id}" ${dossier ? '' : 'disabled'}>Engager</button>`;
-    } else if (ici) {
-      action = `<button class="btn btn-petit" data-liberer="${v.id}" title="Annuler l'engagement">Annuler</button>`;
-      statut += ' (CE DOSSIER)';
-    } else {
+    let arrivee = delai != null ? `${Math.round(delai / 60000)} min` : '';
+    if (ici) {
+      action = `<button class="btn btn-petit" data-liberer="${v.id}" title="Désengager le moyen">Désengager</button>`;
+      if (v.mission && ['alerte', 'en_route'].includes(v.statut)) arrivee = formatHeure(v.mission.arriveeA);
+    } else if (engageable) {
+      action = `<button class="btn btn-petit" data-engager="${v.id}" ${lieu ? '' : 'disabled'}>Engager</button>`;
+    } else if (v.dossierId) {
       statut += ` — ${echapper(numeros.get(v.dossierId) || '')}`;
     }
-    return `<tr class="${ici ? 'selection' : ''} ${v.statut !== 'disponible' && !ici ? 'grise' : ''}">
-      <td>${echapper(v.nom)}</td>
-      <td>${echapper(v.type)}</td>
+    return `<tr data-vehicule="${v.id}" class="cliquable ${ici ? 'selection' : ''} ${!engageable && !ici ? 'grise' : ''}">
+      <td title="${echapper(v.type)}">${echapper(v.nom)}</td>
+      <td class="base" title="${echapper(v.base)}">${echapper(v.base)}</td>
       <td><span class="statut-vehicule ${v.statut}">${statut}</span></td>
+      <td class="eta">${km != null && Number.isFinite(km) ? `${km < 10 ? km.toFixed(1) : Math.round(km)} km` : ''}</td>
+      <td class="eta">${arrivee}</td>
       <td class="cellule-action">${action}</td>
     </tr>`;
   }).join(''));
@@ -181,6 +259,26 @@ function sonnerie() {
     });
   } catch {
     // pas de son disponible : on ignore
+  }
+}
+
+/** Petit bip grave : bilan reçu, message d'erreur. */
+function bipBilan() {
+  try {
+    audio = audio || new AudioContext();
+    const t = audio.currentTime;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 440;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.05, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.4);
+  } catch {
+    // pas de son disponible
   }
 }
 

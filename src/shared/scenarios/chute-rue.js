@@ -2,6 +2,8 @@
 // Réponses de base = une passante qui ne connaît pas la victime ;
 // chaque variante remplace ce qui change.
 
+const { motif } = require('../motifs');
+const { blocAcr } = require('./acr');
 module.exports = {
   id: 'chute-rue',
   titre: 'Personne tombée dans la rue',
@@ -60,7 +62,6 @@ module.exports = {
     // Saignement
     ou_saigne: "Un peu à la tête, là où il s'est cogné.",
     quantite: "Non, ça coule pas, c'est une petite plaie.",
-    compression: "D'accord… la boulangère m'a donné un torchon, j'appuie.",
     vomit_sang: "Non.",
     // Antécédents
     antecedents: "Je ne sais pas, je ne le connais pas.",
@@ -75,7 +76,7 @@ module.exports = {
     enceinte: "C'est un monsieur…",
     // Localisation
     adresse: "Au 12 rue Victor Hugo, devant la boulangerie.",
-    commune: "À Saint-Martin.",
+    commune: "À {commune}.",
     lieu: "Dans la rue, sur le trottoir.",
     etage: "On est dehors, dans la rue.",
     acces: "C'est en face de la pharmacie, la boulangerie « Le Fournil ».",
@@ -100,7 +101,10 @@ module.exports = {
     {
       id: 'avc',
       titre: 'Accident vasculaire cérébral',
-      attendu: { motif: "Signes d'AVC", priorite: 'P1' },
+      attendu: { motif: motif('NEUR01'), priorite: 'P1' },
+      bilan: "Homme d'environ 70 ans, déficit brutal de l'hémicorps droit et aphasie, début il y a moins d'une heure, heure de début connue. Glasgow 13, TA 185/100, FC 88, SpO2 96 %, glycémie 1,10 g/L. Alerte filière AVC.",
+      bilanFlash: "Suspicion d'AVC récent (hémiplégie droite, aphasie). Demande SMUR / avis régulateur filière AVC.",
+      consignes: { jeun: "D'accord, je lui donne rien du tout.", resucrer: "Euh… il arrive pas trop à avaler, il bave un peu…" },
       reponses: {
         conscient: "Il ouvre un peu les yeux, mais il me répond pas vraiment…",
         parole: "Il marmonne, je comprends pas ce qu'il dit.",
@@ -116,7 +120,49 @@ module.exports = {
     {
       id: 'hypoglycemie',
       titre: 'Hypoglycémie',
-      attendu: { motif: 'Hypoglycémie', priorite: 'P1' },
+      attendu: { motif: motif('META01'), priorite: 'P1' },
+      bilan: "Homme de 50 ans diabétique insulino-dépendant, confus, sueurs profuses, glycémie capillaire 0,35 g/L. Glasgow 13. Resucré par l'équipe, amélioration en cours.",
+      clinique: {
+        initial: 'confus',
+        etats: {
+          confus: {},
+          resucre: {
+            grave: false,
+            reponses: {
+              conscient: "Oui, il va beaucoup mieux, il me parle normalement !",
+              parole: "Oui, il parle normalement, il s'excuse.",
+              oriente: "Oui, il sait où il est maintenant.",
+              evolution: "Ça va beaucoup mieux depuis qu'il a bu le jus.",
+              sueurs: "Il transpire encore un peu.",
+            },
+            reponseContreAppel: "Allô ? Oui, il va beaucoup mieux, il a bu un jus de fruit !",
+            bilan: "Homme de 50 ans diabétique, hypoglycémie resucrée par un témoin. Glycémie 0,95 g/L, conscient, orienté, Glasgow 15. Souhaite rester chez lui, entourage présent.",
+          },
+          coma: {
+            grave: true,
+            annonce: "Il s'est endormi d'un coup, il répond plus du tout ! Il est trempé !",
+            reponses: {
+              conscient: "Non ! Il répond plus, même quand je le secoue !",
+              respire: "Oui… il ronfle fort.",
+              parole: "Il dit plus rien.",
+              oriente: "Il répond plus du tout !",
+              yeux: "Non, ils sont fermés.",
+            },
+            consignes: {
+              resucrer: "Il avale pas ! Le jus coule de sa bouche !",
+              calme: "Mais il répond plus du tout…",
+            },
+            reponseContreAppel: "Allô ?! Il répond plus du tout, il est par terre !",
+            bilanFlash: "Homme diabétique en coma hypoglycémique, Glasgow 8. Demande SMUR.",
+            bilan: "Homme de 50 ans diabétique, coma hypoglycémique : Glasgow 8, glycémie 0,22 g/L, impossible de resucrer per os. En PLS, SpO2 95 %. Demande SMUR.",
+          },
+        },
+        regles: [
+          { de: 'confus', consigne: 'resucrer', vers: 'resucre', reponse: "La boulangère m'a donné un jus d'orange… il l'a bu… il me regarde, il commence à aller mieux !" },
+          { de: 'confus', apresS: 240, vers: 'coma' },
+          { de: 'coma', consigne: 'pls', reponse: "Voilà, il est sur le côté. Il respire, il ronfle." },
+        ],
+      },
       reponses: {
         conscient: "Il a les yeux ouverts mais il est complètement à côté de la plaque.",
         parole: "Il dit des trucs qui n'ont aucun sens, il s'énerve.",
@@ -142,7 +188,9 @@ module.exports = {
       id: 'entorse',
       titre: 'Chute mécanique, traumatisme de cheville',
       pitch: "Une dame est tombée sur le trottoir, elle a très mal à la cheville !",
-      attendu: { motif: 'Traumatisme de membre, suspicion de fracture', priorite: 'P2' },
+      attendu: { motif: motif('TRAU05'), priorite: 'P2' },
+      bilan: "Femme de 72 ans, chute mécanique, traumatisme fermé de la cheville droite avec déformation, douleur EVA 8, pas de perte de connaissance, pouls pédieux perçu. Immobilisée par attelle. Demande d'orientation.",
+      consignes: { ne_pas_bouger: "D'accord, elle reste assise contre le mur, je lui ai mis ma veste." },
       reponses: {
         conscient: "Oui oui, elle me parle, elle est bien consciente.",
         sexe: "C'est une dame.",
@@ -182,7 +230,12 @@ module.exports = {
       id: 'acr',
       titre: 'Arrêt cardio-respiratoire',
       pitch: "Un monsieur est tombé par terre, il bouge plus du tout ! Venez vite !",
-      attendu: { motif: "Suspicion d'arrêt cardiaque, mort subite", priorite: 'P0' },
+      attendu: { motif: motif('ACR01'), priorite: 'P0' },
+      bilan: "Homme d'environ 60 ans en arrêt cardio-respiratoire.",
+      clinique: {
+        initial: 'acr',
+        ...blocAcr({ de: 'acr', apresS: 0, annonce: null, patient: "Homme d'environ 60 ans" }),
+      },
       reponses: {
         conscient: "Non ! Il répond pas, il bouge pas du tout !",
         respire: "Je… je sais pas… il fait des espèces de hoquets, de temps en temps.",
@@ -201,16 +254,13 @@ module.exports = {
         dae: "Oui ! Il y en a un à la pharmacie en face !",
         entourage: "Oui, il y a la boulangère et un autre monsieur.",
       },
-      reponseContreAppel: "Allô ?! Oui, on lui appuie sur la poitrine, comme vous avez dit !",
-      apresContreAppel: {
-        evolution: "Toujours rien, il bouge pas, on continue de masser !",
-        dae: "La pharmacienne est arrivée avec le défibrillateur, on l'a collé sur lui !",
-      },
     },
     {
       id: 'ivresse',
       titre: 'Ivresse, plaie du cuir chevelu',
-      attendu: { motif: 'Ébriété, ivresse (IPM)', priorite: 'P2' },
+      attendu: { motif: motif('TOX04'), priorite: 'P2' },
+      bilan: "Homme de 40 ans, ivresse manifeste, plaie du front de 3 cm, pas de perte de connaissance rapportée, Glasgow 14, glycémie 1,0 g/L, constantes normales. Demande d'orientation pour suture.",
+      consignes: { compression: "J'appuie avec le mouchoir… il râle mais ça saigne moins." },
       reponses: {
         conscient: "Il grogne quand je lui parle, il ouvre les yeux et il les referme.",
         parole: "Il bafouille, il m'a dit de le laisser tranquille.",

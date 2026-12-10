@@ -185,12 +185,12 @@ body {
   display: grid;
   gap: 3px;
   padding: 3px;
-  grid-template-columns: 1.1fr 1fr;
-  grid-template-rows: 1fr 0.28fr 1.35fr;
+  grid-template-columns: 1fr 1.05fr 1fr;
+  grid-template-rows: 0.95fr 1fr 1.05fr;
   grid-template-areas:
-    "dialogue formulaire"
-    "carto    formulaire"
-    "questions moyens";
+    "dialogue  formulaire moyens"
+    "questions formulaire moyens"
+    "questions carto      carto";
 }
 .zone-dialogue { grid-area: dialogue; }
 .zone-carto { grid-area: carto; }
@@ -247,10 +247,11 @@ body {
   display: grid;
   gap: 3px;
   padding: 3px;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1.1fr 1fr;
+  grid-template-columns: 1.15fr 1fr;
+  grid-template-rows: 1fr 0.55fr 1fr;
   grid-template-areas:
-    "dossiers dossiers"
+    "dossiers  carte"
+    "bilans    carte"
     "vehicules fil";
 }
 .zone-dossiers { grid-area: dossiers; }
@@ -319,9 +320,12 @@ body {
 .statut-appel.regulation { color: #4b0082; }
 .statut-appel.termine { color: var(--ombre); }
 .statut-vehicule.disponible { color: #006400; }
-.statut-vehicule.engage { color: #b35900; }
-.statut-vehicule.sur_place, .statut-vehicule.transport { color: #4b0082; }
-.statut-vehicule.indisponible { color: var(--ombre); }
+.statut-vehicule.retour { color: #2e7d32; }
+.statut-vehicule.alerte, .statut-vehicule.en_route { color: #b35900; }
+.statut-vehicule.sur_place { color: #4b0082; }
+.statut-vehicule.bilan { color: #c00000; }
+.statut-vehicule.transport, .statut-vehicule.hopital { color: #00508c; }
+.statut-vehicule.indisponible, .statut-vehicule.hors_garde { color: var(--ombre); }
 
 /* ---- Barres de défilement classiques ---- */
 ::-webkit-scrollbar { width: 16px; height: 16px; }
@@ -497,11 +501,11 @@ body {
   display: grid;
   gap: 3px;
   padding: 3px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   grid-template-rows: 1fr 1fr;
   grid-template-areas:
-    "fiche appels"
-    "questions suivi";
+    "fiche     appels carte"
+    "questions suivi  suivi";
 }
 .zone-fiche { grid-area: fiche; }
 .zone-appels { grid-area: appels; }
@@ -512,3 +516,98 @@ body {
 .journal { padding: 4px 6px; }
 .titre-journal { font-weight: bold; margin: 4px 0; color: var(--marine); }
 .ligne-journal { padding: 1px 0; border-bottom: 1px dotted #ccc; }
+
+/* =====================================================================
+   v0.4 : consignes, cartographie, moyens, bilans
+   ===================================================================== */
+.bloc-consignes {
+  margin: 0;
+  padding: 3px 5px 5px;
+  border: 2px solid #1d6b2a;
+  background: #e3f0e3;
+}
+.bloc-consignes legend { font-weight: bold; color: #1d6b2a; padding: 0 4px; letter-spacing: 1px; }
+.questions.inactif .bloc-consignes legend { color: var(--ombre); }
+.consignes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.btn-consigne { font-size: 10px; font-weight: bold; padding: 3px 2px; color: #fff; background: #2e7d32; }
+.btn-consigne:disabled { background: var(--gris); color: var(--ombre); }
+.btn-consigne.posee { background: #144d1c; }
+.btn-consigne .coche, .btn-reflexe .coche { display: none; }
+.btn-consigne.posee .coche { display: inline; margin-right: 3px; }
+.motif-option small { color: var(--ombre); }
+.motif-option.survol small { color: #ddd; }
+
+/* ---- Carte ---- */
+.carte { flex: 1; min-height: 0; background: #e8e4d8; }
+.leaflet-container { font-family: var(--police); font-size: 11px; }
+.leaflet-tooltip { font-size: 11px; border-radius: 0; padding: 2px 5px; }
+.icone-hopital {
+  display: flex !important; align-items: center; justify-content: center;
+  width: 16px; height: 16px;
+  font: bold 11px Arial, sans-serif; color: #fff; background: #0050a0; border: 1px solid #fff;
+  box-shadow: 0 0 0 1px #0050a0;
+}
+.icone-hopital.clinique { background: #4f7fb8; }
+.icone-moyen {
+  white-space: nowrap; width: auto !important; height: auto !important;
+  padding: 0 2px; margin: -7px 0 0 -12px;
+  font: bold 9px Tahoma, Arial, sans-serif; line-height: 12px;
+  color: #fff; border: 1px solid #000; opacity: 0.55;
+}
+.icone-moyen.famille-sp { background: #c41e1e; }
+.icone-moyen.famille-smur { background: #e0a100; color: #000; }
+.icone-moyen.famille-assu { background: #fff; color: #00508c; border-color: #00508c; }
+.icone-moyen.famille-aero { background: #6a1b9a; }
+.icone-moyen:not(.statut-disponible) { opacity: 1; box-shadow: 0 0 0 2px #fff; }
+.icone-moyen.statut-retour { opacity: 0.8; box-shadow: none; }
+.icone-moyen.actif { outline: 2px solid #00e000; z-index: 1000 !important; }
+.icone-intervention {
+  display: flex !important; align-items: center; justify-content: center;
+  font: bold 14px Arial, sans-serif; color: #fff; background: #c00000;
+  border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #c00000;
+}
+.icone-intervention.actif { background: #ff2a00; box-shadow: 0 0 0 3px #ffde00; }
+.trajet { stroke: #b35900; stroke-width: 2; stroke-dasharray: 5 4; fill: none; }
+.trajet.trajet-transport { stroke: #00508c; }
+.trajet.trajet-retour { stroke: #2e7d32; stroke-opacity: 0.5; }
+.trajet.actif { stroke-width: 3; }
+
+/* ---- Moyens engageables (fenêtre 1) ---- */
+.filtres-moyens { display: flex; align-items: center; gap: 2px; padding: 2px; flex-wrap: wrap; }
+.filtres-moyens .btn-categorie { font-size: 10px; }
+.filtres-moyens label { margin-left: auto; font-size: 10px; }
+.info-lieu { padding: 2px 4px; font-size: 10px; color: var(--marine); }
+.info-lieu.alerte { color: #c00000; font-weight: bold; }
+.table td.eta { font-family: var(--police-mono); font-size: 11px; white-space: nowrap; }
+.table tr.cliquable:hover td { background: #dde4f2; }
+
+/* ---- Bilans ---- */
+.bilans { padding: 2px; overflow-y: auto; flex: 1; min-height: 0; }
+.bilan { margin: 2px; padding: 3px 5px; background: #fff; border-left: 4px solid #00508c; }
+.bilan.flash { border-left-color: #c00000; background: #fff0f0; }
+.bilan.traite { opacity: 0.6; }
+.bilan .entete-bilan { font-weight: bold; color: var(--marine); display: flex; gap: 6px; align-items: center; }
+.bilan.flash .entete-bilan { color: #c00000; }
+.bilan .texte-bilan { margin: 2px 0; }
+.orientation { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.orientation select { max-width: 330px; }
+.vide-bilans { padding: 6px; color: var(--ombre); font-style: italic; }
+.zone-bilans { grid-area: bilans; }
+.zone-carte { grid-area: carte; }
+.zone-carte-dossier { grid-area: carte; }
+.barre-etat .alerte { color: #c00000; font-weight: bold; }
+.synthese-table td.alerte { color: #c00000; font-weight: bold; }
+.engager-renfort { display: flex; gap: 4px; align-items: center; padding: 4px; background: #e6ebf5; border-top: 1px solid #7f8fb0; }
+.engager-renfort select { flex: 1; min-width: 0; }
+.bilans-dossier { padding: 2px; }
+.lien-dossier { color: #0000ee; text-decoration: underline; cursor: pointer; font-weight: normal; }
+
+.zone-moyens .table { table-layout: fixed; width: 100%; }
+.zone-moyens .table th, .zone-moyens .table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zone-moyens .table th:nth-child(1) { width: 25%; }
+.zone-moyens .table th:nth-child(2) { width: 20%; }
+.zone-moyens .table th:nth-child(3) { width: 16%; }
+.zone-moyens .table th:nth-child(4) { width: 13%; }
+.zone-moyens .table th:nth-child(5) { width: 12%; }
+.zone-moyens .table th:nth-child(6) { width: 58px; }
+.zone-moyens .table td.cellule-action { width: auto; }

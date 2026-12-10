@@ -2,8 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://data.geopf.fr">
   <title>REGUL15 - Tableau de suivi</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="fenetre2">
@@ -31,8 +32,26 @@
       </div>
     </section>
 
+    <section class="panneau zone-carte">
+      <h2>Carte des moyens — Hérault (34)</h2>
+      <div id="carte" class="carte enfonce"></div>
+    </section>
+
+    <section class="panneau zone-bilans">
+      <h2>Bilans des moyens sur place</h2>
+      <div id="bilans" class="bilans enfonce"></div>
+    </section>
+
     <section class="panneau zone-vehicules">
       <h2>État des moyens</h2>
+      <div id="filtres-vehicules" class="filtres-moyens">
+        <button type="button" class="btn-categorie actif" data-filtre="engages">En mission</button>
+        <button type="button" class="btn-categorie" data-filtre="SMUR">SMUR</button>
+        <button type="button" class="btn-categorie" data-filtre="SP">Pompiers</button>
+        <button type="button" class="btn-categorie" data-filtre="ASSU">ASSU de garde</button>
+        <button type="button" class="btn-categorie" data-filtre="AERO">Aérien</button>
+        <button type="button" class="btn-categorie" data-filtre="">Tous</button>
+      </div>
       <div class="table-defilante enfonce">
         <table class="table">
           <thead><tr><th>Moyen</th><th>Type</th><th>Base</th><th>Statut</th><th>Depuis</th><th>Dossier</th><th></th></tr></thead>
@@ -59,7 +78,9 @@
     <span>REGUL15 v3.2.7</span>
   </footer>
 
+  <script src="vendor/leaflet/leaflet.js"></script>
   <script src="common.js"></script>
+  <script src="carte.js"></script>
   <script src="fenetre2.js"></script>
 </body>
 </html>
