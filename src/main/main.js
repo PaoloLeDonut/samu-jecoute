@@ -20,7 +20,7 @@ function creerFenetre(fichier, titre, bounds) {
     ...bounds,
     minWidth: 1000,
     minHeight: 650,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#d4d0c8',
     title: titre,
     autoHideMenuBar: true,
     webPreferences: {
@@ -72,8 +72,8 @@ app.whenReady().then(() => {
   engine.on('change', diffuser);
 
   const [pos1, pos2] = positions();
-  creerFenetre('fenetre2.html', 'SAMU Centre 15 — Suivi', pos2);
-  const f1 = creerFenetre('fenetre1.html', 'SAMU Centre 15 — Prise d\'appel', pos1);
+  creerFenetre('fenetre2.html', 'REGUL15 - Tableau de suivi', pos2);
+  const f1 = creerFenetre('fenetre1.html', 'REGUL15 - Module ARM', pos1);
   f1.focus();
 
   engine.start();

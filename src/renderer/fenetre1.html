@@ -3,37 +3,41 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
-  <title>SAMU Centre 15 — Prise d'appel</title>
+  <title>REGUL15 - Module ARM</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="fenetre1">
-  <header class="barre-haut">
+  <header class="barre-titre">
     <span class="operateur">Nom Prénom - Fonction</span>
     <span class="horloge" data-horloge></span>
   </header>
+  <nav class="barre-menu">
+    <span><u>F</u>ichier</span><span><u>É</u>dition</span><span><u>A</u>ffichage</span><span><u>D</u>ossier</span><span><u>O</u>utils</span><span>Fe<u>n</u>être</span><span><u>?</u></span>
+  </nav>
 
   <div class="barre-outils">
-    <button id="btn-suivant" class="btn btn-vert">Appel suivant</button>
+    <button id="btn-suivant" class="btn btn-vert" title="Décrocher l'appel suivant">Appel suivant</button>
     <button id="btn-attente" class="btn btn-jaune">Mettre en attente</button>
-    <div id="compteur" class="compteur">0 appel en attente</div>
+    <button id="btn-rm" class="btn btn-bleu" title="Transférer l'appel au médecin régulateur">Transférer RM</button>
+    <div class="compteur-cadre"><div id="compteur" class="compteur">0 APPEL EN ATTENTE</div></div>
     <button id="btn-raccrocher" class="btn btn-rouge">Raccrocher</button>
   </div>
 
   <main class="grille-f1">
     <section class="panneau zone-dialogue">
       <h2>Dialogue <span id="info-appel" class="info-appel"></span></h2>
-      <div id="dialogue" class="dialogue">
+      <div id="dialogue" class="dialogue enfonce">
         <p class="vide">Aucun appel en cours.</p>
       </div>
     </section>
 
     <section class="panneau zone-carto">
       <h2>Cartographie</h2>
-      <div class="a-venir">Carte — à implémenter ultérieurement</div>
+      <div class="a-venir enfonce">MODULE CARTOGRAPHIQUE NON INSTALLÉ<br><small>Contactez votre administrateur (poste 4412)</small></div>
     </section>
 
     <section class="panneau zone-formulaire">
-      <h2>Dossier <span id="num-dossier" class="num-dossier"></span></h2>
+      <h2>Dossier de régulation <span id="num-dossier" class="num-dossier"></span></h2>
       <form id="formulaire" class="formulaire" autocomplete="off">
         <fieldset>
           <legend>Appelant</legend>
@@ -74,15 +78,31 @@
     </section>
 
     <section class="panneau zone-questions">
-      <h2>Questions</h2>
-      <div id="questions" class="questions"></div>
+      <h2>Interrogatoire</h2>
+      <div class="questions">
+        <div id="q-essentielles" class="questions-essentielles"></div>
+        <div id="q-categories" class="questions-categories"></div>
+        <div id="q-liste" class="questions-liste enfonce"></div>
+      </div>
     </section>
 
     <section class="panneau zone-moyens">
       <h2>Moyens engageables</h2>
-      <div id="moyens" class="moyens"></div>
+      <div class="table-defilante enfonce">
+        <table class="table">
+          <thead><tr><th>Moyen</th><th>Type</th><th>Statut</th><th></th></tr></thead>
+          <tbody id="moyens"></tbody>
+        </table>
+      </div>
     </section>
   </main>
+
+  <footer class="barre-etat">
+    <span id="etat-message" class="etat-large">Prêt</span>
+    <span>Poste : ARM-01</span>
+    <span>Serveur : CRRA-PROD01</span>
+    <span>REGUL15 v3.2.7</span>
+  </footer>
 
   <script src="common.js"></script>
   <script src="fenetre1.js"></script>

@@ -102,7 +102,7 @@ test('mise à jour du dossier : champs autorisés seulement', () => {
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: d.id, champ: 'statut', valeur: 'pirate' });
   assert.strictEqual(d.intervention.adresse, '12 rue Victor Hugo');
   assert.strictEqual(d.priorite, 'P1');
-  assert.strictEqual(d.statut, 'ouvert');
+  assert.strictEqual(d.statut, 'actif');
 });
 
 test('l\'état est sérialisable (pour l\'IPC et le futur réseau)', () => {
@@ -111,4 +111,68 @@ test('l\'état est sérialisable (pour l\'IPC et le futur réseau)', () => {
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
   const s = engine.getState();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(s)), s);
+});
+
+const decrocher = (engine) => {
+  engine.genererAppel();
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('local');
+  return { appel, dossier: engine.trouverDossier(appel.dossierId) };
+};
+
+test('raccrocher sans moyen engagé : dossier terminé', () => {
+  const { engine } = creer();
+  const { appel, dossier } = decrocher(engine);
+  assert.strictEqual(dossier.statut, 'actif');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.strictEqual(appel.statut, 'termine');
+  assert.strictEqual(dossier.statut, 'termine');
+  assert.strictEqual(dossier.fin, 'Sans moyen engagé');
+});
+
+test('raccrocher avec un moyen engagé : le dossier reste actif', () => {
+  const { engine, avancer } = creer();
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'SMUR1' });
+  const v = engine.trouverVehicule('SMUR1');
+  assert.strictEqual(v.statut, 'engage');
+  assert.strictEqual(v.dossierId, dossier.id);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.strictEqual(dossier.statut, 'actif');
+  // un moyen déjà engagé ne peut pas l'être une seconde fois
+  const autre = decrocher(engine).dossier;
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'SMUR1' });
+  assert.strictEqual(v.dossierId, dossier.id);
+  assert.strictEqual(autre.moyens.length, 0);
+  // arrivée sur place après le trajet
+  avancer(200000);
+  assert.strictEqual(v.statut, 'sur_place');
+});
+
+test('clôturer un dossier libère ses moyens', () => {
+  const { engine } = creer();
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'AP1' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.strictEqual(dossier.statut, 'actif', 'refusé tant que l\'appel est en ligne');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.strictEqual(dossier.statut, 'termine');
+  assert.strictEqual(engine.trouverVehicule('AP1').statut, 'disponible');
+  assert.ok(dossier.moyens[0].libereA);
+});
+
+test('transfert RM : appel en régulation, dossier en attente RM, ARM libre', () => {
+  const { engine } = creer();
+  const { appel, dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'TRANSFERER_RM' });
+  assert.strictEqual(appel.statut, 'regulation');
+  assert.strictEqual(dossier.statut, 'attente_rm');
+  assert.strictEqual(engine.appelActif('local'), null);
+});
+
+test('chaque question du catalogue a une réponse dans le scénario', () => {
+  const { QUESTIONS } = require('../src/shared/catalog');
+  const { SCENARIOS } = require('../src/shared/scenarios');
+  for (const q of QUESTIONS) assert.ok(SCENARIOS[0].reponses[q.id], q.id);
 });
