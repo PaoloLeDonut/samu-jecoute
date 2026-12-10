@@ -75,7 +75,7 @@ module.exports = {
     alcool: "Ça sent pas l'alcool, non.",
     enceinte: "C'est un monsieur…",
     // Localisation
-    adresse: "Au 12 rue Victor Hugo, devant la boulangerie.",
+    adresse: "Au {adresse}, devant la boulangerie.",
     commune: "À {commune}.",
     lieu: "Dans la rue, sur le trottoir.",
     etage: "On est dehors, dans la rue.",

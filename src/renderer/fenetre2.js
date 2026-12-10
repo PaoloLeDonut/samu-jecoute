@@ -1,7 +1,7 @@
 // Fenêtre 2 : tableau de suivi (dossiers par onglet, moyens, fil des appels).
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    creerCarte, htmlBilans, majHTMLOrientation, gererClicBilan, familleMoyen,
-   LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE */
+   LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE, estMR */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -36,6 +36,8 @@ document.addEventListener('pointerdown', (e) => {
     ongletActif = b.dataset.onglet;
     document.querySelectorAll('.onglet').forEach((o) => o.classList.toggle('actif', o === b));
     if (dernierEtat) rendu(dernierEtat);
+  } else if (b.dataset.reguler) {
+    api.dispatch({ type: 'PRENDRE_REGULATION', appelId: b.dataset.reguler });
   } else if (b.dataset.reprendre) {
     api.dispatch({ type: 'REPRENDRE_APPEL', appelId: b.dataset.reprendre });
   } else if (b.dataset.cloturer) {
@@ -54,7 +56,7 @@ document.addEventListener('pointerdown', (e) => {
 const COLONNES_COMMUNES = ['N° dossier', 'Ouvert à', 'Prio.', 'Motif', 'Adresse', 'Patient', 'Appelant', 'Moyens'];
 const COLONNES_ONGLET = {
   actif: ['État', ''],
-  attente_rm: ['Transféré à', 'Attente'],
+  attente_rm: ['Transféré à', 'Attente', ''],
   termine: ['Terminé à', 'Fin'],
 };
 
@@ -106,8 +108,14 @@ function rendu(etat) {
         specifiques = `<td>${enLigne ? '<b>EN LIGNE</b>' : 'En cours'}</td>
           <td class="cellule-action"><button class="btn btn-petit" data-cloturer="${d.id}" ${enLigne ? 'disabled title="Appel en cours"' : ''}>Clôturer</button></td>`;
       } else if (ongletActif === 'attente_rm') {
+        // Le médecin régulateur prend l'appel en attente de son choix.
+        const enRegulation = etat.appels.find((a) => a.dossierId === d.id && a.statut === 'regulation');
+        const bouton = estMR(etat) && enRegulation
+          ? `<button class="btn btn-petit btn-vert" data-reguler="${enRegulation.id}" ${occupe ? 'disabled title="Appel en cours"' : ''}>Réguler</button>`
+          : '';
         specifiques = `<td>${formatHeure(d.transfertRmA, true)}</td>
-          <td class="${now - d.transfertRmA > 120000 ? 'alerte' : ''}">${formatDuree(now - d.transfertRmA)}</td>`;
+          <td class="${now - d.transfertRmA > 120000 ? 'alerte' : ''}">${formatDuree(now - d.transfertRmA)}</td>
+          <td class="cellule-action">${bouton}</td>`;
       } else {
         specifiques = `<td>${formatHeure(d.termineA, true)}</td><td>${echapper(d.fin)}</td>`;
       }
@@ -177,6 +185,13 @@ function rendu(etat) {
       </tr>`;
     }).join('')
     : '<tr><td colspan="7" class="vide">Aucun appel.</td></tr>');
+
+  // Main courante : dernier mouvement de moyens (prise de garde, indisponibilité…).
+  const mc = etat.mainCourante || [];
+  const derniere = mc[mc.length - 1];
+  majHTML($('main-courante'), derniere ? `${formatHeure(derniere.a)} ${echapper(derniere.texte)}` : '');
+  $('main-courante').title = mc.slice(-12).reverse().map((l) => `${formatHeure(l.a)}  ${l.texte}`).join('\n')
+    || 'Main courante';
 
   const nbRm = parStatut.attente_rm.length;
   const nbBilans = ouverts.reduce((n, d) => n + d.bilans.filter((b) => !b.traite).length, 0);

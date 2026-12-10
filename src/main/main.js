@@ -1,19 +1,25 @@
-// Processus principal Electron : crée les fenêtres et relie les
-// interfaces au moteur de jeu.
-//
-// Transport actuel : IPC Electron (local). Pour le multijoueur, le moteur
-// ira sur un serveur et ce fichier remplacera l'IPC par une connexion
-// réseau (WebSocket) — les interfaces, elles, ne changeront pas.
-const { app, BrowserWindow, ipcMain, screen, net } = require('electron');
+// Processus principal Electron : écran de connexion, puis fenêtres de jeu
+// reliées à une session :
+//   - solo : moteur de jeu dans ce processus ;
+//   - héberger : idem, et un serveur WebSocket pour les autres joueurs ;
+//   - rejoindre : connexion au serveur d'une autre machine.
+// Les fenêtres parlent toujours au processus principal par IPC ; elles ne
+// savent pas si la partie est locale ou en réseau.
+const { app, BrowserWindow, ipcMain, screen, net, dialog } = require('electron');
 const path = require('path');
 const { GameEngine } = require('../shared/engine');
 const { chercherAdresses } = require('./geocodage');
+const { SessionLocale, SessionReseau } = require('./session');
+const { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT } = require('../server/serveur');
 
 // Les sons du jeu (sonnerie) doivent pouvoir jouer sans clic préalable.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const OPERATEUR_LOCAL = 'local';
-const engine = new GameEngine();
+let session = null; // SessionLocale ou SessionReseau, après la connexion
+let serveur = null; // serveur WebSocket, si on héberge la partie
+let infos = null; // mode de jeu, pour la barre de titre
+let fenetreConnexion = null;
 const principales = []; // fenêtres 1 et 2
 const fenetresDossier = new Map(); // dossierId → fenêtre
 
@@ -30,6 +36,7 @@ function creerFenetre(fichier, titre, bounds, options = {}) {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: [`--operateur=${session ? session.operateurId : ''}`],
     },
   });
   win.loadFile(path.join(__dirname, '..', 'renderer', fichier), options.query ? { query: options.query } : undefined);
@@ -52,7 +59,8 @@ function creerPrincipale(fichier, titre, bounds) {
 }
 
 function ouvrirDossier(dossierId) {
-  if (!engine.trouverDossier(dossierId)) return;
+  const etat = session && session.getEtat();
+  if (!etat || !etat.dossiers.some((d) => d.id === dossierId)) return;
   const existante = fenetresDossier.get(dossierId);
   if (existante && !existante.isDestroyed()) {
     if (existante.isMinimized()) existante.restore();
@@ -99,27 +107,82 @@ function positions() {
   ];
 }
 
-function diffuser(evenement) {
-  const etat = engine.getState();
+function diffuser(etat, evenement) {
   for (const w of BrowserWindow.getAllWindows()) {
-    if (!w.isDestroyed()) w.webContents.send('jeu:etat', etat, evenement || null);
+    if (!w.isDestroyed() && w !== fenetreConnexion) w.webContents.send('jeu:etat', etat, evenement || null);
   }
 }
 
-app.whenReady().then(() => {
-  ipcMain.handle('jeu:etat', () => engine.getState());
-  ipcMain.handle('jeu:referentiel', () => engine.getReferentiel());
-  ipcMain.handle('geo:adresses', (_e, texte) => chercherAdresses(texte, net.fetch.bind(net)));
-  ipcMain.on('jeu:action', (_e, action) => engine.dispatch(OPERATEUR_LOCAL, action));
-  ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
-  engine.on('change', diffuser);
+/** Démarre la partie choisie sur l'écran de connexion. */
+async function demarrer(choix) {
+  const identite = {
+    nom: String(choix.nom || '').trim(),
+    prenom: String(choix.prenom || '').trim(),
+    fonction: choix.fonction === 'MR' ? 'MR' : 'ARM',
+  };
+  if (!identite.nom || !identite.prenom) return { erreur: 'Indiquez votre nom et votre prénom.' };
+  try {
+    if (choix.mode === 'rejoindre') {
+      session = await SessionReseau.connecter(choix.adresse, { ...identite, motDePasse: choix.motDePasse || '' });
+      session.on('deconnecte', () => {
+        dialog.showMessageBoxSync({ type: 'warning', title: 'REGUL15', message: 'La connexion au serveur de jeu a été perdue.' });
+        app.quit();
+      });
+      infos = { mode: 'rejoindre', adresse: choix.adresse };
+    } else {
+      const engine = new GameEngine();
+      if (choix.mode === 'heberger') {
+        const port = Number(choix.port) || PORT_PAR_DEFAUT;
+        serveur = await demarrerServeur(engine, { port, motDePasse: choix.motDePasse || '' });
+        infos = { mode: 'heberger', port: serveur.port, adresses: adressesLocales() };
+      } else {
+        infos = { mode: 'solo' };
+      }
+      session = new SessionLocale(engine, OPERATEUR_LOCAL);
+      engine.dispatch(OPERATEUR_LOCAL, { type: 'CONNEXION', ...identite });
+      engine.start();
+    }
+  } catch (e) {
+    session = null;
+    const message = e.code === 'EADDRINUSE' ? 'Ce port est déjà utilisé sur cette machine.' : e.message;
+    return { erreur: message };
+  }
+  session.on('etat', diffuser);
+  ouvrirFenetresJeu();
+  fenetreConnexion.close();
+  return { ok: true };
+}
 
+function ouvrirFenetresJeu() {
   const [pos1, pos2] = positions();
   creerPrincipale('fenetre2.html', 'REGUL15 - Tableau de suivi', pos2);
-  const f1 = creerPrincipale('fenetre1.html', 'REGUL15 - Module ARM', pos1);
+  const f1 = creerPrincipale('fenetre1.html', 'REGUL15 - Module de régulation', pos1);
   f1.focus();
+}
 
-  engine.start();
+app.whenReady().then(() => {
+  const local = (fn) => (...args) => (session ? fn(...args) : null);
+  ipcMain.handle('jeu:etat', local(() => session.getEtat()));
+  ipcMain.handle('jeu:referentiel', local(() => session.getReferentiel()));
+  ipcMain.handle('jeu:infos', () => infos);
+  ipcMain.handle('geo:adresses', (_e, texte, options) => chercherAdresses(texte, net.fetch.bind(net), options || {}));
+  ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
+  ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
+  ipcMain.handle('connexion:demarrer', (_e, choix) => demarrer(choix || {}));
+  ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales() }));
+
+  fenetreConnexion = creerFenetre('connexion.html', 'REGUL15 - Connexion', { width: 520, height: 600 }, {
+    minWidth: 520, minHeight: 560, resizable: false,
+  });
+  fenetreConnexion.on('closed', () => {
+    fenetreConnexion = null;
+    if (!session) app.quit();
+  });
+});
+
+app.on('before-quit', () => {
+  if (session) session.fermer();
+  if (serveur) serveur.fermer();
 });
 
 app.on('window-all-closed', () => app.quit());

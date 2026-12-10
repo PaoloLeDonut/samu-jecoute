@@ -36,6 +36,11 @@ const DELAI_REPONSE_MS = 1200; // temps avant que l'appelant réponde
 const BILAN_FLASH_MS = [40000, 70000]; // après l'arrivée sur place
 const BILAN_COMPLET_MS = [100000, 180000];
 const TRANSMISSION_HOPITAL_MS = 180000; // passage de relais aux urgences
+const ROTATION_MOYENS_MS = [90000, 240000]; // changements de disponibilité
+// Moyens qui passent le bilan complet quand ils sont engagés (équipe médicale
+// ou infirmière) : les autres moyens sur place les attendent.
+const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI'];
+const FONCTIONS = { ARM: 'ARM', MR: 'MR' };
 
 class GameEngine extends EventEmitter {
   /**
@@ -61,8 +66,10 @@ class GameEngine extends EventEmitter {
       vehicules: moyens.creerFlotte(this.random),
       operateurs: {},
       seq: { appel: 0, dossier: 0, bilan: 0 },
+      mainCourante: [], // événements généraux (disponibilité des moyens…)
     };
     this.prochainAppelA = this.now() + (opts.premierAppelMs ?? 3000);
+    this.prochaineRotationA = this.now() + (opts.premiereRotationMs ?? ROTATION_MOYENS_MS[0]);
     this.timer = null;
   }
 
@@ -81,9 +88,19 @@ class GameEngine extends EventEmitter {
     for (const d of this.state.dossiers) if (d.clinique && this.evolutionClinique(d)) change = true;
     if (change) this.changed();
     if (this.now() >= this.prochainAppelA) {
-      this.genererAppel();
+      // Que des médecins régulateurs connectés : un ARM « automatique »
+      // décroche et leur transfère les appels.
+      if (this.seulementMR()) this.genererAppelRegulation();
+      else this.genererAppel();
+      // Plus il y a d'opérateurs connectés, plus les appels sont fréquents.
+      const n = Math.max(1, Object.values(this.state.operateurs).filter((o) => o.connecte).length);
       const [min, max] = this.intervalleAppelsMs;
-      this.prochainAppelA = this.now() + min + this.random() * (max - min);
+      this.prochainAppelA = this.now() + (min + this.random() * (max - min)) / n;
+    }
+    if (this.now() >= this.prochaineRotationA) {
+      this.rotationMoyens();
+      const [min, max] = ROTATION_MOYENS_MS;
+      this.prochaineRotationA = this.now() + min + this.random() * (max - min);
     }
   }
 
@@ -96,6 +113,7 @@ class GameEngine extends EventEmitter {
       dossiers: this.state.dossiers,
       vehicules: this.state.vehicules,
       operateurs: this.state.operateurs,
+      mainCourante: this.state.mainCourante,
     };
   }
 
@@ -141,7 +159,10 @@ class GameEngine extends EventEmitter {
     if (!action || typeof action.type !== 'string') return;
     this.operateur(operateurId);
     const handler = {
+      CONNEXION: () => this.connecter(operateurId, action),
+      DECONNEXION: () => this.deconnecter(operateurId),
       APPEL_SUIVANT: () => this.appelSuivant(operateurId),
+      PRENDRE_REGULATION: () => this.prendreRegulation(operateurId, action.appelId),
       METTRE_EN_ATTENTE: () => this.mettreEnAttente(operateurId),
       REPRENDRE_APPEL: () => this.reprendreAppel(operateurId, action.appelId),
       RACCROCHER: () => this.raccrocher(operateurId),
@@ -153,10 +174,10 @@ class GameEngine extends EventEmitter {
       DONNER_CONSIGNE: () => this.donnerConsigne(operateurId, action.consigneId),
       LOCALISER: () => this.localiser(action.dossierId, action),
       ENGAGER_MOYEN: () => this.engagerMoyen(operateurId, action.vehiculeId, action.dossierId),
-      ORIENTER: () => this.orienter(action.vehiculeId, action.hopitalId || null),
+      ORIENTER: () => this.orienter(operateurId, action, action.hopitalId || null),
       ACQUITTER_BILAN: () => this.acquitterBilan(action.dossierId, action.bilanId),
       LIBERER_MOYEN: () => this.libererMoyen(action.vehiculeId),
-      CLOTURER_DOSSIER: () => this.cloturerDossier(action.dossierId, 'Clôturé par l\'ARM'),
+      CLOTURER_DOSSIER: () => this.cloturerDossier(action.dossierId, `Clôturé par ${this.nomOperateur(operateurId)}`),
       REOUVRIR_DOSSIER: () => this.reouvrirDossier(action.dossierId),
       SIMULER_APPEL: () => this.genererAppel(),
     }[action.type];
@@ -164,8 +185,67 @@ class GameEngine extends EventEmitter {
   }
 
   operateur(id) {
-    if (!this.state.operateurs[id]) this.state.operateurs[id] = { id, appelActifId: null };
+    if (!this.state.operateurs[id]) {
+      this.state.operateurs[id] = {
+        id, nom: '', prenom: '', fonction: FONCTIONS.ARM, connecte: false, appelActifId: null, message: null,
+      };
+    }
     return this.state.operateurs[id];
+  }
+
+  /** Un joueur arrive : nom, prénom et fonction (ARM ou MR). */
+  connecter(operateurId, { nom, prenom, fonction }) {
+    const op = this.operateur(operateurId);
+    op.nom = String(nom || '').trim().slice(0, 40);
+    op.prenom = String(prenom || '').trim().slice(0, 40);
+    op.fonction = fonction === FONCTIONS.MR ? FONCTIONS.MR : FONCTIONS.ARM;
+    op.connecte = true;
+    this.mainCourante(`${this.nomOperateur(operateurId)} connecté(e) (${op.fonction})`);
+    this.changed();
+  }
+
+  /** Un joueur part : son appel en cours est remis en file. */
+  deconnecter(operateurId) {
+    const op = this.state.operateurs[operateurId];
+    if (!op || !op.connecte) return;
+    const appel = this.appelActif(operateurId);
+    if (appel) {
+      this.ligne(appel, 'SYSTEME', 'Opérateur déconnecté : appel remis en attente');
+      appel.statut = op.fonction === FONCTIONS.MR ? STATUT_APPEL.REGULATION : STATUT_APPEL.EN_ATTENTE;
+      appel.operateurId = null;
+      const dossier = this.trouverDossier(appel.dossierId);
+      if (dossier && op.fonction === FONCTIONS.MR && dossier.statut === STATUT_DOSSIER.ACTIF) {
+        dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
+      }
+    }
+    op.appelActifId = null;
+    op.connecte = false;
+    this.mainCourante(`${this.nomOperateur(operateurId)} déconnecté(e)`);
+    this.changed();
+  }
+
+  estMR(operateurId) {
+    const op = this.state.operateurs[operateurId];
+    return !!op && op.fonction === FONCTIONS.MR;
+  }
+
+  /** Nom affiché d'un opérateur (« Dr Martin » pour un MR). */
+  nomOperateur(operateurId) {
+    const op = this.state.operateurs[operateurId];
+    if (!op) return 'l\'opérateur';
+    const nom = [op.prenom, op.nom].filter(Boolean).join(' ') || op.id;
+    return op.fonction === FONCTIONS.MR ? `Dr ${op.nom || nom}` : nom;
+  }
+
+  /** Qui parle au téléphone : 'ARM' ou 'MR'. */
+  parleur(operateurId) {
+    return this.estMR(operateurId) ? 'MR' : 'ARM';
+  }
+
+  /** Des joueurs sont connectés et ce sont tous des médecins régulateurs. */
+  seulementMR() {
+    const connectes = Object.values(this.state.operateurs).filter((o) => o.connecte);
+    return connectes.length > 0 && connectes.every((o) => o.fonction === FONCTIONS.MR);
   }
 
   genererAppel() {
@@ -177,13 +257,78 @@ class GameEngine extends EventEmitter {
       scenarioId: scenario.id,
       varianteId: variante.id,
     });
-    appel.commune = this.tirerCommune();
+    appel.lieu = this.tirerLieu();
     this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
     return appel;
   }
 
+  /**
+   * Appel déjà traité par un ARM « automatique » et transféré au médecin
+   * régulateur : dossier pré-rempli (lieu localisé, motif, priorité estimée).
+   */
+  genererAppelRegulation() {
+    const { scenario, variante } = scenarios.tirerScenario(this.random);
+    const appel = this.nouvelAppel({
+      telephone: this.numeroAleatoire(),
+      type: TYPE_APPEL.INITIAL,
+      statut: STATUT_APPEL.REGULATION,
+      scenarioId: scenario.id,
+      varianteId: variante.id,
+    });
+    appel.lieu = this.tirerLieu();
+    appel.decrocheA = this.now();
+    appel.transfereRmA = this.now();
+    const dossier = this.creerDossier(appel, 'ARM-AUTO');
+    appel.dossierId = dossier.id;
+    const rep = (q) => this.texte(appel, scenarios.reponse(scenario.id, variante.id, q, this.etatPatient(dossier)));
+    this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
+    this.ligne(appel, 'APPELANT', scenarios.pitch(scenario.id, variante.id));
+    this.ligne(appel, 'ARM', 'Quelle est l\'adresse exacte, et la commune ?');
+    this.ligne(appel, 'APPELANT', `${rep('adresse')} ${rep('commune')}`);
+    this.ligne(appel, 'ARM', 'Est-ce que la personne est consciente ? Est-ce qu\'elle respire ?');
+    this.ligne(appel, 'APPELANT', `${rep('conscient')} ${rep('respire')}`);
+    this.ligne(appel, 'ARM', 'Quel âge a-t-elle ?');
+    this.ligne(appel, 'APPELANT', rep('age'));
+    this.ligne(appel, 'ARM', 'Je vous passe le médecin régulateur, restez en ligne.');
+    this.ligne(appel, 'SYSTEME', 'Transféré en régulation médicale');
+    Object.assign(dossier.circonstances, { adresse: appel.lieu.adresse, commune: appel.lieu.commune });
+    dossier.localisation = {
+      lat: appel.lieu.lat,
+      lon: appel.lieu.lon,
+      commune: appel.lieu.commune,
+      precision: 'adresse',
+      libelle: `${appel.lieu.adresse}, ${appel.lieu.commune}`,
+    };
+    dossier.regulation.motif = variante.attendu.motif;
+    dossier.regulation.priorite = variante.attendu.priorite;
+    dossier.regulation.resume = `ARM : « ${scenarios.pitch(scenario.id, variante.id)} »`;
+    dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
+    dossier.transfertRmA = this.now();
+    this.journal(dossier, 'Transféré en régulation médicale par l\'ARM');
+    this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+    return appel;
+  }
+
+  /** Le médecin régulateur choisit un appel dans la file « En attente RM ». */
+  prendreRegulation(operateurId, appelId) {
+    if (!this.estMR(operateurId) || this.appelActif(operateurId)) return;
+    const appel = this.trouverAppel(appelId);
+    if (!appel || appel.statut !== STATUT_APPEL.REGULATION) return;
+    this.prendreEnCharge(operateurId, appel);
+    const dossier = this.trouverDossier(appel.dossierId);
+    if (dossier && dossier.statut !== STATUT_DOSSIER.TERMINE) {
+      dossier.statut = STATUT_DOSSIER.ACTIF;
+      dossier.regulePar = this.nomOperateur(operateurId);
+      this.journal(dossier, `Pris en régulation par ${dossier.regulePar}`);
+    }
+    this.ligne(appel, 'SYSTEME', `Pris en régulation par ${this.nomOperateur(operateurId)}`);
+    this.ligne(appel, 'MR', 'Bonjour, je suis le médecin régulateur. Je vous écoute, que se passe-t-il ?');
+    this.changed();
+    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', scenarios.pitch(appel.scenarioId, appel.varianteId)));
+  }
+
   appelSuivant(operateurId) {
-    if (this.appelActif(operateurId)) return;
+    if (this.estMR(operateurId) || this.appelActif(operateurId)) return;
     const appel = this.state.appels
       .filter((a) => a.statut === STATUT_APPEL.ENTRANT)
       .sort((a, b) => a.recuA - b.recuA)[0];
@@ -201,7 +346,7 @@ class GameEngine extends EventEmitter {
   mettreEnAttente(operateurId) {
     const appel = this.appelActif(operateurId);
     if (!appel) return;
-    this.ligne(appel, 'ARM', 'Ne quittez pas, je vous mets en attente.');
+    this.ligne(appel, this.parleur(operateurId), 'Ne quittez pas, je vous mets en attente.');
     this.ligne(appel, 'SYSTEME', 'Appel mis en attente');
     appel.statut = STATUT_APPEL.EN_ATTENTE;
     appel.operateurId = null;
@@ -215,7 +360,7 @@ class GameEngine extends EventEmitter {
     if (!appel || appel.statut !== STATUT_APPEL.EN_ATTENTE) return;
     this.prendreEnCharge(operateurId, appel);
     this.ligne(appel, 'SYSTEME', 'Appel repris');
-    this.ligne(appel, 'ARM', 'Allô, vous êtes toujours là ?');
+    this.ligne(appel, this.parleur(operateurId), 'Allô, vous êtes toujours là ?');
     this.changed();
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', 'Oui, je suis là !'));
   }
@@ -228,7 +373,7 @@ class GameEngine extends EventEmitter {
     // Sans moyen engagé, le dossier n'a plus de raison de rester ouvert.
     const dossier = this.trouverDossier(appel.dossierId);
     if (dossier && dossier.statut === STATUT_DOSSIER.ACTIF && this.moyensDuDossier(dossier.id).length === 0) {
-      this.cloturerDossier(dossier.id, 'Sans moyen engagé');
+      this.cloturerDossier(dossier.id, this.estMR(operateurId) ? 'Conseil médical, sans moyen' : 'Sans moyen engagé');
     }
     this.changed();
   }
@@ -236,7 +381,7 @@ class GameEngine extends EventEmitter {
   /** L'appel part en file d'attente pour un médecin régulateur. */
   transfererRM(operateurId) {
     const appel = this.appelActif(operateurId);
-    if (!appel) return;
+    if (!appel || this.estMR(operateurId)) return;
     this.ligne(appel, 'ARM', 'Je vous passe le médecin régulateur, restez en ligne.');
     this.ligne(appel, 'SYSTEME', 'Transféré en régulation médicale');
     appel.statut = STATUT_APPEL.REGULATION;
@@ -264,13 +409,15 @@ class GameEngine extends EventEmitter {
       varianteId: dossier.varianteId,
     });
     appel.dossierId = dossier.id;
-    appel.commune = dossier.lieuReel;
+    appel.lieu = dossier.lieuReel;
     appel.decrocheA = this.now();
     this.prendreEnCharge(operateurId, appel);
     dossier.appelIds.push(appel.id);
     this.journal(dossier, `Contre-appel vers ${appel.telephone}`);
     this.ligne(appel, 'SYSTEME', `Contre-appel vers ${appel.telephone}`);
-    this.ligne(appel, 'ARM', 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
+    this.ligne(appel, this.parleur(operateurId), this.estMR(operateurId)
+      ? 'Bonjour, ici le médecin régulateur du SAMU. Je vous rappelle au sujet de votre appel.'
+      : 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
     this.changed();
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', this.texte(appel,
       scenarios.reponseContreAppel(appel.scenarioId, appel.varianteId, this.etatPatient(dossier)))));
@@ -280,7 +427,7 @@ class GameEngine extends EventEmitter {
     const appel = this.appelActif(operateurId);
     const question = catalog.QUESTIONS.find((q) => q.id === questionId);
     if (!appel || !question) return;
-    this.ligne(appel, 'ARM', question.texte);
+    this.ligne(appel, this.parleur(operateurId), question.texte);
     if (!appel.questionsPosees.includes(questionId)) appel.questionsPosees.push(questionId);
     this.changed();
     // La réponse est calculée au moment où l'appelant parle : son état a pu changer.
@@ -295,7 +442,7 @@ class GameEngine extends EventEmitter {
     const consigne = catalog.CONSIGNES.find((c) => c.id === consigneId);
     if (!appel || !consigne) return;
     const dossier = this.trouverDossier(appel.dossierId);
-    this.ligne(appel, 'ARM', consigne.texte);
+    this.ligne(appel, this.parleur(operateurId), consigne.texte);
     if (!appel.consignesDonnees.includes(consigneId)) appel.consignesDonnees.push(consigneId);
     if (dossier) {
       dossier.consignes.push({ a: this.now(), id: consigneId });
@@ -328,12 +475,12 @@ class GameEngine extends EventEmitter {
       }
     }
     if (!modifies) return;
-    // Commune saisie à la main : on localise au centre de la commune.
+    // Commune saisie à la main : si c'est une autre commune connue, on
+    // localise à son centre. Une saisie partielle ne change rien.
     if (champs['circonstances.commune'] !== undefined) {
       const c = geo.commune(dossier.circonstances.commune);
       const loc = dossier.localisation;
-      if (!c) dossier.localisation = null;
-      else if (!loc || geo.normaliser(loc.commune) !== geo.normaliser(c.nom)) {
+      if (c && (!loc || geo.normaliser(loc.commune) !== geo.normaliser(c.nom))) {
         dossier.localisation = { lat: c.lat, lon: c.lon, commune: c.nom, precision: 'commune', libelle: c.nom };
       }
     }
@@ -350,8 +497,15 @@ class GameEngine extends EventEmitter {
     if (!dossier || !Number.isFinite(la) || !Number.isFinite(lo)) return;
     // Hérault et alentours uniquement.
     if (la < 42.9 || la > 44.3 || lo < 2.4 || lo > 4.5) return;
+    const avant = dossier.localisation;
     if (adresse !== undefined) dossier.circonstances.adresse = String(adresse).slice(0, 300);
     if (commune !== undefined) dossier.circonstances.commune = String(commune).slice(0, 100);
+    // Choisir la commune après l'adresse ne fait pas perdre la position précise.
+    if (precision !== 'adresse' && avant && avant.precision === 'adresse'
+      && geo.normaliser(avant.commune) === geo.normaliser(dossier.circonstances.commune)) {
+      this.changed();
+      return;
+    }
     dossier.localisation = {
       lat: la,
       lon: lo,
@@ -417,41 +571,63 @@ class GameEngine extends EventEmitter {
     this.changed();
   }
 
-  /** Décision d'orientation après le bilan : un hôpital, ou laissé sur place. */
-  orienter(vehiculeId, hopitalId) {
-    const v = this.trouverVehicule(vehiculeId);
-    if (!v || !v.mission || ![STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut)) return;
-    const dossier = this.trouverDossier(v.dossierId);
-    const engagement = this.engagement(dossier, v.id);
+  /**
+   * Décision d'orientation après le bilan, pour tout le dossier : le patient
+   * est transporté vers un hôpital (par un moyen de transport, avec l'équipe
+   * médicale si elle est là) ou laissé sur place. Les autres moyens rentrent.
+   */
+  orienter(operateurId, { dossierId, vehiculeId }, hopitalId) {
+    const v0 = vehiculeId && this.trouverVehicule(vehiculeId);
+    const dossier = this.trouverDossier(dossierId || (v0 && v0.dossierId));
+    if (!dossier) return;
+    const surPlace = this.moyensDuDossier(dossier.id)
+      .filter((v) => [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
+    if (!surPlace.length) return;
     if (hopitalId) {
       const h = HOPITAUX.find((x) => x.id === hopitalId);
       if (!h) return;
-      const depart = this.positionVehicule(v);
-      const now = this.now();
-      v.statut = STATUT_VEHICULE.TRANSPORT;
-      v.depuisA = now;
-      Object.assign(v.mission, {
-        depart,
-        arrivee: { lat: h.lat, lon: h.lon },
-        departA: now,
-        arriveeA: now + this.dureeTrajetMs(v, depart, h),
-        hopitalId: h.id,
-        flashA: null,
-        bilanA: null,
-      });
-      if (engagement) engagement.hopital = h.court;
-      if (dossier) {
-        dossier.orientation = h.nom;
-        this.journal(dossier, `${v.nom} : transport vers ${h.nom}`);
+      const transports = surPlace.filter((v) => TYPES_MOYENS[v.type].transporte);
+      if (!transports.length) {
+        this.message(operateurId, 'Aucun moyen de transport sur place : engagez un VSAV, une ASSU ou une AR.');
+        return;
+      }
+      // Le transport médicalisé (AR, hélico) d'abord, sinon le premier arrivé.
+      const vecteur = transports.find((v) => TYPES_MOYENS[v.type].medicalise) || transports[0];
+      dossier.orientation = h.nom;
+      for (const v of surPlace) {
+        if (v === vecteur || (TYPES_MOYENS[v.type].medicalise && v.type !== 'HELI')) this.transporter(v, dossier, h);
+        else {
+          this.journal(dossier, `${v.nom} : fin de mission sur place`);
+          this.rentrer(v);
+        }
       }
     } else {
-      this.journal(dossier, `${v.nom} : patient laissé sur place, fin d'intervention`);
-      if (dossier && !dossier.orientation) dossier.orientation = 'Laissé sur place';
-      this.rentrer(v);
+      this.journal(dossier, 'Patient laissé sur place, fin d\'intervention');
+      if (!dossier.orientation) dossier.orientation = 'Laissé sur place';
+      surPlace.forEach((v) => this.rentrer(v));
     }
-    this.marquerBilansTraites(dossier, v.id);
+    dossier.bilans.forEach((b) => { b.traite = true; });
     this.changed();
     this.terminerSiFini(dossier);
+  }
+
+  transporter(v, dossier, h) {
+    const depart = this.positionVehicule(v);
+    const now = this.now();
+    v.statut = STATUT_VEHICULE.TRANSPORT;
+    v.depuisA = now;
+    Object.assign(v.mission, {
+      depart,
+      arrivee: { lat: h.lat, lon: h.lon },
+      departA: now,
+      arriveeA: now + this.dureeTrajetMs(v, depart, h),
+      hopitalId: h.id,
+      flashA: null,
+      bilanA: null,
+    });
+    const engagement = this.engagement(dossier, v.id);
+    if (engagement) engagement.hopital = h.court;
+    this.journal(dossier, `${v.nom} : transport vers ${h.nom}`);
   }
 
   /** Désengage un moyen (annulation ou fin de mission) : il rentre à sa base. */
@@ -469,6 +645,7 @@ class GameEngine extends EventEmitter {
     } else {
       this.rentrer(v);
     }
+    this.debloquerBilan(dossier);
     this.changed();
   }
 
@@ -520,7 +697,7 @@ class GameEngine extends EventEmitter {
       transfereRmA: null,
       operateurId: null,
       dossierId: null,
-      commune: null, // commune où se trouve l'appelant (vérité du scénario)
+      lieu: null, // { adresse, commune, lat, lon } : où se trouve l'appelant
       pitch: null, // phrase d'accroche particulière (rappel de l'appelant)
       dialogue: [],
       questionsPosees: [],
@@ -559,7 +736,7 @@ class GameEngine extends EventEmitter {
       transfertRmA: null,
       scenarioId: appel.scenarioId,
       varianteId: appel.varianteId,
-      lieuReel: appel.commune,
+      lieuReel: appel.lieu, // lieu réel de l'appel (vérité du scénario)
       appelIds: [appel.id],
       localisation: null, // { lat, lon, commune, precision, libelle }
       orientation: null,
@@ -633,9 +810,24 @@ class GameEngine extends EventEmitter {
         }
         if (m.bilanA && now >= m.bilanA) {
           m.bilanA = null;
-          v.statut = STATUT_VEHICULE.BILAN;
-          v.depuisA = now;
-          this.emettreBilan(v, dossier, 'complet');
+          // Un VLM, VLSM ou AR est engagé : c'est lui qui passera le bilan.
+          if (!BILANTEURS.includes(v.type) && dossier
+            && this.moyensDuDossier(dossier.id).some((x) => BILANTEURS.includes(x.type))) {
+            m.attendBilan = true;
+            return true;
+          }
+          // Un bilan complet a déjà été passé (arrivée tardive) : pas de doublon.
+          const dejaPasse = dossier && dossier.bilans.some((b) => b.type === 'complet' && !b.traite);
+          if (!dejaPasse) this.emettreBilan(v, dossier, 'complet');
+          // Tous les moyens sur place attendent désormais l'orientation.
+          const surPlace = dossier ? this.moyensDuDossier(dossier.id) : [v];
+          for (const x of surPlace) {
+            if (x.statut === STATUT_VEHICULE.SUR_PLACE || x === v) {
+              x.statut = STATUT_VEHICULE.BILAN;
+              x.depuisA = now;
+              x.mission.bilanA = null;
+            }
+          }
           return true;
         }
         return false;
@@ -681,7 +873,7 @@ class GameEngine extends EventEmitter {
     // Victime grave sans équipe médicale : bilan flash avec demande de SMUR.
     const etat = this.etatPatient(dossier);
     const medicalEngage = this.moyensDuDossier(dossier.id).some((x) => TYPES_MOYENS[x.type].medicalise);
-    if (!TYPES_MOYENS[v.type].medicalise && !medicalEngage
+    if (!TYPES_MOYENS[v.type].medicalise && !medicalEngage && !dossier.bilans.some((b) => b.type === 'flash')
       && scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat)) {
       m.flashA = tirer(BILAN_FLASH_MS);
     }
@@ -803,7 +995,7 @@ class GameEngine extends EventEmitter {
       varianteId: dossier.varianteId,
     });
     rappel.dossierId = dossier.id;
-    rappel.commune = dossier.lieuReel;
+    rappel.lieu = dossier.lieuReel;
     rappel.pitch = `C'est encore moi, je vous ai appelés tout à l'heure ! ${annonce}`;
     dossier.appelIds.push(rappel.id);
     this.journal(dossier, 'L\'appelant rappelle');
@@ -812,20 +1004,76 @@ class GameEngine extends EventEmitter {
 
   // ---- Divers -----------------------------------------------------------------
 
-  /** Commune de l'appel, tirée au sort selon la population. */
-  tirerCommune() {
-    const total = geo.COMMUNES.reduce((t, c) => t + c.population, 0);
+  /** Lieu de l'appel : une adresse réelle, commune tirée selon la population. */
+  tirerLieu() {
+    const communes = geo.COMMUNES.filter((c) => geo.ADRESSES[c.code]);
+    const total = communes.reduce((t, c) => t + c.population, 0);
     let r = this.random() * total;
-    for (const c of geo.COMMUNES) {
-      r -= c.population;
-      if (r < 0) return c.nom;
-    }
-    return 'Montpellier';
+    const c = communes.find((x) => (r -= x.population) < 0) || communes[0];
+    const liste = geo.ADRESSES[c.code];
+    const [adresse, lat, lon] = liste[Math.floor(this.random() * liste.length)];
+    return { adresse, commune: c.nom, lat, lon };
   }
 
-  /** Remplace les repères du scénario ({commune}) par la situation de l'appel. */
+  /** Remplace les repères du scénario ({adresse}, {commune}) par le lieu de l'appel. */
   texte(appel, t) {
-    return String(t).replace(/\{commune\}/g, (appel && appel.commune) || 'Montpellier');
+    const lieu = (appel && appel.lieu) || { adresse: '1 place de la Comédie', commune: 'Montpellier' };
+    return String(t).replace(/\{commune\}/g, lieu.commune).replace(/\{adresse\}/g, lieu.adresse);
+  }
+
+  /**
+   * Un moyen en attente du bilan d'un VLM/VLSM/AR qui a été désengagé :
+   * il passe son propre bilan.
+   */
+  debloquerBilan(dossier) {
+    if (!dossier || this.moyensDuDossier(dossier.id).some((x) => BILANTEURS.includes(x.type))) return;
+    for (const v of this.moyensDuDossier(dossier.id)) {
+      if (v.mission && v.mission.attendBilan) {
+        v.mission.attendBilan = false;
+        v.mission.bilanA = this.now();
+      }
+    }
+  }
+
+  /**
+   * Les moyens ne sont pas tous disponibles en même temps et ça tourne :
+   * un VSAV passe indisponible ou revient, une ASSU prend ou quitte la garde.
+   */
+  rotationMoyens() {
+    const libres = (liste) => liste.filter((v) => v.statut === STATUT_VEHICULE.DISPONIBLE && !v.dossierId);
+    const auHasard = (liste) => liste[Math.floor(this.random() * liste.length)];
+    if (this.random() < 0.5) {
+      const bases = [...new Set(this.state.vehicules.filter((v) => v.type === 'VSAV').map((v) => v.base))];
+      const base = auHasard(bases);
+      const vsav = this.state.vehicules.filter((v) => v.type === 'VSAV' && v.base === base);
+      const indispo = vsav.filter((v) => v.statut === STATUT_VEHICULE.INDISPONIBLE);
+      const dispo = libres(vsav);
+      if (indispo.length && (this.random() < 0.5 || dispo.length < 2)) {
+        const v = auHasard(indispo);
+        Object.assign(v, { statut: STATUT_VEHICULE.DISPONIBLE, depuisA: this.now() });
+        this.mainCourante(`${v.nom} (${v.base}) de nouveau disponible`);
+      } else if (dispo.length >= 2) {
+        const v = auHasard(dispo);
+        Object.assign(v, { statut: STATUT_VEHICULE.INDISPONIBLE, depuisA: this.now() });
+        this.mainCourante(`${v.nom} (${v.base}) indisponible`);
+      }
+    } else {
+      const secteurs = [...new Set(this.state.vehicules.filter((v) => v.type === 'ASSU').map((v) => v.secteur))];
+      const secteur = auHasard(secteurs);
+      const assu = this.state.vehicules.filter((v) => v.type === 'ASSU' && v.secteur === secteur);
+      const sortante = auHasard(libres(assu));
+      const entrante = auHasard(assu.filter((v) => v.statut === STATUT_VEHICULE.HORS_GARDE));
+      if (!sortante || !entrante) return;
+      Object.assign(sortante, { statut: STATUT_VEHICULE.HORS_GARDE, depuisA: this.now() });
+      Object.assign(entrante, { statut: STATUT_VEHICULE.DISPONIBLE, depuisA: this.now() });
+      this.mainCourante(`Secteur ASSU ${secteur} : ${entrante.nom} prend la garde, ${sortante.nom} la quitte`);
+    }
+    this.changed();
+  }
+
+  mainCourante(texte) {
+    this.state.mainCourante.push({ a: this.now(), texte });
+    if (this.state.mainCourante.length > 100) this.state.mainCourante.shift();
   }
 
   heure(ms) {
@@ -851,6 +1099,8 @@ class GameEngine extends EventEmitter {
 
 module.exports = {
   GameEngine,
+  FONCTIONS,
+  BILANTEURS,
   STATUT_APPEL,
   STATUT_DOSSIER,
   STATUT_VEHICULE,

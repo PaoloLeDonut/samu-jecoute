@@ -74,11 +74,36 @@ function demarrerHorloge() {
  * seconde avec le dernier état, pour les compteurs de durée.
  */
 let REF = null; // référentiel (listes, communes, hôpitaux…), chargé une fois
+let INFOS = null; // mode de jeu (solo, hébergement, réseau)
+
+/** Opérateur de cette fenêtre (nom, fonction…). */
+function moi(etat) {
+  return (etat && etat.operateurs[window.samu.operateurId]) || null;
+}
+const estMR = (etat) => { const op = moi(etat); return !!op && op.fonction === 'MR'; };
+
+/** Barre du haut : « NOM Prénom - Fonction », mode de jeu et joueurs connectés. */
+function majBarreTitre(etat) {
+  const op = moi(etat);
+  if (!op) return;
+  const fonction = op.fonction === 'MR' ? 'Médecin régulateur' : 'ARM';
+  const connectes = Object.values(etat.operateurs).filter((o) => o.connecte);
+  let mode = '';
+  if (INFOS && INFOS.mode === 'heberger') mode = ` — Hôte de la partie (${(INFOS.adresses || []).map((a) => `${a}:${INFOS.port}`).join(', ')})`;
+  else if (INFOS && INFOS.mode === 'rejoindre') mode = ` — En réseau (${INFOS.adresse})`;
+  if (connectes.length > 1) mode += ` — ${connectes.length} opérateurs connectés`;
+  const texte = `${(op.nom || '').toUpperCase()} ${op.prenom || ''} - ${fonction}${mode}`;
+  document.querySelectorAll('.barre-titre .operateur').forEach((el) => {
+    if (el.textContent !== texte) el.textContent = texte;
+  });
+  document.body.classList.toggle('mode-mr', op.fonction === 'MR');
+}
 
 function abonner(rendu) {
   let dernier = null;
   const appliquer = (etat, evenement) => {
     dernier = etat;
+    majBarreTitre(etat);
     if (REF) rendu(etat, evenement || null);
   };
   window.samu.getReferentiel().then((ref) => {
@@ -87,6 +112,7 @@ function abonner(rendu) {
     else window.samu.getEtat().then((e) => appliquer(e));
   });
   window.samu.onEtat(appliquer);
+  window.samu.getInfos().then((i) => { INFOS = i; });
   setInterval(() => dernier && REF && rendu(dernier, null), 1000);
 }
 
@@ -152,17 +178,22 @@ function hopitauxProches(point) {
     .sort((a, b) => a.km - b.km);
 }
 
-/** Choix de l'orientation d'un moyen sur place (hôpital ou laissé sur place). */
-function htmlOrientation(v) {
-  const options = hopitauxProches(positionVehicule(v)).map(({ h, km }) => {
+/**
+ * Orientation du patient d'un dossier : hôpital (transport) ou laissé sur
+ * place. La décision vaut pour tous les moyens sur place : le moyen de
+ * transport emmène le patient, l'équipe médicale l'accompagne, les autres
+ * rentrent.
+ */
+function htmlOrientation(d, vehicules) {
+  const options = hopitauxProches(positionVehicule(vehicules[0])).map(({ h, km }) => {
     const services = h.services.map((s) => REF.services[s]).join(', ') || 'sans urgences vitales';
     return `<option value="${h.id}">${echapper(h.court)} — ${km.toFixed(0)} km — ${echapper(services)}</option>`;
   }).join('');
-  return `<div class="orientation" data-orientation="${v.id}">
-    <b>${echapper(v.nom)} :</b>
+  return `<div class="orientation" data-orientation="${d.id}">
+    <b>${echapper(vehicules.map((v) => v.nom).join(' + '))} :</b>
     <select>${options}</select>
-    <button type="button" class="btn btn-petit" data-orienter="${v.id}">Transporter</button>
-    <button type="button" class="btn btn-petit" data-laisser="${v.id}">Laisser sur place</button>
+    <button type="button" class="btn btn-petit" data-orienter="${d.id}">Transporter</button>
+    <button type="button" class="btn btn-petit" data-laisser="${d.id}">Laisser sur place</button>
   </div>`;
 }
 
@@ -177,8 +208,9 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
   for (const d of dossiers) {
     const aOrienter = etat.vehicules.filter((v) => v.dossierId === d.id && v.statut === 'bilan');
     const bilans = d.bilans.filter((b) => tous || !b.traite).slice().reverse();
+    // Une seule décision d'orientation par dossier, sous le dernier bilan complet.
+    const aDecider = bilans.find((b) => b.type === 'complet' && !b.traite);
     for (const b of bilans) {
-      const v = aOrienter.find((x) => x.id === b.vehiculeId);
       const flash = b.type === 'flash';
       blocs.push(`<div class="bilan ${flash ? 'flash' : ''} ${b.traite ? 'traite' : ''}">
         <div class="entete-bilan">
@@ -188,7 +220,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         </div>
         <div class="texte-bilan">${echapper(b.texte)}</div>
         ${flash && !b.traite ? '<div><i>Demande de renfort SMUR : engagez un moyen médicalisé depuis le dossier.</i></div>' : ''}
-        ${!flash && v && !b.traite ? htmlOrientation(v) : ''}
+        ${b === aDecider && aOrienter.length ? htmlOrientation(d, aOrienter) : ''}
       </div>`);
     }
   }
@@ -210,11 +242,11 @@ function majHTMLOrientation(el, html) {
 function gererClicBilan(b) {
   if (b.dataset.orienter) {
     const select = b.closest('[data-orientation]').querySelector('select');
-    window.samu.dispatch({ type: 'ORIENTER', vehiculeId: b.dataset.orienter, hopitalId: select.value });
+    window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.orienter, hopitalId: select.value });
     return true;
   }
   if (b.dataset.laisser) {
-    window.samu.dispatch({ type: 'ORIENTER', vehiculeId: b.dataset.laisser, hopitalId: null });
+    window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.laisser, hopitalId: null });
     return true;
   }
   if (b.dataset.acquitter) {
