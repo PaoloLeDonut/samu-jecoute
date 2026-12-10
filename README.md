@@ -24,6 +24,12 @@ GitHub Actions compile l'exe sous Windows et le joint à la Release.
 - **Fenêtre 2 — Suivi** : dossiers en cours, véhicules, fil des appels.
   Avec deux écrans, chaque fenêtre s'ouvre sur son écran.
 - Un appel arrive quelques secondes après le lancement, puis toutes les 40 à 90 s.
+- **Transférer RM** : l'appel part en file d'attente du médecin régulateur
+  (onglet « En attente RM »).
+- **Moyens** : « Engager » depuis la fenêtre 1 sur le dossier en cours ; ils
+  passent « sur place » après un trajet simulé ; « Libérer » depuis la fenêtre 2.
+- **Dossiers** : raccrocher sans moyen engagé termine le dossier (onglet
+  « Terminé ») ; sinon il reste « Actif » jusqu'à sa clôture.
 - **F8** (fenêtre 1) : simule un appel immédiatement (test).
 
 ## Structure

@@ -15,11 +15,26 @@ const STATUT_APPEL = {
   ENTRANT: 'entrant', // sonne, personne n'a décroché
   PRISE_EN_CHARGE: 'prise_en_charge', // un ARM est en ligne
   EN_ATTENTE: 'en_attente', // mis en attente par l'ARM
-  REGULATION: 'regulation', // transféré au médecin régulateur (à venir)
+  REGULATION: 'regulation', // transféré, attend un médecin régulateur (RM)
   TERMINE: 'termine',
 };
 
 const TYPE_APPEL = { INITIAL: 'initial', RAPPEL: 'rappel' };
+
+const STATUT_DOSSIER = {
+  ACTIF: 'actif',
+  ATTENTE_RM: 'attente_rm', // en attente de régulation médicale
+  TERMINE: 'termine',
+};
+
+const STATUT_VEHICULE = {
+  DISPONIBLE: 'disponible',
+  ENGAGE: 'engage', // en route
+  SUR_PLACE: 'sur_place',
+};
+
+// Temps de trajet simulé d'un moyen engagé (ms).
+const TRAJET_MS = [60000, 180000];
 
 // Champs du dossier modifiables depuis l'interface.
 const CHAMPS_DOSSIER = new Set([
@@ -77,6 +92,14 @@ class GameEngine extends EventEmitter {
   }
 
   tick() {
+    // Arrivée sur place des moyens engagés.
+    for (const v of this.state.vehicules) {
+      if (v.statut === STATUT_VEHICULE.ENGAGE && this.now() >= v.arriveeA) {
+        v.statut = STATUT_VEHICULE.SUR_PLACE;
+        v.depuisA = this.now();
+        this.changed();
+      }
+    }
     if (this.now() >= this.prochainAppelA) {
       this.genererAppel();
       const [min, max] = this.intervalleAppelsMs;
@@ -110,6 +133,15 @@ class GameEngine extends EventEmitter {
     return this.state.dossiers.find((d) => d.id === id) || null;
   }
 
+  trouverVehicule(id) {
+    return this.state.vehicules.find((v) => v.id === id) || null;
+  }
+
+  /** Moyens actuellement engagés (en route ou sur place) sur un dossier. */
+  moyensDuDossier(dossierId) {
+    return this.state.vehicules.filter((v) => v.dossierId === dossierId);
+  }
+
   // ---- Actions ----------------------------------------------------------
 
   /** Point d'entrée unique pour toutes les actions des joueurs. */
@@ -121,6 +153,10 @@ class GameEngine extends EventEmitter {
       METTRE_EN_ATTENTE: () => this.mettreEnAttente(operateurId),
       REPRENDRE_APPEL: () => this.reprendreAppel(operateurId, action.appelId),
       RACCROCHER: () => this.raccrocher(operateurId),
+      TRANSFERER_RM: () => this.transfererRM(operateurId),
+      ENGAGER_MOYEN: () => this.engagerMoyen(operateurId, action.vehiculeId),
+      LIBERER_MOYEN: () => this.libererMoyen(action.vehiculeId),
+      CLOTURER_DOSSIER: () => this.cloturerDossier(action.dossierId, 'Clôturé par l\'ARM'),
       POSER_QUESTION: () => this.poserQuestion(operateurId, action.questionId),
       MAJ_DOSSIER: () => this.majDossier(action.dossierId, action.champ, action.valeur),
       SIMULER_APPEL: () => this.genererAppel(),
@@ -146,6 +182,7 @@ class GameEngine extends EventEmitter {
       recuA: this.now(),
       decrocheA: null,
       termineA: null,
+      transfereRmA: null,
       operateurId: null,
       dossierId: null,
       dialogue: [],
@@ -196,10 +233,78 @@ class GameEngine extends EventEmitter {
     const appel = this.appelActif(operateurId);
     if (!appel) return;
     this.ligne(appel, 'SYSTEME', 'Appel terminé');
-    appel.statut = STATUT_APPEL.TERMINE;
-    appel.termineA = this.now();
+    this.terminerAppel(appel);
+    // Sans moyen engagé, le dossier n'a plus de raison de rester ouvert.
+    const dossier = this.trouverDossier(appel.dossierId);
+    if (dossier && dossier.statut === STATUT_DOSSIER.ACTIF && this.moyensDuDossier(dossier.id).length === 0) {
+      this.cloturerDossier(dossier.id, 'Sans moyen engagé');
+    }
+    this.changed();
+  }
+
+  /** L'appel part en file d'attente pour un médecin régulateur. */
+  transfererRM(operateurId) {
+    const appel = this.appelActif(operateurId);
+    if (!appel) return;
+    this.ligne(appel, 'ARM', 'Je vous passe le médecin régulateur, restez en ligne.');
+    this.ligne(appel, 'SYSTEME', 'Transféré en régulation médicale');
+    appel.statut = STATUT_APPEL.REGULATION;
     appel.operateurId = null;
+    appel.transfereRmA = this.now();
     this.operateur(operateurId).appelActifId = null;
+    const dossier = this.trouverDossier(appel.dossierId);
+    if (dossier && dossier.statut !== STATUT_DOSSIER.TERMINE) {
+      dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
+      dossier.transfertRmA = this.now();
+    }
+    this.changed();
+  }
+
+  /** Engage un moyen disponible sur le dossier de l'appel en cours. */
+  engagerMoyen(operateurId, vehiculeId) {
+    const appel = this.appelActif(operateurId);
+    const dossier = appel && this.trouverDossier(appel.dossierId);
+    const v = this.trouverVehicule(vehiculeId);
+    if (!dossier || !v || v.statut !== STATUT_VEHICULE.DISPONIBLE) return;
+    const [min, max] = TRAJET_MS;
+    v.statut = STATUT_VEHICULE.ENGAGE;
+    v.dossierId = dossier.id;
+    v.depuisA = this.now();
+    v.arriveeA = this.now() + min + this.random() * (max - min);
+    dossier.moyens.push({ vehiculeId: v.id, nom: v.nom, engageA: this.now(), libereA: null });
+    this.ligne(appel, 'SYSTEME', `${v.nom} engagé`);
+    this.changed();
+  }
+
+  /** Rend un moyen disponible (fin de mission ou annulation). */
+  libererMoyen(vehiculeId) {
+    const v = this.trouverVehicule(vehiculeId);
+    if (!v || v.statut === STATUT_VEHICULE.DISPONIBLE) return;
+    const dossier = this.trouverDossier(v.dossierId);
+    const engagement = dossier && dossier.moyens.find((m) => m.vehiculeId === v.id && !m.libereA);
+    if (engagement) engagement.libereA = this.now();
+    v.statut = STATUT_VEHICULE.DISPONIBLE;
+    v.dossierId = null;
+    v.depuisA = this.now();
+    v.arriveeA = null;
+    this.changed();
+  }
+
+  /** Passe le dossier en "Terminé" : libère ses moyens et clôt ses appels. */
+  cloturerDossier(dossierId, fin) {
+    const dossier = this.trouverDossier(dossierId);
+    if (!dossier || dossier.statut === STATUT_DOSSIER.TERMINE) return;
+    const enLigne = this.state.appels.some(
+      (a) => a.dossierId === dossierId && a.statut === STATUT_APPEL.PRISE_EN_CHARGE,
+    );
+    if (enLigne) return; // on ne clôt pas un dossier dont l'appel est en ligne
+    this.moyensDuDossier(dossierId).forEach((v) => this.libererMoyen(v.id));
+    this.state.appels
+      .filter((a) => a.dossierId === dossierId && a.statut !== STATUT_APPEL.TERMINE)
+      .forEach((a) => this.terminerAppel(a));
+    dossier.statut = STATUT_DOSSIER.TERMINE;
+    dossier.termineA = this.now();
+    dossier.fin = fin;
     this.changed();
   }
 
@@ -227,6 +332,13 @@ class GameEngine extends EventEmitter {
 
   // ---- Utilitaires internes ---------------------------------------------
 
+  terminerAppel(appel) {
+    if (appel.operateurId) this.operateur(appel.operateurId).appelActifId = null;
+    appel.statut = STATUT_APPEL.TERMINE;
+    appel.termineA = this.now();
+    appel.operateurId = null;
+  }
+
   prendreEnCharge(operateurId, appel) {
     appel.statut = STATUT_APPEL.PRISE_EN_CHARGE;
     appel.operateurId = operateurId;
@@ -242,8 +354,12 @@ class GameEngine extends EventEmitter {
       numero: `${pad(d.getFullYear() % 100)}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(n, 4)}`,
       creeA: this.now(),
       modifieA: this.now(),
-      statut: 'ouvert',
+      statut: STATUT_DOSSIER.ACTIF,
+      termineA: null,
+      fin: null, // raison de la clôture
+      transfertRmA: null,
       appelIds: [appel.id],
+      moyens: [], // historique des engagements
       priorite: '',
       appelant: { nom: '', prenom: '', telephone: appel.telephone, qualite: '' },
       intervention: {
@@ -285,4 +401,11 @@ class GameEngine extends EventEmitter {
   }
 }
 
-module.exports = { GameEngine, STATUT_APPEL, TYPE_APPEL, CHAMPS_DOSSIER };
+module.exports = {
+  GameEngine,
+  STATUT_APPEL,
+  STATUT_DOSSIER,
+  STATUT_VEHICULE,
+  TYPE_APPEL,
+  CHAMPS_DOSSIER,
+};

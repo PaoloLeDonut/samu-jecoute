@@ -30,18 +30,24 @@ const LIBELLES_STATUT_APPEL = {
   entrant: 'Appel entrant',
   prise_en_charge: 'Prise en charge',
   en_attente: 'Mis en attente',
-  regulation: 'Régulation médicale',
+  regulation: 'Attente RM',
   termine: 'Terminé',
 };
 
 const LIBELLES_TYPE_APPEL = { initial: 'Appel initial', rappel: 'Rappel' };
 
 const LIBELLES_STATUT_VEHICULE = {
-  disponible: 'Disponible',
-  engage: 'Engagé',
-  sur_place: 'Sur place',
-  transport: 'Transport',
-  indisponible: 'Indisponible',
+  disponible: 'DISPO',
+  engage: 'ENGAGÉ',
+  sur_place: 'SUR PLACE',
+  transport: 'TRANSPORT',
+  indisponible: 'INDISPO',
+};
+
+const LIBELLES_STATUT_DOSSIER = {
+  actif: 'Actif',
+  attente_rm: 'En attente RM',
+  termine: 'Terminé',
 };
 
 // Horloge de la barre du haut (toutes les fenêtres).
@@ -49,11 +55,11 @@ function demarrerHorloge() {
   const maj = () => {
     const now = Date.now();
     document.querySelectorAll('[data-horloge]').forEach((el) => {
-      el.textContent = `${formatHeure(now)} ${formatDate(now)}`;
+      el.textContent = `${formatHeure(now, true)}  ${formatDate(now)}`;
     });
   };
   maj();
-  setInterval(maj, 1000);
+  setInterval(maj, 250);
 }
 
 /**

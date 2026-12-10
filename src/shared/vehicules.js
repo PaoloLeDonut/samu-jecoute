@@ -13,7 +13,13 @@ const VEHICULES_INITIAUX = [
 ];
 
 function creerFlotte() {
-  return VEHICULES_INITIAUX.map((v) => ({ ...v, statut: 'disponible', dossierId: null }));
+  return VEHICULES_INITIAUX.map((v) => ({
+    ...v,
+    statut: 'disponible',
+    dossierId: null,
+    depuisA: null, // heure du dernier changement de statut
+    arriveeA: null, // heure d'arrivée prévue sur place
+  }));
 }
 
 module.exports = { VEHICULES_INITIAUX, creerFlotte };
