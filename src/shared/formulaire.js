@@ -4,6 +4,7 @@
 //
 // Types de champ : texte, zone (texte long), liste (menu déroulant),
 // motif (saisie avec recherche), priorite (boutons P0-P3).
+// adresse / commune (saisie avec propositions de l'Hérault).
 // `large: true` = le champ prend toute la largeur.
 
 const ONGLETS_DOSSIER = [
@@ -13,23 +14,21 @@ const ONGLETS_DOSSIER = [
     champs: [
       { champ: 'regulation.motif', label: 'Motif de recours', type: 'motif', large: true },
       { champ: 'regulation.priorite', label: 'Priorité', type: 'priorite', large: true },
-      { champ: 'regulation.evenementSSE', label: 'Événement SSE', type: 'liste', liste: 'EVENEMENTS_SSE' },
-      { champ: 'circonstances.nature', label: 'Circonstances', type: 'liste', liste: 'CIRCONSTANCES' },
-      { champ: 'regulation.resume', label: 'Résumé ARM', type: 'zone', large: true },
+      { champ: 'circonstances.commune', label: 'Commune', type: 'commune' },
+      { champ: 'circonstances.nbVictimes', label: 'Nombre de victimes', type: 'texte' },
+      { champ: 'circonstances.adresse', label: 'Adresse', type: 'adresse', large: true },
+      { champ: 'regulation.resume', label: 'Résumé / circonstances', type: 'zone', large: true },
     ],
   },
   {
-    id: 'circonstances',
-    label: 'Circonstances',
+    id: 'lieu',
+    label: 'Lieu',
     champs: [
-      { champ: 'circonstances.nature', label: 'Nature de fait', type: 'liste', liste: 'CIRCONSTANCES' },
+      { champ: 'circonstances.adresse', label: 'Adresse', type: 'adresse', large: true },
+      { champ: 'circonstances.commune', label: 'Commune', type: 'commune' },
       { champ: 'circonstances.typeLieu', label: 'Type de lieu', type: 'liste', liste: 'TYPES_LIEU' },
-      { champ: 'circonstances.adresse', label: 'Adresse', type: 'texte', large: true },
-      { champ: 'circonstances.commune', label: 'Commune', type: 'texte' },
       { champ: 'circonstances.complement', label: 'Étage / digicode', type: 'texte' },
       { champ: 'circonstances.repere', label: 'Point de repère', type: 'texte' },
-      { champ: 'circonstances.nbVictimes', label: 'Nombre de victimes', type: 'texte' },
-      { champ: 'circonstances.details', label: 'Détails des circonstances', type: 'zone', large: true },
     ],
   },
   {
@@ -81,7 +80,6 @@ function dossierVide({ telephone = '' } = {}) {
   d.appelant.provenance = 'Ligne 15';
   d.patient.ageUnite = 'ans';
   d.circonstances.nbVictimes = '1';
-  d.regulation.evenementSSE = 'Aucun';
   return d;
 }
 

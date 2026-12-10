@@ -27,19 +27,97 @@ function filtrerMotifs(motifs, saisie, synonymes = {}) {
 }
 
 /**
+ * Liste de propositions sous un champ de saisie (motifs, communes, adresses).
+ * @param {HTMLInputElement} input
+ * @param {HTMLElement} liste  élément de la liste déroulante
+ * @param {object} o
+ * @param {(texte: string) => Array|Promise<Array>} o.chercher  renvoie
+ *   des propositions { label, detail? }
+ * @param {(prop: object) => void} o.onChoix
+ * @param {number} [o.delai] délai avant recherche (ms), pour les recherches en ligne
+ * @param {boolean} [o.surFocus] ouvrir la liste dès l'entrée dans le champ
+ */
+function brancherCombo(input, liste, { chercher, onChoix, delai = 0, surFocus = true }) {
+  let props = [];
+  let index = 0;
+  let requete = 0;
+  let minuterie = null;
+
+  function afficher(resultats, attente = false) {
+    props = resultats;
+    index = 0;
+    if (document.activeElement !== input) return;
+    liste.innerHTML = attente ? '<div class="motif-aucun">Recherche…</div>'
+      : props.length
+        ? props.map((p, i) => `<div class="motif-option ${i === 0 ? 'survol' : ''}" data-i="${i}">${echapper(p.label)}${p.detail ? ` <small>${echapper(p.detail)}</small>` : ''}</div>`).join('')
+        : '<div class="motif-aucun">Aucune proposition</div>';
+    liste.hidden = false;
+  }
+  function ouvrir() {
+    const n = ++requete;
+    clearTimeout(minuterie);
+    const lancer = () => Promise.resolve(chercher(input.value)).then((r) => {
+      if (n === requete) afficher(r || []);
+    });
+    if (delai) {
+      if (input.value.trim().length < 3) { liste.hidden = true; return; }
+      afficher([], true);
+      minuterie = setTimeout(lancer, delai);
+    } else lancer();
+  }
+  function fermer() { liste.hidden = true; requete += 1; clearTimeout(minuterie); }
+  function choisir(p) { fermer(); onChoix(p); }
+  function surligner(i) {
+    index = Math.max(0, Math.min(props.length - 1, i));
+    liste.querySelectorAll('.motif-option').forEach((o, j) => o.classList.toggle('survol', j === index));
+    const el = liste.querySelector('.survol');
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  }
+
+  input.addEventListener('input', ouvrir);
+  if (surFocus) input.addEventListener('focus', ouvrir);
+  input.addEventListener('keydown', (e) => {
+    if (liste.hidden) { if (e.key === 'ArrowDown') ouvrir(); return; }
+    if (e.key === 'ArrowDown') { surligner(index + 1); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { surligner(index - 1); e.preventDefault(); }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (props[index]) choisir(props[index]);
+    }
+    if (e.key === 'Escape') fermer();
+  });
+  // "mousedown" : on choisit avant que la saisie ne perde le focus.
+  liste.addEventListener('mousedown', (e) => {
+    const o = e.target.closest('.motif-option');
+    if (o) { e.preventDefault(); choisir(props[Number(o.dataset.i)]); }
+  });
+  input.addEventListener('blur', fermer);
+}
+
+/**
  * @param {HTMLElement} conteneur
  * @param {object} catalog  catalogue reçu du moteur
  * @param {object} opts
  * @param {(champ: string, valeur: string, immediat: boolean) => void} opts.onSaisie
- * @param {() => object} [opts.synthese] données pour le bloc de synthèse
+ * @param {Array} [opts.communes] communes de l'Hérault { nom, cp, lat, lon }
+ * @param {(texte: string) => Promise<Array>} [opts.chercherAdresses]
+ * @param {(lieu: object) => void} [opts.onLocaliser] adresse ou commune
+ *   choisie dans les propositions : { adresse?, commune, lat, lon, precision }
  */
-function creerFormulaire(conteneur, catalog, { onSaisie }) {
+function creerFormulaire(conteneur, catalog, {
+  onSaisie, communes = [], chercherAdresses = null, onLocaliser = () => {},
+}) {
   let ongletActif = catalog.ONGLETS_DOSSIER[0].id;
   let actif = false;
   const prefixe = `f${Math.random().toString(36).slice(2, 7)}`;
 
   const optionsListe = (nom) => '<option value=""></option>'
     + (catalog[nom] || []).map((o) => `<option>${echapper(o)}</option>`).join('');
+
+  const combo = (attrs, classe, aide) => `<div class="motif-boite">
+      <input ${attrs} class="${classe}" placeholder="${echapper(aide)}" autocomplete="off">
+      <div class="motif-liste enfonce" hidden></div>
+    </div>`;
 
   const champHTML = (c) => {
     const attrs = `data-champ="${c.champ}"`;
@@ -52,10 +130,13 @@ function creerFormulaire(conteneur, catalog, { onSaisie }) {
         entree = `<select ${attrs}>${optionsListe(c.liste)}</select>`;
         break;
       case 'motif':
-        entree = `<div class="motif-boite">
-            <input ${attrs} class="motif-saisie" placeholder="Tapez des mots-clés : douleur, poitrine, chute…" autocomplete="off">
-            <div class="motif-liste enfonce" hidden></div>
-          </div>`;
+        entree = combo(attrs, 'motif-saisie', 'Code ou mots-clés : ACR, douleur poitrine, chute…');
+        break;
+      case 'commune':
+        entree = combo(attrs, 'commune-saisie', 'Commune de l\'Hérault');
+        break;
+      case 'adresse':
+        entree = combo(attrs, 'adresse-saisie', 'N° et rue, commune (propositions de l\'IGN)');
         break;
       case 'priorite':
         entree = `<div class="priorites">${catalog.PRIORITES.map((p) => `
@@ -109,6 +190,9 @@ function creerFormulaire(conteneur, catalog, { onSaisie }) {
     });
     majLibellePriorite();
   }
+  function ecrire(champ, valeur) {
+    conteneur.querySelectorAll(`[data-champ="${champ}"]`).forEach((el) => { el.value = valeur; });
+  }
 
   conteneur.addEventListener('input', (e) => {
     const el = e.target;
@@ -118,59 +202,72 @@ function creerFormulaire(conteneur, catalog, { onSaisie }) {
     onSaisie(el.dataset.champ, el.value, immediat);
   });
 
-  // ---- Saisie du motif avec recherche ----
-  const saisieMotif = conteneur.querySelector('.motif-saisie');
-  const listeMotif = conteneur.querySelector('.motif-liste');
-  let suggestions = [];
-  let indexSuggestion = 0;
+  // ---- Motif : recherche par code, libellé ou mots-clés ----
+  conteneur.querySelectorAll('.motif-saisie').forEach((saisie) => {
+    const marquer = () => saisie.classList.toggle('hors-liste', !!saisie.value && !catalog.MOTIFS.includes(saisie.value));
+    brancherCombo(saisie, saisie.nextElementSibling, {
+      chercher: (t) => filtrerMotifs(catalog.MOTIFS, t, catalog.SYNONYMES_MOTIFS).slice(0, 60).map((m) => ({ label: m, valeur: m })),
+      onChoix: (p) => {
+        saisie.value = p.valeur;
+        marquer();
+        propager(saisie);
+        onSaisie(saisie.dataset.champ, p.valeur, true);
+      },
+    });
+    saisie.addEventListener('input', marquer);
+    saisie.addEventListener('blur', () => {
+      // Texte libre accepté, mais signalé s'il n'est pas dans la liste.
+      propager(saisie);
+      onSaisie(saisie.dataset.champ, saisie.value, true);
+    });
+  });
 
-  function ouvrirListe() {
-    suggestions = filtrerMotifs(catalog.MOTIFS, saisieMotif.value, catalog.SYNONYMES_MOTIFS).slice(0, 40);
-    indexSuggestion = 0;
-    listeMotif.innerHTML = suggestions.length
-      ? suggestions.map((m, i) => `<div class="motif-option ${i === 0 ? 'survol' : ''}" data-i="${i}">${echapper(m)}</div>`).join('')
-      : '<div class="motif-aucun">Aucun motif ne correspond</div>';
-    listeMotif.hidden = false;
-  }
-  function fermerListe() { listeMotif.hidden = true; }
-  function choisirMotif(motif) {
-    saisieMotif.value = motif;
-    saisieMotif.classList.remove('hors-liste');
-    fermerListe();
-    propager(saisieMotif);
-    onSaisie(saisieMotif.dataset.champ, motif, true);
-  }
-  function surligner(i) {
-    indexSuggestion = Math.max(0, Math.min(suggestions.length - 1, i));
-    listeMotif.querySelectorAll('.motif-option').forEach((o, j) => o.classList.toggle('survol', j === indexSuggestion));
-    const el = listeMotif.querySelector('.survol');
-    if (el) el.scrollIntoView({ block: 'nearest' });
-  }
+  // ---- Commune : liste des communes de l'Hérault (hors ligne) ----
+  conteneur.querySelectorAll('.commune-saisie').forEach((saisie) => {
+    brancherCombo(saisie, saisie.nextElementSibling, {
+      surFocus: false,
+      chercher: (t) => {
+        const n = normaliser(t).replace(/[^a-z0-9]+/g, ' ').trim();
+        if (!n) return [];
+        const debut = [];
+        const dedans = [];
+        for (const c of communes) {
+          const nom = normaliser(c.nom).replace(/[^a-z0-9]+/g, ' ');
+          if (nom.startsWith(n) || c.cp.startsWith(n)) debut.push(c);
+          else if (nom.includes(n)) dedans.push(c);
+        }
+        return [...debut, ...dedans].slice(0, 30).map((c) => ({ label: c.nom, detail: c.cp, commune: c }));
+      },
+      onChoix: ({ commune: c }) => {
+        ecrire('circonstances.commune', c.nom);
+        onLocaliser({ commune: c.nom, lat: c.lat, lon: c.lon, precision: 'commune' });
+      },
+    });
+  });
 
-  saisieMotif.addEventListener('input', () => {
-    saisieMotif.classList.toggle('hors-liste', !!saisieMotif.value && !catalog.MOTIFS.includes(saisieMotif.value));
-    ouvrirListe();
-  });
-  saisieMotif.addEventListener('focus', ouvrirListe);
-  saisieMotif.addEventListener('keydown', (e) => {
-    if (listeMotif.hidden && e.key === 'ArrowDown') { ouvrirListe(); return; }
-    if (e.key === 'ArrowDown') { surligner(indexSuggestion + 1); e.preventDefault(); }
-    if (e.key === 'ArrowUp') { surligner(indexSuggestion - 1); e.preventDefault(); }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (suggestions[indexSuggestion]) choisirMotif(suggestions[indexSuggestion]);
-    }
-    if (e.key === 'Escape') fermerListe();
-  });
-  // "mousedown" : on choisit avant que la saisie ne perde le focus.
-  listeMotif.addEventListener('mousedown', (e) => {
-    const o = e.target.closest('.motif-option');
-    if (o) { e.preventDefault(); choisirMotif(suggestions[Number(o.dataset.i)]); }
-  });
-  saisieMotif.addEventListener('blur', () => {
-    fermerListe();
-    // Texte libre accepté, mais signalé s'il n'est pas dans la liste.
-    onSaisie(saisieMotif.dataset.champ, saisieMotif.value, true);
+  // ---- Adresse : géocodage IGN (en ligne) ----
+  conteneur.querySelectorAll('.adresse-saisie').forEach((saisie) => {
+    if (!chercherAdresses) return;
+    brancherCombo(saisie, saisie.nextElementSibling, {
+      surFocus: false,
+      delai: 300,
+      chercher: async (t) => {
+        // Si la commune est déjà connue, on l'ajoute à la recherche.
+        const commune = conteneur.querySelector('[data-champ="circonstances.commune"]');
+        const avecCommune = commune && commune.value && !normaliser(t).includes(normaliser(commune.value))
+          ? `${t} ${commune.value}` : t;
+        const r = await chercherAdresses(avecCommune);
+        return r.map((a) => ({ label: a.label, adresse: a }));
+      },
+      onChoix: ({ adresse: a }) => {
+        ecrire('circonstances.adresse', a.adresse);
+        ecrire('circonstances.commune', a.commune);
+        onLocaliser({
+          adresse: a.adresse, commune: a.commune, lat: a.lat, lon: a.lon,
+          precision: a.type === 'municipality' ? 'commune' : 'adresse',
+        });
+      },
+    });
   });
 
   function majLibellePriorite() {
@@ -240,11 +337,15 @@ function syntheseDossier(dossier, etat, { formatHeure, LIBELLES_STATUT_DOSSIER }
   const patient = [p.nom, p.prenom].filter(Boolean).join(' ') || '—';
   const age = p.age ? `${p.age} ${p.ageUnite || ''}` : '?';
   const moyens = dossier.moyens.filter((m) => !m.libereA).map((m) => m.nom).join(', ') || 'Aucun';
+  const loc = dossier.localisation;
+  const localisation = !loc ? 'NON LOCALISÉ — choisissez une adresse ou une commune proposée'
+    : loc.precision === 'adresse' ? 'Adresse précise' : 'Centre de la commune';
   const ligne = (k, v) => `<tr><th>${k}</th><td>${echapper(v)}</td></tr>`;
   return `<table class="synthese-table">
     ${ligne('Dossier', `${dossier.numero} — ${LIBELLES_STATUT_DOSSIER[dossier.statut]}`)}
     ${ligne('Ouvert le', `${formatHeure(dossier.creeA, true)}`)}
     ${ligne('Adresse', adresse)}
+    <tr><th>Localisation</th><td class="${loc ? '' : 'alerte'}">${echapper(localisation)}</td></tr>
     ${ligne('Patient', `${patient} — ${p.sexe || 'sexe ?'} — ${age}`)}
     ${ligne('Appelant', `${[a.nom, a.prenom].filter(Boolean).join(' ') || '—'} (${a.rappel || a.telephone})`)}
     ${ligne('Moyens', moyens)}

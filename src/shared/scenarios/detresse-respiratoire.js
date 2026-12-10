@@ -1,6 +1,8 @@
 // Scénario : quelqu'un n'arrive plus à respirer.
 // Réponses de base = crise d'asthme d'un adolescent, sa mère appelle.
 
+const { motif } = require('../motifs');
+
 module.exports = {
   id: 'detresse-respiratoire',
   titre: 'Difficulté à respirer',
@@ -59,7 +61,6 @@ module.exports = {
     // Saignement
     ou_saigne: "Ça saigne pas.",
     quantite: "Pas de sang.",
-    compression: "Mais il n'y a pas de sang…",
     vomit_sang: "Non.",
     // Antécédents
     antecedents: "De l'asthme depuis petit. Il a déjà été hospitalisé une fois.",
@@ -74,7 +75,7 @@ module.exports = {
     enceinte: "C'est un garçon…",
     // Localisation
     adresse: "25 rue Pasteur.",
-    commune: "À Saint-Martin.",
+    commune: "À {commune}.",
     lieu: "À la maison.",
     etage: "C'est une maison.",
     acces: "En face du stade.",
@@ -99,14 +100,137 @@ module.exports = {
     {
       id: 'asthme',
       titre: "Crise d'asthme grave",
-      attendu: { motif: "Crise d'asthme", priorite: 'P1' },
+      attendu: { motif: motif('RESP03'), priorite: 'P1' },
+      bilan: "Adolescent de 16 ans, asthme aigu grave : parle par mots, FR 35, SpO2 90 %, sibilants diffus, tirage. Aérosol en cours. Demande SMUR.",
+      bilanFlash: "Asthme aigu grave chez un adolescent, SpO2 90 %. Demande SMUR.",
+      clinique: {
+        initial: 'crise',
+        etats: {
+          crise: { consignes: { demi_assis: "Il est assis, penché en avant, il veut pas autrement." } },
+          soulage: {
+            grave: false,
+            reponses: {
+              respire: "Ça siffle un peu moins, il respire mieux.",
+              phrases: "Il arrive à dire des petites phrases.",
+              parole: "Il me dit quelques mots de plus.",
+              evolution: "C'est un peu mieux depuis les bouffées.",
+            },
+            reponseContreAppel: "Allô ? Ça va un peu mieux depuis la Ventoline.",
+            bilan: "Adolescent de 16 ans, crise d'asthme améliorée après 4 bouffées de Ventoline données par la mère. FR 24, SpO2 95 %, parle par phrases courtes. Demande d'orientation.",
+          },
+          epuisement: {
+            grave: true,
+            annonce: "Il siffle presque plus mais il s'endort… il est tout gris, il répond à peine !",
+            reponses: {
+              conscient: "Il ouvre à peine les yeux, il s'endort !",
+              respire: "Très lentement… il siffle plus, c'est bizarre.",
+              bruit: "Ça siffle plus du tout…",
+              couleur: "Il est tout gris !",
+              parole: "Il dit plus rien.",
+            },
+            reponseContreAppel: "Allô ?! Il s'endort, il respire presque plus !",
+            bilanFlash: "Asthme aigu grave avec signes d'épuisement, somnolence. Demande SMUR en urgence.",
+            bilan: "Adolescent de 16 ans, asthme aigu grave avec épuisement : silence auscultatoire, somnolence, SpO2 82 %, bradypnée. Demande SMUR en urgence.",
+          },
+        },
+        regles: [
+          { de: 'crise', consigne: 'traitement', vers: 'soulage', reponse: "Il a pris 4 bouffées de Ventoline… ça siffle un peu moins, il arrive à dire quelques mots de plus." },
+          { de: 'crise', apresS: 300, vers: 'epuisement' },
+        ],
+      },
       reponses: {},
     },
     {
       id: 'fausse-route',
       titre: 'Fausse route, obstruction des voies aériennes',
       pitch: "Mon grand-père s'étouffe ! Il a avalé de travers, il arrive plus à respirer !",
-      attendu: { motif: 'Fausse route, corps étranger des voies aériennes', priorite: 'P0' },
+      attendu: { motif: motif('RESP05'), priorite: 'P0' },
+      bilan: "Homme de 83 ans, obstruction totale des voies aériennes : désobstruction réalisée par l'équipe à notre arrivée, corps étranger extrait. SpO2 90 % remontant à 95 %. Demande d'orientation.",
+      clinique: {
+        initial: 'etouffe',
+        etats: {
+          etouffe: {
+            grave: true,
+            consignes: {
+              pls: "Sur le côté ? Mais il est assis, il s'étouffe !",
+              rcp: "Masser ? Mais il est conscient, il se tient la gorge !",
+            },
+          },
+          desobstrue: {
+            grave: false,
+            reponses: {
+              conscient: "Oui, il est conscient, il me parle.",
+              respire: "Oui ! Il respire, il tousse beaucoup.",
+              respire_normal: "Il respire encore un peu fort, mais ça va mieux.",
+              parole: "Oui, il parle, il dit qu'il a eu très peur.",
+              phrases: "Oui.",
+              couleur: "Il reprend des couleurs.",
+              toux: "Il tousse encore beaucoup.",
+              evolution: "Ça va mieux, il reprend son souffle.",
+              bruit: "Un peu, quand il tousse.",
+            },
+            reponseContreAppel: "Allô ? Ça y est, le morceau est sorti ! Il respire, il tousse beaucoup…",
+            bilan: "Homme de 83 ans, fausse route désobstruée par un témoin (claques dans le dos). Conscient, toux résiduelle, SpO2 95 %, quelques crépitants à droite. Demande d'orientation pour surveillance (risque d'inhalation).",
+          },
+          arret_respi: {
+            grave: true,
+            annonce: "Il est tombé de sa chaise ! Il répond plus, il respire plus du tout !",
+            reponses: {
+              conscient: "Non ! Il répond plus !",
+              respire: "Non ! Il respire plus du tout !",
+              respire_normal: "Il respire plus !",
+              couleur: "Il est tout bleu !",
+              parole: "Il dit plus rien !",
+              evolution: "Il bouge plus, il est tout bleu !",
+            },
+            consignes: {
+              desobstruction: "Il est par terre, il bouge plus, je peux pas le pencher !",
+              pls: "Sur le côté… mais il respire plus du tout !",
+            },
+            reponseContreAppel: "Allô ?! Il respire plus, il est tout bleu !",
+            bilanFlash: "Arrêt respiratoire sur fausse route, aucune manœuvre avant notre arrivée. Demande SMUR.",
+            bilan: "Homme de 83 ans, arrêt respiratoire sur fausse route sans aucune manœuvre avant notre arrivée. Inconscient, ne respire pas, pouls faible. Ventilation au BAVU, RCP. Demande SMUR.",
+          },
+          rcp: {
+            grave: true,
+            reponses: {
+              conscient: "Non, il répond pas…",
+              respire: "Non… attendez…",
+              evolution: "On masse, on masse…",
+            },
+            reponseContreAppel: "Allô ? On masse, comme vous avez dit !",
+            bilanFlash: "Arrêt respiratoire sur fausse route, RCP par témoin. Demande SMUR.",
+            bilan: "Homme de 83 ans, arrêt respiratoire sur fausse route, RCP par un témoin. Ventilation au BAVU, pouls présent, pas de ventilation spontanée. Demande SMUR.",
+          },
+          reprise: {
+            grave: true,
+            reponses: {
+              conscient: "Il ouvre un peu les yeux, il gémit.",
+              respire: "Oui ! Il respire, il fait du bruit, mais il respire !",
+              couleur: "Il est moins bleu.",
+              evolution: "Il respire ! Il bouge un peu !",
+            },
+            reponseContreAppel: "Allô ? Il respire ! Le morceau est sorti pendant qu'on massait !",
+            bilanFlash: "Fausse route avec arrêt respiratoire, reprise ventilatoire après RCP par témoin. Demande SMUR.",
+            bilan: "Homme de 83 ans, arrêt respiratoire sur fausse route, expulsion du corps étranger pendant la RCP du témoin. Ventilation spontanée, Glasgow 10, SpO2 88 % sous O2. Demande SMUR.",
+          },
+          acr: {
+            grave: true,
+            annonce: "Il est tout gris… il bouge plus du tout, plus rien…",
+            reponses: { conscient: "Non…", respire: "Non, plus rien.", couleur: "Tout gris…", evolution: "Plus rien du tout…" },
+            reponseContreAppel: "Allô… il bouge plus du tout…",
+            bilanFlash: "ACR sur fausse route, no-flow prolongé. Demande SMUR.",
+            bilan: "Homme de 83 ans, ACR sur fausse route sans manœuvre, no-flow prolongé. Asystolie, RCP en cours. Demande SMUR.",
+          },
+        },
+        regles: [
+          { de: 'etouffe', consigne: 'desobstruction', vers: 'desobstrue', reponse: "Je tape dans le dos… encore… ÇA Y EST ! Le morceau de viande est sorti ! Il tousse, il respire !" },
+          { de: 'etouffe', apresS: 45, vers: 'arret_respi' },
+          { de: 'arret_respi', consigne: 'rcp', vers: 'rcp', reponse: "D'accord… je l'ai mis par terre… j'appuie… un, deux, trois…" },
+          { de: 'arret_respi', apresS: 180, vers: 'acr' },
+          { de: 'rcp', apresS: 30, vers: 'reprise', annonce: "Attendez ! Il a eu un hoquet… le morceau est sorti dans sa bouche, je l'ai enlevé… Il respire ! Il respire !" },
+        ],
+      },
       reponses: {
         conscient: "Oui, encore, mais il est paniqué, il se tient la gorge !",
         respire: "Non ! Presque pas, il arrive pas à faire rentrer l'air !",
@@ -145,25 +269,46 @@ module.exports = {
         entourage: "Ma grand-mère est là, elle panique.",
         se_lever: "Il est assis, il se lève pas.",
       },
-      reponseContreAppel: "Allô ? Ça y est, le morceau est sorti ! Il respire, il tousse beaucoup…",
-      // Au contre-appel, le morceau est sorti : la situation a changé.
-      apresContreAppel: {
-        conscient: "Oui, il est conscient, il me parle.",
-        respire: "Oui ! Il respire, il tousse beaucoup.",
-        respire_normal: "Il respire encore un peu fort, mais ça va mieux.",
-        parole: "Oui, il parle, il dit qu'il a eu très peur.",
-        phrases: "Oui.",
-        couleur: "Il reprend des couleurs.",
-        toux: "Il tousse encore beaucoup.",
-        evolution: "Ça va mieux, il reprend son souffle.",
-        bruit: "Un peu, quand il tousse.",
-      },
     },
     {
       id: 'quincke',
       titre: 'Œdème de Quincke (allergie grave)',
       pitch: "Mon amie a le visage qui gonfle et elle a du mal à respirer !",
-      attendu: { motif: 'Réaction allergique grave, œdème de Quincke', priorite: 'P1' },
+      attendu: { motif: motif('META05'), priorite: 'P1' },
+      bilan: "Femme, réaction allergique grave après repas : œdème du visage et des lèvres, dysphonie, urticaire. TA 95/60, FC 115, SpO2 94 %. Demande SMUR.",
+      bilanFlash: "Œdème de Quincke avec gêne respiratoire et hypotension. Demande SMUR.",
+      clinique: {
+        initial: 'oedeme',
+        etats: {
+          oedeme: { consignes: { demi_assis: "Elle est assise, elle préfère comme ça." } },
+          adrenaline: {
+            grave: false,
+            reponses: {
+              respire: "Ça va un peu mieux, elle dit que sa gorge se desserre.",
+              evolution: "Ça a l'air d'aller un peu mieux depuis la piqûre.",
+            },
+            reponseContreAppel: "Allô ? Elle a eu sa piqûre, ça va un petit peu mieux.",
+            bilan: "Femme, réaction anaphylactique, adrénaline auto-injectée par un témoin. Œdème labial en régression, pas de dysphonie, TA 115/70, SpO2 97 %. Demande d'orientation pour surveillance.",
+          },
+          choc: {
+            grave: true,
+            annonce: "Elle est toute blanche, elle tombe dans les pommes ! Elle respire très mal !",
+            reponses: {
+              conscient: "Elle répond à peine, elle est molle !",
+              respire: "Très mal, ça siffle, sa gorge est toute gonflée !",
+              couleur: "Toute blanche, les lèvres bleues !",
+            },
+            reponseContreAppel: "Allô ?! Elle tombe dans les pommes, elle respire mal !",
+            bilanFlash: "Choc anaphylactique, troubles de conscience, détresse respiratoire. Demande SMUR en urgence.",
+            bilan: "Femme, choc anaphylactique : TA 70/40, FC 140, SpO2 85 %, stridor, Glasgow 12. Adrénaline non administrée. Demande SMUR en urgence.",
+          },
+        },
+        regles: [
+          { de: 'oedeme', consigne: 'traitement', vers: 'adrenaline', reponse: "Elle a un stylo dans son sac ! … Voilà, je l'ai planté dans la cuisse… Elle dit que ça respire un peu mieux." },
+          { de: 'oedeme', apresS: 180, vers: 'choc' },
+          { de: 'choc', consigne: 'traitement', reponse: "Je lui ai fait la piqûre… elle est toujours toute blanche…" },
+        ],
+      },
       reponses: {
         conscient: "Oui, elle est consciente, elle a peur.",
         respire: "Oui, mais elle dit que sa gorge se serre.",
@@ -209,14 +354,16 @@ module.exports = {
         entourage: "Il y a le serveur et le patron.",
         se_lever: "Elle préfère rester assise.",
         dae: "Le patron dit qu'il n'en a pas.",
-        compression: "Mais elle saigne pas…",
       },
     },
     {
       id: 'bpco',
       titre: 'Décompensation de BPCO',
       pitch: "Mon mari respire de plus en plus mal, je suis inquiète.",
-      attendu: { motif: 'Décompensation de BPCO', priorite: 'P1' },
+      attendu: { motif: motif('RESP04'), priorite: 'P1' },
+      bilan: "Homme de 72 ans, BPCO sous oxygène 2 L/min, décompensation respiratoire : somnolent, FR 30, SpO2 82 % sous 2 L, sueurs. Suspicion d'hypercapnie. Demande SMUR.",
+      bilanFlash: "Décompensation de BPCO avec somnolence. Demande SMUR.",
+      consignes: { demi_assis: "Il est assis dans son lit, calé avec des coussins." },
       reponses: {
         conscient: "Oui, mais il est un peu endormi, il ferme les yeux.",
         respire: "Oui, mais très mal.",
@@ -263,7 +410,8 @@ module.exports = {
       id: 'bronchiolite',
       titre: 'Bronchiolite du nourrisson',
       pitch: "Mon bébé respire bizarrement, il respire super vite…",
-      attendu: { motif: 'Bronchiolite', priorite: 'P2' },
+      attendu: { motif: motif('RESP06'), priorite: 'P2' },
+      bilan: "Nourrisson, bronchiolite : FR 60, tirage modéré, SpO2 94 %, alimentation diminuée de moitié, fièvre 38,5 °C. Demande d'orientation vers les urgences pédiatriques.",
       reponses: {
         conscient: "Oui, il est réveillé, il pleurniche.",
         respire: "Oui, mais très vite, et son ventre se creuse.",
@@ -306,7 +454,6 @@ module.exports = {
         naissance: "Le 10 août 2026.",
         medecin: "La pédiatre, le docteur Blanc.",
         entourage: "Mon conjoint est là.",
-        compression: "Il saigne pas.",
       },
       reponseContreAppel: "Allô ? Oui, il respire toujours vite, il a bu un tout petit peu.",
     },

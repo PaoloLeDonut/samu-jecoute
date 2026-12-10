@@ -1,6 +1,8 @@
 // Scénario : douleur dans la poitrine, à domicile, un proche appelle.
 // Réponses de base = infarctus typique ; les variantes changent le tableau.
 
+const { motif } = require('../motifs');
+const { blocAcr } = require('./acr');
 module.exports = {
   id: 'douleur-thoracique',
   titre: 'Douleur thoracique à domicile',
@@ -59,7 +61,6 @@ module.exports = {
     // Saignement
     ou_saigne: "Ça saigne pas, non.",
     quantite: "Ça saigne pas, non.",
-    compression: "Mais ça saigne pas…",
     vomit_sang: "Non. Juste envie de vomir, mais rien.",
     // Antécédents
     antecedents: "Il a de la tension et du cholestérol.",
@@ -74,7 +75,7 @@ module.exports = {
     enceinte: "C'est mon mari…",
     // Localisation
     adresse: "3 allée des Tilleuls.",
-    commune: "À Saint-Martin.",
+    commune: "À {commune}.",
     lieu: "On est chez nous, dans une maison.",
     etage: "C'est une maison, au rez-de-chaussée.",
     acces: "Le portail vert, juste après l'école.",
@@ -99,14 +100,52 @@ module.exports = {
     {
       id: 'infarctus',
       titre: 'Syndrome coronarien aigu typique',
-      attendu: { motif: 'Douleur thoracique', priorite: 'P1' },
+      attendu: { motif: motif('CARD01'), priorite: 'P1' },
+      bilan: "Homme de 58 ans, douleur thoracique constrictive depuis 45 minutes, irradiant au bras gauche, sueurs. TA 150/90, FC 95, SpO2 97 %. ECG : sus-décalage du segment ST en inférieur. Demande SMUR.",
+      bilanFlash: "Douleur thoracique typique avec sus-décalage ST à l'ECG. Demande SMUR.",
+      consignes: {
+        demi_assis: "Il est assis dans le fauteuil, je lui ai ouvert sa chemise.",
+        jeun: "D'accord, je lui donne rien.",
+        traitement: "Il a rien pour le cœur, juste pour la tension…",
+      },
+      clinique: {
+        initial: 'idm',
+        etats: { idm: {} },
+        ...(() => {
+          const b = blocAcr({
+            de: 'idm',
+            apresS: 420,
+            annonce: "Il vient de s'effondrer ! Il répond plus, il respire plus ! Faites quelque chose !",
+            patient: 'Homme de 58 ans (douleur thoracique initiale)',
+          });
+          return { etats: { idm: {}, ...b.etats }, regles: b.regles };
+        })(),
+      },
       reponses: {},
     },
     {
       id: 'angoisse',
       titre: "Crise d'angoisse",
       pitch: "Ma colocataire a mal à la poitrine et elle arrive plus à respirer !",
-      attendu: { motif: "Crise d'angoisse, attaque de panique", priorite: 'P3' },
+      attendu: { motif: motif('PSY04'), priorite: 'P3' },
+      bilan: "Femme de 24 ans, crise d'angoisse avec polypnée et fourmillements des mains. TA 125/75, FC 105, SpO2 100 %, ECG normal. Calmée par l'équipe. Souhaite rester sur place.",
+      clinique: {
+        initial: 'panique',
+        etats: {
+          panique: {},
+          calmee: {
+            reponses: {
+              respire: "Ça va mieux, elle respire plus lentement.",
+              evolution: "Elle se calme, elle a moins mal.",
+              froid: "Les fourmis partent doucement.",
+            },
+            reponseContreAppel: "Allô ? Oui, elle s'est calmée, ça va mieux.",
+          },
+        },
+        regles: [
+          { de: 'panique', consigne: 'calme', vers: 'calmee', reponse: "On respire ensemble… doucement… Ça va un peu mieux, elle respire moins vite." },
+        ],
+      },
       reponses: {
         conscient: "Oui, elle est consciente, elle pleure.",
         respire: "Elle respire super vite !",
@@ -153,7 +192,10 @@ module.exports = {
       id: 'embolie',
       titre: 'Embolie pulmonaire',
       pitch: "Ma femme a mal dans la poitrine et elle est essoufflée !",
-      attendu: { motif: 'Douleur thoracique', priorite: 'P1' },
+      attendu: { motif: motif('CARD01'), priorite: 'P1' },
+      bilan: "Femme de 45 ans, douleur thoracique et dyspnée brutales, retour récent de long voyage, mollet gauche douloureux. FC 120, SpO2 89 %, TA 105/70. Suspicion d'embolie pulmonaire. Demande SMUR.",
+      bilanFlash: "Dyspnée et douleur thoracique brutales, SpO2 89 %, tachycardie. Suspicion d'embolie pulmonaire, demande SMUR.",
+      consignes: { demi_assis: "Elle est assise, elle respire un tout petit peu mieux comme ça." },
       reponses: {
         conscient: "Oui, elle me parle.",
         respire: "Elle respire, mais elle a du mal, elle est essoufflée.",
@@ -196,7 +238,8 @@ module.exports = {
       id: 'parietale',
       titre: 'Douleur pariétale (musculaire)',
       pitch: "Bonjour, mon mari a mal à la poitrine depuis hier, on voulait savoir si c'est grave…",
-      attendu: { motif: 'Autre douleur', priorite: 'P3' },
+      attendu: { motif: motif('DOUL06'), priorite: 'P3' },
+      bilan: "Homme de 45 ans, douleur thoracique reproduite à la palpation depuis un effort de port de charge hier. Constantes normales, ECG normal. Propose consultation chez le médecin traitant.",
       reponses: {
         conscient: "Oui, oui, il va bien, il est à côté de moi.",
         respire: "Oui, normalement.",
@@ -233,7 +276,9 @@ module.exports = {
       id: 'sca-atypique',
       titre: 'Infarctus atypique (femme âgée diabétique)',
       pitch: "Ma mère ne se sent pas bien du tout, elle a mal au ventre et elle est toute blanche.",
-      attendu: { motif: 'Douleur thoracique', priorite: 'P1' },
+      attendu: { motif: motif('CARD01'), priorite: 'P1' },
+      bilan: "Femme de 75 ans diabétique, douleur épigastrique et malaise, pâleur. TA 100/60, FC 50. ECG : sus-décalage ST en inférieur. Demande SMUR.",
+      bilanFlash: "Femme diabétique, malaise avec douleur épigastrique, bradycardie à 50. Suspicion de SCA, demande SMUR.",
       reponses: {
         conscient: "Oui, elle est consciente, mais elle est fatiguée.",
         respire: "Oui, elle respire, un peu court.",

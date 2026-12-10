@@ -2,7 +2,8 @@
 // tableau de suivi. Lecture seule par défaut, bouton « Modifier » pour
 // éditer ; contre-appel, clôture et réouverture.
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
-   htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier,
+   htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
+   htmlBilans, majHTMLOrientation, gererClicBilan, delaiArriveeMs, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL */
 
 const api = window.samu;
@@ -15,6 +16,8 @@ let questions = null;
 let enEdition = false;
 let modifie = false;
 let nbLignes = -1;
+let carte = null;
+let lieuCentre = null;
 
 const envoyer = (action) => api.dispatch(action);
 const leDossier = () => etat && etat.dossiers.find((d) => d.id === dossierId);
@@ -50,21 +53,37 @@ $('moyens').addEventListener('click', (e) => {
   const b = e.target.closest('[data-liberer]');
   if (b) envoyer({ type: 'LIBERER_MOYEN', vehiculeId: b.dataset.liberer });
 });
+$('bilans').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) gererClicBilan(b);
+});
+$('btn-engager').addEventListener('click', () => {
+  const vehiculeId = $('choix-moyen').value;
+  if (vehiculeId) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId, dossierId });
+});
 
-function initialiser(catalog) {
+function initialiser() {
+  const { catalog } = REF;
   formulaire = creerFormulaire($('formulaire'), catalog, {
     onSaisie() { modifie = true; },
+    communes: REF.communes,
+    chercherAdresses: api.chercherAdresses,
+    onLocaliser(lieu) { envoyer({ type: 'LOCALISER', dossierId, ...lieu }); },
   });
   $('formulaire').addEventListener('submit', (e) => e.preventDefault());
-  questions = creerQuestions($('questions'), catalog, (questionId) => {
-    envoyer({ type: 'POSER_QUESTION', questionId });
-  });
+  questions = creerQuestions(
+    $('questions'),
+    catalog,
+    (questionId) => envoyer({ type: 'POSER_QUESTION', questionId }),
+    (consigneId) => envoyer({ type: 'DONNER_CONSIGNE', consigneId }),
+  );
+  carte = creerCarte($('carte'));
   passerEnEdition(false);
 }
 
 function rendu(nouvelEtat) {
   etat = nouvelEtat;
-  if (!formulaire) initialiser(etat.catalog);
+  if (!formulaire) initialiser();
   const dossier = leDossier();
   if (!dossier) {
     $('titre-dossier').textContent = 'Dossier introuvable';
@@ -99,6 +118,14 @@ function rendu(nouvelEtat) {
 
   renduAppels(dossier);
   renduSuivi(dossier);
+  renduEngagement(dossier);
+  carte.maj(etat, { dossier });
+  const loc = dossier.localisation;
+  const cle = loc ? `${loc.lat}|${loc.lon}` : null;
+  if (cle && cle !== lieuCentre) {
+    carte.centrer(loc, 12);
+    lieuCentre = cle;
+  }
   if (appel) $('etat-message').textContent = `Communication en cours — ${appel.telephone}`;
 }
 
@@ -116,20 +143,47 @@ function renduAppels(dossier) {
 }
 
 function renduSuivi(dossier) {
+  majHTMLOrientation($('bilans'), dossier.bilans.length ? htmlBilans([dossier], etat, { tous: true }) : '');
   majHTML($('moyens'), dossier.moyens.length
     ? dossier.moyens.slice().reverse().map((m) => {
       const v = etat.vehicules.find((x) => x.id === m.vehiculeId);
       const actif = !m.libereA && v && v.dossierId === dossier.id;
+      const arrivee = m.surPlaceA ? `${formatHeure(m.surPlaceA, true)}` : `~${formatHeure(m.arriveeA)}`;
       return `<tr class="${actif ? '' : 'grise'}">
         <td>${echapper(m.nom)}</td>
         <td class="mono">${formatHeure(m.engageA, true)}</td>
+        <td class="mono">${arrivee}</td>
         <td>${actif ? `<span class="statut-vehicule ${v.statut}">${LIBELLES_STATUT_VEHICULE[v.statut]}</span>` : `Libéré à ${formatHeure(m.libereA, true)}`}</td>
-        <td class="cellule-action">${actif ? `<button class="btn btn-petit" data-liberer="${v.id}">Libérer</button>` : ''}</td>
+        <td>${echapper(m.hopital || '')}</td>
+        <td class="cellule-action">${actif ? `<button class="btn btn-petit" data-liberer="${v.id}">Désengager</button>` : ''}</td>
       </tr>`;
     }).join('')
-    : '<tr><td colspan="4" class="vide">Aucun moyen engagé.</td></tr>');
+    : '<tr><td colspan="6" class="vide">Aucun moyen engagé.</td></tr>');
   majHTML($('journal'), `<div class="titre-journal">Journal du dossier</div>${dossier.journal.slice().reverse().map((j) => `
     <div class="ligne-journal"><span class="mono">${formatHeure(j.a, true)}</span> ${echapper(j.texte)}</div>`).join('')}`);
+}
+
+/** Liste des moyens engageables, du plus rapide au plus lent. */
+function renduEngagement(dossier) {
+  const select = $('choix-moyen');
+  const lieu = dossier.localisation;
+  const possible = !!lieu && dossier.statut !== 'termine';
+  $('btn-engager').disabled = !possible;
+  if (!possible) {
+    majHTML(select, `<option value="">${lieu ? 'Dossier terminé' : 'Lieu non localisé'}</option>`);
+    return;
+  }
+  const now = Date.now();
+  const options = etat.vehicules
+    .filter((v) => STATUTS_ENGAGEABLES.includes(v.statut))
+    .map((v) => ({ v, delai: delaiArriveeMs(v, lieu, now) }))
+    .sort((a, b) => a.delai - b.delai)
+    .slice(0, 40)
+    // Arrondi à la minute : la liste ne change pas à chaque seconde.
+    .map(({ v, delai }) => `<option value="${v.id}">${echapper(v.nom)} (${v.type}) — ${Math.round(delai / 60000)} min — ${echapper(v.base)}</option>`);
+  const choix = select.value;
+  majHTML(select, options.join(''));
+  if (choix && [...select.options].some((o) => o.value === choix)) select.value = choix;
 }
 
 abonner(rendu);

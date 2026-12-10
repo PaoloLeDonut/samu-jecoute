@@ -1,5 +1,6 @@
 // Fenêtre 2 : tableau de suivi (dossiers par onglet, moyens, fil des appels).
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+   creerCarte, htmlBilans, majHTMLOrientation, gererClicBilan, familleMoyen,
    LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE */
 
 const api = window.samu;
@@ -7,11 +8,24 @@ const $ = (id) => document.getElementById(id);
 
 let ongletActif = 'actif';
 let dernierEtat = null;
+let filtreVehicules = 'engages';
+let carte = null;
 
 // Les tableaux sont rafraîchis chaque seconde : on réagit au "pointerdown"
 // pour qu'un rafraîchissement ne puisse pas avaler le clic.
 document.addEventListener('pointerdown', (e) => {
+  const lien = e.target.closest('.lien-dossier');
+  if (lien) { api.ouvrirDossier(lien.dataset.dossier); return; }
+  const ligneVehicule = e.target.closest('tr[data-vehicule]');
+  if (ligneVehicule && carte && !e.target.closest('button')) carte.centrerVehicule(ligneVehicule.dataset.vehicule, dernierEtat);
   const b = e.target.closest('button:not(:disabled)');
+  if (b && gererClicBilan(b)) return;
+  if (b && b.dataset.filtre !== undefined) {
+    filtreVehicules = b.dataset.filtre;
+    document.querySelectorAll('[data-filtre]').forEach((x) => x.classList.toggle('actif', x === b));
+    if (dernierEtat) rendu(dernierEtat);
+    return;
+  }
   if (!b) {
     // Clic sur une ligne de dossier : ouverture de la fiche dossier.
     const ligne = e.target.closest('tr[data-dossier]');
@@ -31,6 +45,11 @@ document.addEventListener('pointerdown', (e) => {
   }
 });
 
+// Liste déroulante d'orientation : ne pas déclencher l'ouverture d'un dossier.
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('select')) e.stopPropagation();
+}, true);
+
 // Colonnes du tableau des dossiers, selon l'onglet.
 const COLONNES_COMMUNES = ['N° dossier', 'Ouvert à', 'Prio.', 'Motif', 'Adresse', 'Patient', 'Appelant', 'Moyens'];
 const COLONNES_ONGLET = {
@@ -41,6 +60,8 @@ const COLONNES_ONGLET = {
 
 function rendu(etat) {
   dernierEtat = etat;
+  if (!carte) carte = creerCarte($('carte'), { onDossier: (id) => api.ouvrirDossier(id) });
+  carte.maj(etat);
   const now = Date.now();
   const op = etat.operateurs[api.operateurId];
   const appelEnLigneId = op && op.appelActifId;
@@ -105,20 +126,29 @@ function rendu(etat) {
     }).join('')
     : `<tr><td colspan="${colonnes.length}" class="vide">Aucun dossier.</td></tr>`);
 
+  // ---- Bilans ----
+  const ouverts = etat.dossiers.filter((d) => d.statut !== 'termine').sort((a, b) => a.creeA - b.creeA);
+  majHTMLOrientation($('bilans'), htmlBilans(ouverts, etat, { avecDossier: true }));
+
   // ---- Moyens ----
-  majHTML($('vehicules'), etat.vehicules.map((v) => {
+  const vehicules = etat.vehicules.filter((v) => {
+    if (filtreVehicules === 'engages') return !!v.dossierId || v.statut === 'retour';
+    if (filtreVehicules) return familleMoyen(v.type) === filtreVehicules && v.statut !== 'hors_garde';
+    return true;
+  });
+  majHTML($('vehicules'), vehicules.map((v) => {
     const dossier = v.dossierId && dossiersParId.get(v.dossierId);
-    const libre = v.statut === 'disponible';
-    return `<tr>
+    const libre = !v.dossierId;
+    return `<tr data-vehicule="${v.id}" class="cliquable">
       <td>${echapper(v.nom)}</td>
       <td>${echapper(v.type)}</td>
       <td>${echapper(v.base)}</td>
       <td><span class="statut-vehicule ${v.statut}">${LIBELLES_STATUT_VEHICULE[v.statut]}</span></td>
       <td class="mono">${!libre && v.depuisA ? formatDuree(now - v.depuisA) : '—'}</td>
       <td class="mono">${dossier ? echapper(dossier.numero) : '—'}</td>
-      <td class="cellule-action">${libre ? '' : `<button class="btn btn-petit" data-liberer="${v.id}" title="Fin de mission : le moyen redevient disponible">Libérer</button>`}</td>
+      <td class="cellule-action">${libre ? '' : `<button class="btn btn-petit" data-liberer="${v.id}" title="Désengager : le moyen rentre à sa base">Libérer</button>`}</td>
     </tr>`;
-  }).join(''));
+  }).join('') || '<tr><td colspan="7" class="vide">Aucun moyen.</td></tr>');
 
   // ---- Fil des appels : en cours d'abord, puis les 10 derniers terminés ----
   const enCours = etat.appels.filter((a) => a.statut !== 'termine').sort((a, b) => b.recuA - a.recuA);
@@ -149,9 +179,11 @@ function rendu(etat) {
     : '<tr><td colspan="7" class="vide">Aucun appel.</td></tr>');
 
   const nbRm = parStatut.attente_rm.length;
-  $('etat-message').textContent = nbRm
-    ? `${nbRm} dossier(s) en attente de régulation médicale`
-    : 'Prêt';
+  const nbBilans = ouverts.reduce((n, d) => n + d.bilans.filter((b) => !b.traite).length, 0);
+  $('etat-message').textContent = [
+    nbRm ? `${nbRm} dossier(s) en attente de régulation médicale` : '',
+    nbBilans ? `${nbBilans} bilan(s) à traiter` : '',
+  ].filter(Boolean).join(' — ') || 'Prêt';
 }
 
 abonner(rendu);

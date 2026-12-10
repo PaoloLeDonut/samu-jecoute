@@ -2,8 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://data.geopf.fr">
   <title>REGUL15 - Dossier</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="fenetre-dossier">
@@ -36,18 +37,29 @@
       <div id="appels" class="dialogue enfonce"></div>
     </section>
 
+    <section class="panneau zone-carte-dossier">
+      <h2>Carte</h2>
+      <div id="carte" class="carte enfonce"></div>
+    </section>
+
     <section class="panneau zone-questions-dossier">
       <h2>Interrogatoire <span id="info-questions"></span></h2>
       <div id="questions"></div>
     </section>
 
     <section class="panneau zone-suivi">
-      <h2>Moyens et journal</h2>
+      <h2>Moyens, bilans et journal</h2>
       <div class="table-defilante enfonce">
+        <div id="bilans" class="bilans-dossier"></div>
         <table class="table">
-          <thead><tr><th>Moyen</th><th>Engagé à</th><th>Statut</th><th></th></tr></thead>
+          <thead><tr><th>Moyen</th><th>Engagé à</th><th>Arrivée</th><th>Statut</th><th>Orientation</th><th></th></tr></thead>
           <tbody id="moyens"></tbody>
         </table>
+        <div class="engager-renfort">
+          <b>Engager un moyen :</b>
+          <select id="choix-moyen"></select>
+          <button type="button" id="btn-engager" class="btn btn-petit">Engager</button>
+        </div>
         <div id="journal" class="journal"></div>
       </div>
     </section>
@@ -58,7 +70,9 @@
     <span>REGUL15 v3.2.7</span>
   </footer>
 
+  <script src="vendor/leaflet/leaflet.js"></script>
   <script src="common.js"></script>
+  <script src="carte.js"></script>
   <script src="formulaire.js"></script>
   <script src="questions.js"></script>
   <script src="dossier.js"></script>
