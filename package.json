@@ -1,12 +1,13 @@
 {
   "name": "samu-centre15",
   "productName": "SAMU Centre 15",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Simulation de régulation d'appels SAMU Centre 15",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "build:win": "electron-builder --win portable --x64"
+    "build:win": "electron-builder --win portable --x64",
+    "test": "node --test"
   },
   "build": {
     "appId": "fr.samu.centre15.sim",

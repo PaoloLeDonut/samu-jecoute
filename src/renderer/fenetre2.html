@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>SAMU Centre 15 — Suivi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="fenetre2">
+  <header class="barre-haut">
+    <span class="operateur">Nom Prénom - Fonction</span>
+    <span class="horloge" data-horloge></span>
+  </header>
+
+  <main class="grille-f2">
+    <section class="panneau zone-dossiers">
+      <h2>Dossiers en cours <span id="nb-dossiers" class="badge-nb"></span></h2>
+      <div class="table-defilante">
+        <table class="table">
+          <thead>
+            <tr><th>N° dossier</th><th>Ouvert à</th><th>Priorité</th><th>Motif</th><th>Adresse</th><th>Patient</th><th>Appelant</th><th>Statut</th></tr>
+          </thead>
+          <tbody id="dossiers"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panneau zone-vehicules">
+      <h2>Véhicules</h2>
+      <div class="table-defilante">
+        <table class="table">
+          <thead><tr><th>Moyen</th><th>Type</th><th>Base</th><th>Statut</th><th>Dossier</th></tr></thead>
+          <tbody id="vehicules"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panneau zone-fil">
+      <h2>Fil des appels</h2>
+      <div class="table-defilante">
+        <table class="table">
+          <thead><tr><th>Reçu à</th><th>Téléphone</th><th>Type</th><th>Statut</th><th>Durée</th><th>Dossier</th><th></th></tr></thead>
+          <tbody id="fil"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="fenetre2.js"></script>
+</body>
+</html>
