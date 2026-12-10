@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>REGUL15 - Dossier</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="fenetre-dossier">
+  <header class="barre-titre">
+    <span id="titre-dossier">Dossier</span>
+    <span class="horloge" data-horloge></span>
+  </header>
+
+  <div class="barre-outils barre-dossier">
+    <button id="btn-modifier" class="btn">Modifier</button>
+    <button id="btn-enregistrer" class="btn btn-vert" hidden>Enregistrer</button>
+    <button id="btn-annuler" class="btn" hidden>Annuler</button>
+    <span class="separateur"></span>
+    <button id="btn-contre-appel" class="btn btn-bleu" title="Rappeler l'appelant">Contre-appeler</button>
+    <button id="btn-raccrocher" class="btn btn-rouge">Raccrocher</button>
+    <span class="separateur"></span>
+    <button id="btn-cloturer" class="btn">Clôturer</button>
+    <button id="btn-reouvrir" class="btn btn-jaune">Réouvrir</button>
+    <span id="statut-dossier" class="statut-dossier"></span>
+  </div>
+
+  <main class="grille-dossier">
+    <section class="panneau zone-fiche">
+      <h2>Informations du dossier <span id="mode-edition"></span></h2>
+      <form id="formulaire" autocomplete="off"></form>
+    </section>
+
+    <section class="panneau zone-appels">
+      <h2>Appels du dossier</h2>
+      <div id="appels" class="dialogue enfonce"></div>
+    </section>
+
+    <section class="panneau zone-questions-dossier">
+      <h2>Interrogatoire <span id="info-questions"></span></h2>
+      <div id="questions"></div>
+    </section>
+
+    <section class="panneau zone-suivi">
+      <h2>Moyens et journal</h2>
+      <div class="table-defilante enfonce">
+        <table class="table">
+          <thead><tr><th>Moyen</th><th>Engagé à</th><th>Statut</th><th></th></tr></thead>
+          <tbody id="moyens"></tbody>
+        </table>
+        <div id="journal" class="journal"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="barre-etat">
+    <span id="etat-message" class="etat-large">Prêt</span>
+    <span>REGUL15 v3.2.7</span>
+  </footer>
+
+  <script src="common.js"></script>
+  <script src="formulaire.js"></script>
+  <script src="questions.js"></script>
+  <script src="dossier.js"></script>
+</body>
+</html>

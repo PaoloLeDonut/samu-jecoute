@@ -30,13 +30,22 @@ GitHub Actions compile l'exe sous Windows et le joint à la Release.
   passent « sur place » après un trajet simulé ; « Libérer » depuis la fenêtre 2.
 - **Dossiers** : raccrocher sans moyen engagé termine le dossier (onglet
   « Terminé ») ; sinon il reste « Actif » jusqu'à sa clôture.
+- **Dossier** : onglets Récapitulatif / Circonstances / Patient / Appelant,
+  listes issues du guide des variables RDR ; motif de recours avec recherche
+  par mots-clés.
+- **Interrogatoire** : 5 questions réflexes, 11 catégories, 73 questions.
+  3 scénarios × 5 variantes (`src/shared/scenarios/`).
+- **Fiche dossier** : clic sur un dossier dans le tableau de suivi →
+  fenêtre dédiée (modifier, contre-appeler, clôturer, réouvrir).
 - **F8** (fenêtre 1) : simule un appel immédiatement (test).
 
 ## Structure
 - `src/shared/engine.js` : moteur de jeu — détient tout l'état, modifié
   uniquement par des actions (`APPEL_SUIVANT`, `RACCROCHER`…). Sans
   dépendance à Electron : il pourra tourner sur un serveur multijoueur.
-- `src/shared/` : catalogues (priorités, motifs, questions), scénarios, flotte.
+- `src/shared/catalog.js` : listes de référence (RDR), motifs, questions.
+- `src/shared/formulaire.js` : onglets et champs du dossier.
+- `src/shared/scenarios/` : un fichier par scénario d'appel, avec ses variantes.
 - `src/main/` : processus Electron — fenêtres + liaison interfaces ↔ moteur (IPC).
 - `src/renderer/` : interfaces (HTML/CSS/JS), qui affichent l'état et envoient des actions.
 - `test/` : tests du moteur (`npm test`).
