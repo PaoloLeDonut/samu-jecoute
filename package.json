@@ -1,0 +1,33 @@
+{
+  "name": "samu-centre15",
+  "productName": "SAMU Centre 15",
+  "version": "0.0.1",
+  "description": "Simulation de régulation d'appels SAMU Centre 15",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "fr.samu.centre15.sim",
+    "productName": "SAMU Centre 15",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "SAMU-Centre15-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

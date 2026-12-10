@@ -1,0 +1,10 @@
+html, body { margin: 0; height: 100%; background: #fff; }
+main {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Segoe UI", sans-serif;
+  font-size: 4rem;
+  color: #222;
+}
