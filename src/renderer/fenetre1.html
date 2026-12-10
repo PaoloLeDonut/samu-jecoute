@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>SAMU Centre 15 — Prise d'appel</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="fenetre1">
+  <header class="barre-haut">
+    <span class="operateur">Nom Prénom - Fonction</span>
+    <span class="horloge" data-horloge></span>
+  </header>
+
+  <div class="barre-outils">
+    <button id="btn-suivant" class="btn btn-vert">Appel suivant</button>
+    <button id="btn-attente" class="btn btn-jaune">Mettre en attente</button>
+    <div id="compteur" class="compteur">0 appel en attente</div>
+    <button id="btn-raccrocher" class="btn btn-rouge">Raccrocher</button>
+  </div>
+
+  <main class="grille-f1">
+    <section class="panneau zone-dialogue">
+      <h2>Dialogue <span id="info-appel" class="info-appel"></span></h2>
+      <div id="dialogue" class="dialogue">
+        <p class="vide">Aucun appel en cours.</p>
+      </div>
+    </section>
+
+    <section class="panneau zone-carto">
+      <h2>Cartographie</h2>
+      <div class="a-venir">Carte — à implémenter ultérieurement</div>
+    </section>
+
+    <section class="panneau zone-formulaire">
+      <h2>Dossier <span id="num-dossier" class="num-dossier"></span></h2>
+      <form id="formulaire" class="formulaire" autocomplete="off">
+        <fieldset>
+          <legend>Appelant</legend>
+          <div class="ligne-champs">
+            <label>Nom<input data-champ="appelant.nom"></label>
+            <label>Prénom<input data-champ="appelant.prenom"></label>
+          </div>
+          <div class="ligne-champs">
+            <label>Téléphone<input data-champ="appelant.telephone"></label>
+            <label>Qualité<select data-champ="appelant.qualite" data-liste="QUALITES_APPELANT"></select></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Intervention</legend>
+          <label>Adresse<input data-champ="intervention.adresse"></label>
+          <div class="ligne-champs">
+            <label>Commune<input data-champ="intervention.commune"></label>
+            <label>Complément<input data-champ="intervention.complement" placeholder="étage, digicode…"></label>
+          </div>
+          <div class="ligne-champs">
+            <label>Nom patient<input data-champ="intervention.patientNom"></label>
+            <label>Prénom patient<input data-champ="intervention.patientPrenom"></label>
+          </div>
+          <div class="ligne-champs trois">
+            <label>Sexe<select data-champ="intervention.sexe" data-liste="SEXES"></select></label>
+            <label>Âge<input data-champ="intervention.age" inputmode="numeric"></label>
+            <label>Motif<select data-champ="intervention.motif" data-liste="MOTIFS"></select></label>
+          </div>
+          <label>Observations<textarea data-champ="intervention.observations" rows="3"></textarea></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Priorité</legend>
+          <div id="priorites" class="priorites"></div>
+        </fieldset>
+      </form>
+    </section>
+
+    <section class="panneau zone-questions">
+      <h2>Questions</h2>
+      <div id="questions" class="questions"></div>
+    </section>
+
+    <section class="panneau zone-moyens">
+      <h2>Moyens engageables</h2>
+      <div id="moyens" class="moyens"></div>
+    </section>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="fenetre1.js"></script>
+</body>
+</html>
