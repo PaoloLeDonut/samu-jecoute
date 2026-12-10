@@ -8,7 +8,8 @@
 
 const EventEmitter = require('events');
 const catalog = require('./catalog');
-const { choisirScenario, trouverScenario } = require('./scenarios');
+const scenarios = require('./scenarios');
+const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
 const { creerFlotte } = require('./vehicules');
 
 const STATUT_APPEL = {
@@ -19,7 +20,7 @@ const STATUT_APPEL = {
   TERMINE: 'termine',
 };
 
-const TYPE_APPEL = { INITIAL: 'initial', RAPPEL: 'rappel' };
+const TYPE_APPEL = { INITIAL: 'initial', RAPPEL: 'rappel', CONTRE_APPEL: 'contre_appel' };
 
 const STATUT_DOSSIER = {
   ACTIF: 'actif',
@@ -33,28 +34,8 @@ const STATUT_VEHICULE = {
   SUR_PLACE: 'sur_place',
 };
 
-// Temps de trajet simulé d'un moyen engagé (ms).
-const TRAJET_MS = [60000, 180000];
-
-// Champs du dossier modifiables depuis l'interface.
-const CHAMPS_DOSSIER = new Set([
-  'appelant.nom',
-  'appelant.prenom',
-  'appelant.telephone',
-  'appelant.qualite',
-  'intervention.adresse',
-  'intervention.commune',
-  'intervention.complement',
-  'intervention.patientNom',
-  'intervention.patientPrenom',
-  'intervention.sexe',
-  'intervention.age',
-  'intervention.motif',
-  'intervention.observations',
-  'priorite',
-]);
-
 const DELAI_REPONSE_MS = 1200; // temps avant que l'appelant réponde
+const TRAJET_MS = [60000, 180000]; // temps de trajet simulé d'un moyen
 
 class GameEngine extends EventEmitter {
   /**
@@ -97,6 +78,7 @@ class GameEngine extends EventEmitter {
       if (v.statut === STATUT_VEHICULE.ENGAGE && this.now() >= v.arriveeA) {
         v.statut = STATUT_VEHICULE.SUR_PLACE;
         v.depuisA = this.now();
+        this.journal(this.trouverDossier(v.dossierId), `${v.nom} sur place`);
         this.changed();
       }
     }
@@ -116,7 +98,7 @@ class GameEngine extends EventEmitter {
       dossiers: this.state.dossiers,
       vehicules: this.state.vehicules,
       operateurs: this.state.operateurs,
-      catalog,
+      catalog: { ...catalog, ONGLETS_DOSSIER },
     };
   }
 
@@ -154,11 +136,14 @@ class GameEngine extends EventEmitter {
       REPRENDRE_APPEL: () => this.reprendreAppel(operateurId, action.appelId),
       RACCROCHER: () => this.raccrocher(operateurId),
       TRANSFERER_RM: () => this.transfererRM(operateurId),
+      CONTRE_APPEL: () => this.contreAppel(operateurId, action.dossierId),
+      POSER_QUESTION: () => this.poserQuestion(operateurId, action.questionId),
+      MAJ_DOSSIER: () => this.majDossier(action.dossierId, { [action.champ]: action.valeur }),
+      MAJ_DOSSIER_MULTI: () => this.majDossier(action.dossierId, action.champs, true),
       ENGAGER_MOYEN: () => this.engagerMoyen(operateurId, action.vehiculeId),
       LIBERER_MOYEN: () => this.libererMoyen(action.vehiculeId),
       CLOTURER_DOSSIER: () => this.cloturerDossier(action.dossierId, 'Clôturé par l\'ARM'),
-      POSER_QUESTION: () => this.poserQuestion(operateurId, action.questionId),
-      MAJ_DOSSIER: () => this.majDossier(action.dossierId, action.champ, action.valeur),
+      REOUVRIR_DOSSIER: () => this.reouvrirDossier(action.dossierId),
       SIMULER_APPEL: () => this.genererAppel(),
     }[action.type];
     if (handler) handler();
@@ -170,24 +155,14 @@ class GameEngine extends EventEmitter {
   }
 
   genererAppel() {
-    const scenario = choisirScenario(this.random);
-    const n = ++this.state.seq.appel;
-    const appel = {
-      id: `A${n}`,
-      numero: n,
+    const { scenario, variante } = scenarios.tirerScenario(this.random);
+    const appel = this.nouvelAppel({
       telephone: this.numeroAleatoire(),
       type: TYPE_APPEL.INITIAL,
       statut: STATUT_APPEL.ENTRANT,
       scenarioId: scenario.id,
-      recuA: this.now(),
-      decrocheA: null,
-      termineA: null,
-      transfereRmA: null,
-      operateurId: null,
-      dossierId: null,
-      dialogue: [],
-    };
-    this.state.appels.push(appel);
+      varianteId: variante.id,
+    });
     this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
     return appel;
   }
@@ -198,13 +173,13 @@ class GameEngine extends EventEmitter {
       .filter((a) => a.statut === STATUT_APPEL.ENTRANT)
       .sort((a, b) => a.recuA - b.recuA)[0];
     if (!appel) return;
-    const scenario = trouverScenario(appel.scenarioId);
     this.prendreEnCharge(operateurId, appel);
     appel.decrocheA = this.now();
-    appel.dossierId = this.creerDossier(appel).id;
+    const dossier = this.creerDossier(appel, operateurId);
+    appel.dossierId = dossier.id;
     this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
     this.changed();
-    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', scenario.pitch));
+    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', scenarios.pitch(appel.scenarioId, appel.varianteId)));
   }
 
   mettreEnAttente(operateurId) {
@@ -256,7 +231,68 @@ class GameEngine extends EventEmitter {
     if (dossier && dossier.statut !== STATUT_DOSSIER.TERMINE) {
       dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
       dossier.transfertRmA = this.now();
+      this.journal(dossier, 'Transféré en régulation médicale');
     }
+    this.changed();
+  }
+
+  /** L'ARM rappelle l'appelant d'un dossier (dossier non terminé). */
+  contreAppel(operateurId, dossierId) {
+    const dossier = this.trouverDossier(dossierId);
+    if (this.appelActif(operateurId) || !dossier || dossier.statut === STATUT_DOSSIER.TERMINE) return;
+    const appel = this.nouvelAppel({
+      telephone: dossier.appelant.rappel || dossier.appelant.telephone,
+      type: TYPE_APPEL.CONTRE_APPEL,
+      statut: STATUT_APPEL.PRISE_EN_CHARGE,
+      scenarioId: dossier.scenarioId,
+      varianteId: dossier.varianteId,
+    });
+    appel.dossierId = dossier.id;
+    appel.decrocheA = this.now();
+    this.prendreEnCharge(operateurId, appel);
+    dossier.appelIds.push(appel.id);
+    this.journal(dossier, `Contre-appel vers ${appel.telephone}`);
+    this.ligne(appel, 'SYSTEME', `Contre-appel vers ${appel.telephone}`);
+    this.ligne(appel, 'ARM', 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
+    this.changed();
+    this.plusTard(appel, () => this.ligne(
+      appel, 'APPELANT', scenarios.reponseContreAppel(appel.scenarioId, appel.varianteId),
+    ));
+  }
+
+  poserQuestion(operateurId, questionId) {
+    const appel = this.appelActif(operateurId);
+    const question = catalog.QUESTIONS.find((q) => q.id === questionId);
+    if (!appel || !question) return;
+    this.ligne(appel, 'ARM', question.texte);
+    if (!appel.questionsPosees.includes(questionId)) appel.questionsPosees.push(questionId);
+    this.changed();
+    const texte = scenarios.reponse(
+      appel.scenarioId, appel.varianteId, questionId, appel.type === TYPE_APPEL.CONTRE_APPEL,
+    );
+    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', texte));
+  }
+
+  /**
+   * Met à jour des champs du dossier ({ 'patient.nom': 'Dupont', … }).
+   * Seuls les champs décrits dans formulaire.js sont acceptés.
+   */
+  majDossier(dossierId, champs, tracer = false) {
+    const dossier = this.trouverDossier(dossierId);
+    if (!dossier || !champs || typeof champs !== 'object') return;
+    let modifies = 0;
+    for (const [champ, valeur] of Object.entries(champs)) {
+      if (!CHAMPS_DOSSIER.has(champ)) continue;
+      const [section, nom] = champ.split('.');
+      const texte = String(valeur ?? '').slice(0, 2000);
+      if (dossier[section][nom] !== texte) {
+        dossier[section][nom] = texte;
+        modifies += 1;
+      }
+    }
+    if (!modifies) return;
+    dossier.modifieA = this.now();
+    if (tracer) this.journal(dossier, `Dossier modifié (${modifies} champ${modifies > 1 ? 's' : ''})`);
     this.changed();
   }
 
@@ -272,6 +308,7 @@ class GameEngine extends EventEmitter {
     v.depuisA = this.now();
     v.arriveeA = this.now() + min + this.random() * (max - min);
     dossier.moyens.push({ vehiculeId: v.id, nom: v.nom, engageA: this.now(), libereA: null });
+    this.journal(dossier, `${v.nom} engagé`);
     this.ligne(appel, 'SYSTEME', `${v.nom} engagé`);
     this.changed();
   }
@@ -283,6 +320,7 @@ class GameEngine extends EventEmitter {
     const dossier = this.trouverDossier(v.dossierId);
     const engagement = dossier && dossier.moyens.find((m) => m.vehiculeId === v.id && !m.libereA);
     if (engagement) engagement.libereA = this.now();
+    this.journal(dossier, `${v.nom} libéré`);
     v.statut = STATUT_VEHICULE.DISPONIBLE;
     v.dossierId = null;
     v.depuisA = this.now();
@@ -305,32 +343,45 @@ class GameEngine extends EventEmitter {
     dossier.statut = STATUT_DOSSIER.TERMINE;
     dossier.termineA = this.now();
     dossier.fin = fin;
+    this.journal(dossier, `Dossier terminé — ${fin}`);
     this.changed();
   }
 
-  poserQuestion(operateurId, questionId) {
-    const appel = this.appelActif(operateurId);
-    const question = catalog.QUESTIONS.find((q) => q.id === questionId);
-    if (!appel || !question) return;
-    const scenario = trouverScenario(appel.scenarioId);
-    this.ligne(appel, 'ARM', question.texte);
-    this.changed();
-    const reponse = scenario.reponses[questionId] || scenario.reponseParDefaut;
-    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', reponse));
-  }
-
-  majDossier(dossierId, champ, valeur) {
+  /** Réouvre un dossier terminé (clôturé par erreur). */
+  reouvrirDossier(dossierId) {
     const dossier = this.trouverDossier(dossierId);
-    if (!dossier || !CHAMPS_DOSSIER.has(champ)) return;
-    const texte = String(valeur ?? '').slice(0, 2000);
-    const [a, b] = champ.split('.');
-    if (b) dossier[a][b] = texte;
-    else dossier[a] = texte;
-    dossier.modifieA = this.now();
+    if (!dossier || dossier.statut !== STATUT_DOSSIER.TERMINE) return;
+    dossier.statut = STATUT_DOSSIER.ACTIF;
+    dossier.termineA = null;
+    dossier.fin = null;
+    this.journal(dossier, 'Dossier réouvert');
     this.changed();
   }
 
   // ---- Utilitaires internes ---------------------------------------------
+
+  nouvelAppel({ telephone, type, statut, scenarioId, varianteId }) {
+    const n = ++this.state.seq.appel;
+    const appel = {
+      id: `A${n}`,
+      numero: n,
+      telephone,
+      type,
+      statut,
+      scenarioId,
+      varianteId,
+      recuA: this.now(),
+      decrocheA: null,
+      termineA: null,
+      transfereRmA: null,
+      operateurId: null,
+      dossierId: null,
+      dialogue: [],
+      questionsPosees: [],
+    };
+    this.state.appels.push(appel);
+    return appel;
+  }
 
   terminerAppel(appel) {
     if (appel.operateurId) this.operateur(appel.operateurId).appelActifId = null;
@@ -345,7 +396,7 @@ class GameEngine extends EventEmitter {
     this.operateur(operateurId).appelActifId = appel.id;
   }
 
-  creerDossier(appel) {
+  creerDossier(appel, operateurId) {
     const n = ++this.state.seq.dossier;
     const d = new Date(this.now());
     const pad = (x, l = 2) => String(x).padStart(l, '0');
@@ -353,29 +404,26 @@ class GameEngine extends EventEmitter {
       id: `D${n}`,
       numero: `${pad(d.getFullYear() % 100)}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(n, 4)}`,
       creeA: this.now(),
+      creePar: operateurId,
       modifieA: this.now(),
       statut: STATUT_DOSSIER.ACTIF,
       termineA: null,
       fin: null, // raison de la clôture
       transfertRmA: null,
+      scenarioId: appel.scenarioId,
+      varianteId: appel.varianteId,
       appelIds: [appel.id],
       moyens: [], // historique des engagements
-      priorite: '',
-      appelant: { nom: '', prenom: '', telephone: appel.telephone, qualite: '' },
-      intervention: {
-        adresse: '',
-        commune: '',
-        complement: '',
-        patientNom: '',
-        patientPrenom: '',
-        sexe: '',
-        age: '',
-        motif: '',
-        observations: '',
-      },
+      journal: [], // événements du dossier
+      ...dossierVide({ telephone: appel.telephone }),
     };
     this.state.dossiers.push(dossier);
+    this.journal(dossier, 'Création du dossier');
     return dossier;
+  }
+
+  journal(dossier, texte) {
+    if (dossier) dossier.journal.push({ a: this.now(), texte });
   }
 
   ligne(appel, qui, texte) {

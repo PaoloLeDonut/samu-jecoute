@@ -34,7 +34,7 @@ const LIBELLES_STATUT_APPEL = {
   termine: 'Terminé',
 };
 
-const LIBELLES_TYPE_APPEL = { initial: 'Appel initial', rappel: 'Rappel' };
+const LIBELLES_TYPE_APPEL = { initial: 'Appel initial', rappel: 'Rappel', contre_appel: 'Contre-appel' };
 
 const LIBELLES_STATUT_VEHICULE = {
   disponible: 'DISPO',
@@ -85,4 +85,14 @@ function majHTML(el, html) {
     el.innerHTML = html;
     el._html = html;
   }
+}
+
+/** Transcription d'un appel (lignes de dialogue horodatées). */
+function htmlDialogue(lignes) {
+  return lignes.map((l) => {
+    const h = `<span class="horodatage">[${formatHeure(l.a, true)}]</span>`;
+    return l.qui === 'SYSTEME'
+      ? `<p class="ligne systeme">${h} *** ${echapper(l.texte)} ***</p>`
+      : `<p class="ligne ${l.qui.toLowerCase()}">${h} <b>${l.qui} :</b> ${echapper(l.texte)}</p>`;
+  }).join('');
 }

@@ -12,7 +12,12 @@ let dernierEtat = null;
 // pour qu'un rafraîchissement ne puisse pas avaler le clic.
 document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
-  if (!b) return;
+  if (!b) {
+    // Clic sur une ligne de dossier : ouverture de la fiche dossier.
+    const ligne = e.target.closest('tr[data-dossier]');
+    if (ligne && !e.target.closest('button')) api.ouvrirDossier(ligne.dataset.dossier);
+    return;
+  }
   if (b.dataset.onglet) {
     ongletActif = b.dataset.onglet;
     document.querySelectorAll('.onglet').forEach((o) => o.classList.toggle('actif', o === b));
@@ -60,10 +65,12 @@ function rendu(etat) {
 
   majHTML($('dossiers'), dossiers.length
     ? dossiers.map((d) => {
-      const i = d.intervention;
-      const adresse = [i.adresse, i.commune].filter(Boolean).join(', ');
-      const patient = [i.patientNom, i.patientPrenom].filter(Boolean).join(' ')
-        + (i.age ? ` (${i.age} ans)` : '');
+      const c = d.circonstances;
+      const p = d.patient;
+      const r = d.regulation;
+      const adresse = [c.adresse, c.commune].filter(Boolean).join(', ');
+      const patient = [p.nom, p.prenom].filter(Boolean).join(' ')
+        + (p.age ? ` (${p.age} ${p.ageUnite})` : '');
       const appelant = [d.appelant.nom, d.appelant.prenom].filter(Boolean).join(' ') || d.appelant.telephone;
       const enLigne = etat.appels.some((a) => a.id === appelEnLigneId && a.dossierId === d.id);
       const moyens = d.moyens
@@ -84,11 +91,11 @@ function rendu(etat) {
         specifiques = `<td>${formatHeure(d.termineA, true)}</td><td>${echapper(d.fin)}</td>`;
       }
 
-      return `<tr class="${enLigne ? 'selection' : ''}">
+      return `<tr class="cliquable ${enLigne ? 'selection' : ''}" data-dossier="${d.id}" title="Ouvrir le dossier">
         <td class="mono">${echapper(d.numero)}</td>
         <td class="mono">${formatHeure(d.creeA, true)}</td>
-        <td>${d.priorite ? `<span class="pastille priorite-${d.priorite}">${d.priorite}</span>` : '—'}</td>
-        <td>${echapper(i.motif) || '—'}</td>
+        <td>${r.priorite ? `<span class="pastille priorite-${r.priorite}">${r.priorite}</span>` : '—'}</td>
+        <td class="coupe">${echapper(r.motif) || '—'}</td>
         <td>${echapper(adresse) || '—'}</td>
         <td>${echapper(patient) || '—'}</td>
         <td>${echapper(appelant)}</td>
@@ -129,7 +136,7 @@ function rendu(etat) {
       const action = a.statut === 'en_attente'
         ? `<button class="btn btn-petit" data-reprendre="${a.id}" ${occupe ? 'disabled title="Terminez ou mettez en attente l\'appel en cours"' : ''}>Reprendre</button>`
         : '';
-      return `<tr class="statut-${a.statut} ${a.id === appelEnLigneId ? 'selection' : ''}">
+      return `<tr ${dossier ? `data-dossier="${dossier.id}"` : ''} class="statut-${a.statut} ${a.id === appelEnLigneId ? 'selection' : ''} ${dossier ? 'cliquable' : ''}">
         <td class="mono">${formatHeure(a.recuA, true)}</td>
         <td class="mono">${echapper(a.telephone)}</td>
         <td>${LIBELLES_TYPE_APPEL[a.type]}</td>

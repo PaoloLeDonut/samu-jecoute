@@ -8,7 +8,7 @@ function creer() {
   const enAttente = [];
   const engine = new GameEngine({
     now: () => t,
-    random: () => 0.5,
+    random: () => 0, // → scénario « chute-rue », variante « avc »
     schedule: (fn, ms) => enAttente.push({ fn, at: t + ms }),
     premierAppelMs: 3000,
   });
@@ -90,6 +90,11 @@ test('questions : réponse du scénario', () => {
   engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'age' });
   avancer(1500);
   assert.strictEqual(a.dialogue.at(-1).texte, 'Je dirais 60, 65 ans.');
+  // réponse propre à la variante « avc »
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'visage' });
+  avancer(1500);
+  assert.match(a.dialogue.at(-1).texte, /tordue/);
+  assert.deepStrictEqual(a.questionsPosees, ['age', 'visage']);
 });
 
 test('mise à jour du dossier : champs autorisés seulement', () => {
@@ -97,11 +102,11 @@ test('mise à jour du dossier : champs autorisés seulement', () => {
   engine.genererAppel();
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
   const d = engine.trouverDossier(engine.appelActif('local').dossierId);
-  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: d.id, champ: 'intervention.adresse', valeur: '12 rue Victor Hugo' });
-  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: d.id, champ: 'priorite', valeur: 'P1' });
+  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: d.id, champ: 'circonstances.adresse', valeur: '12 rue Victor Hugo' });
+  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: d.id, champ: 'regulation.priorite', valeur: 'P1' });
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: d.id, champ: 'statut', valeur: 'pirate' });
-  assert.strictEqual(d.intervention.adresse, '12 rue Victor Hugo');
-  assert.strictEqual(d.priorite, 'P1');
+  assert.strictEqual(d.circonstances.adresse, '12 rue Victor Hugo');
+  assert.strictEqual(d.regulation.priorite, 'P1');
   assert.strictEqual(d.statut, 'actif');
 });
 
@@ -171,8 +176,77 @@ test('transfert RM : appel en régulation, dossier en attente RM, ARM libre', ()
   assert.strictEqual(engine.appelActif('local'), null);
 });
 
-test('chaque question du catalogue a une réponse dans le scénario', () => {
-  const { QUESTIONS } = require('../src/shared/catalog');
+test('chaque scénario répond à toutes les questions, ses variantes sont valides', () => {
+  const { QUESTIONS, MOTIFS } = require('../src/shared/catalog');
   const { SCENARIOS } = require('../src/shared/scenarios');
-  for (const q of QUESTIONS) assert.ok(SCENARIOS[0].reponses[q.id], q.id);
+  const ids = new Set(QUESTIONS.map((q) => q.id));
+  assert.strictEqual(SCENARIOS.length, 3);
+  for (const s of SCENARIOS) {
+    assert.strictEqual(s.variantes.length, 5, s.id);
+    for (const id of ids) assert.ok(s.reponses[id], `${s.id} : ${id}`);
+    for (const v of s.variantes) {
+      const cles = [...Object.keys(v.reponses), ...Object.keys(v.apresContreAppel || {})];
+      for (const k of cles) assert.ok(ids.has(k), `${s.id}/${v.id} : ${k}`);
+      assert.ok(MOTIFS.includes(v.attendu.motif), `${s.id}/${v.id} : motif`);
+    }
+  }
+});
+
+test('les variantes donnent des réponses différentes', () => {
+  const sc = require('../src/shared/scenarios');
+  // la situation peut évoluer au contre-appel
+  assert.notStrictEqual(
+    sc.reponse('detresse-respiratoire', 'fausse-route', 'respire'),
+    sc.reponse('detresse-respiratoire', 'fausse-route', 'respire', true),
+  );
+  assert.notStrictEqual(sc.reponse('chute-rue', 'avc', 'visage'), sc.reponse('chute-rue', 'entorse', 'visage'));
+  assert.notStrictEqual(sc.pitch('chute-rue', 'avc'), sc.pitch('chute-rue', 'entorse'));
+});
+
+test('contre-appel : nouvel appel en ligne rattaché au dossier', () => {
+  const { engine, avancer } = creer();
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'SMUR1' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CONTRE_APPEL', dossierId: dossier.id });
+  const ca = engine.appelActif('local');
+  assert.strictEqual(ca.type, 'contre_appel');
+  assert.strictEqual(ca.dossierId, dossier.id);
+  assert.strictEqual(dossier.appelIds.length, 2);
+  avancer(1500);
+  assert.strictEqual(ca.dialogue.at(-1).qui, 'APPELANT');
+});
+
+test('réouvrir un dossier terminé', () => {
+  const { engine } = creer();
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.strictEqual(dossier.statut, 'termine');
+  engine.dispatch('local', { type: 'CONTRE_APPEL', dossierId: dossier.id });
+  assert.strictEqual(engine.appelActif('local'), null, 'pas de contre-appel sur un dossier terminé');
+  engine.dispatch('local', { type: 'REOUVRIR_DOSSIER', dossierId: dossier.id });
+  assert.strictEqual(dossier.statut, 'actif');
+  assert.strictEqual(dossier.fin, null);
+});
+
+test('modification groupée du dossier (fenêtre dossier)', () => {
+  const { engine } = creer();
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', {
+    type: 'MAJ_DOSSIER_MULTI',
+    dossierId: dossier.id,
+    champs: { 'patient.nom': 'Bernard', 'regulation.motif': "Signes d'AVC", statut: 'pirate' },
+  });
+  assert.strictEqual(dossier.patient.nom, 'Bernard');
+  assert.strictEqual(dossier.regulation.motif, "Signes d'AVC");
+  assert.strictEqual(dossier.statut, 'actif');
+  assert.match(dossier.journal.at(-1).texte, /2 champs/);
+});
+
+test('valeurs pré-remplies du dossier', () => {
+  const { engine } = creer();
+  const { appel, dossier } = decrocher(engine);
+  assert.strictEqual(dossier.appelant.rappel, appel.telephone);
+  assert.strictEqual(dossier.appelant.provenance, 'Ligne 15');
+  assert.strictEqual(dossier.circonstances.nbVictimes, '1');
 });

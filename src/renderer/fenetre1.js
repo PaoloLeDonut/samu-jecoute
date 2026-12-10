@@ -1,6 +1,7 @@
 // Fenêtre 1 : prise d'appel (dialogue, dossier, interrogatoire, moyens).
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
-   LIBELLES_STATUT_VEHICULE */
+   htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier,
+   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -14,21 +15,16 @@ const ui = {
   infoAppel: $('info-appel'),
   dialogue: $('dialogue'),
   numDossier: $('num-dossier'),
-  formulaire: $('formulaire'),
-  priorites: $('priorites'),
-  qEssentielles: $('q-essentielles'),
-  qCategories: $('q-categories'),
-  qListe: $('q-liste'),
   moyens: $('moyens'),
   etatMessage: $('etat-message'),
 };
 
 let etat = null;
-let dossierAffiche = null; // id du dossier dont le formulaire est rempli
+let formulaire = null;
+let questions = null;
+let dossierAffiche = null; // id du dossier affiché dans le formulaire
 let nbLignesDialogue = -1;
 let dernierAppelEntrant = 0;
-let categorieActive = null;
-let initialise = false;
 
 const envoyer = (action) => api.dispatch(action);
 
@@ -44,78 +40,33 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'F8') envoyer({ type: 'SIMULER_APPEL' });
 });
 
-// ---- Éléments fixes (construits une seule fois) ------------------------
+ui.moyens.addEventListener('click', (e) => {
+  const engager = e.target.closest('[data-engager]');
+  const liberer = e.target.closest('[data-liberer]');
+  if (engager) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId: engager.dataset.engager });
+  if (liberer) envoyer({ type: 'LIBERER_MOYEN', vehiculeId: liberer.dataset.liberer });
+});
 
-function boutonQuestion(q, classe = '') {
-  return `<button type="button" class="btn btn-question ${classe}" data-question="${q.id}"
-    title="${echapper(q.texte)}">${echapper(q.label)}</button>`;
-}
+// ---- Construction (une fois le catalogue reçu) ---------------------------
 
 function initialiser(catalog) {
-  document.querySelectorAll('select[data-liste]').forEach((sel) => {
-    const options = catalog[sel.dataset.liste] || [];
-    sel.innerHTML = '<option value=""></option>'
-      + options.map((o) => `<option>${echapper(o)}</option>`).join('');
-  });
-
-  ui.priorites.innerHTML = catalog.PRIORITES.map((p) => `
-    <label class="priorite priorite-${p.id}" title="${echapper(p.label)}">
-      <input type="radio" name="priorite" value="${p.id}" data-champ="priorite">
-      <span>${p.id}</span>
-    </label>`).join('')
-    + '<div id="libelle-priorite" class="libelle-priorite"></div>';
-
-  // Interrogatoire : 3 questions essentielles + catégories.
-  ui.qEssentielles.innerHTML = catalog.QUESTIONS_ESSENTIELLES
-    .map((q) => boutonQuestion(q, 'essentielle')).join('');
-  ui.qCategories.innerHTML = catalog.CATEGORIES_QUESTIONS.map((c) => `
-    <button type="button" class="btn btn-categorie" data-categorie="${c.id}">${echapper(c.label)}</button>`).join('');
-  choisirCategorie(catalog.CATEGORIES_QUESTIONS[0].id);
-
-  ui.qCategories.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-categorie]');
-    if (b) choisirCategorie(b.dataset.categorie);
-  });
-  document.querySelector('.questions').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-question]');
-    if (b) envoyer({ type: 'POSER_QUESTION', questionId: b.dataset.question });
-  });
-
-  ui.moyens.addEventListener('click', (e) => {
-    const engager = e.target.closest('[data-engager]');
-    const liberer = e.target.closest('[data-liberer]');
-    if (engager) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId: engager.dataset.engager });
-    if (liberer) envoyer({ type: 'LIBERER_MOYEN', vehiculeId: liberer.dataset.liberer });
-  });
-
-  // Saisie du formulaire → envoi au moteur (avec un léger délai).
+  // Saisie dans le formulaire → envoi au moteur (avec un léger délai).
   const minuteries = new Map();
-  ui.formulaire.addEventListener('input', (e) => {
-    const champ = e.target.dataset.champ;
-    if (!champ || !dossierAffiche) return;
-    const dossierId = dossierAffiche;
-    const valeur = e.target.value;
-    clearTimeout(minuteries.get(champ));
-    const maj = () => envoyer({ type: 'MAJ_DOSSIER', dossierId, champ, valeur });
-    if (e.target.type === 'radio' || e.target.tagName === 'SELECT') maj();
-    else minuteries.set(champ, setTimeout(maj, 250));
+  formulaire = creerFormulaire($('formulaire'), catalog, {
+    onSaisie(champ, valeur, immediat) {
+      if (!dossierAffiche) return;
+      const dossierId = dossierAffiche;
+      clearTimeout(minuteries.get(champ));
+      const maj = () => envoyer({ type: 'MAJ_DOSSIER', dossierId, champ, valeur });
+      if (immediat) maj();
+      else minuteries.set(champ, setTimeout(maj, 250));
+    },
   });
-  ui.formulaire.addEventListener('submit', (e) => e.preventDefault());
-}
+  $('formulaire').addEventListener('submit', (e) => e.preventDefault());
 
-function choisirCategorie(id) {
-  categorieActive = id;
-  const categorie = etat.catalog.CATEGORIES_QUESTIONS.find((c) => c.id === id);
-  ui.qCategories.querySelectorAll('[data-categorie]').forEach((b) => {
-    b.classList.toggle('enfonce-btn', b.dataset.categorie === id);
+  questions = creerQuestions($('questions'), catalog, (questionId) => {
+    envoyer({ type: 'POSER_QUESTION', questionId });
   });
-  ui.qListe.innerHTML = categorie.questions.map((q) => boutonQuestion(q)).join('');
-  majBoutonsQuestions();
-}
-
-function majBoutonsQuestions() {
-  const enLigne = !!appelEnCours();
-  document.querySelectorAll('[data-question]').forEach((b) => { b.disabled = !enLigne; });
 }
 
 // ---- Rendu ---------------------------------------------------------------
@@ -127,10 +78,7 @@ function appelEnCours() {
 
 function rendu(nouvelEtat) {
   etat = nouvelEtat;
-  if (!initialise) {
-    initialiser(etat.catalog);
-    initialise = true;
-  }
+  if (!formulaire) initialiser(etat.catalog);
   const appel = appelEnCours();
   const dossier = appel && etat.dossiers.find((d) => d.id === appel.dossierId);
 
@@ -138,7 +86,7 @@ function rendu(nouvelEtat) {
   renduDialogue(appel);
   renduFormulaire(dossier);
   renduMoyens(dossier);
-  majBoutonsQuestions();
+  questions.maj(appel);
   ui.etatMessage.textContent = appel
     ? `Communication en cours — ${appel.telephone} — Dossier ${dossier ? dossier.numero : '?'}`
     : 'Prêt';
@@ -170,41 +118,23 @@ function renduDialogue(appel) {
     }
     return;
   }
-  ui.infoAppel.textContent = `— ${appel.telephone} — ${formatDuree(Date.now() - appel.decrocheA)}`;
+  const type = appel.type === 'contre_appel' ? 'CONTRE-APPEL — ' : '';
+  ui.infoAppel.textContent = `— ${type}${appel.telephone} — ${formatDuree(Date.now() - appel.decrocheA)}`;
   if (appel.dialogue.length === nbLignesDialogue && ui.dialogue.dataset.appel === appel.id) return;
-
   ui.dialogue.dataset.appel = appel.id;
   nbLignesDialogue = appel.dialogue.length;
-  ui.dialogue.innerHTML = appel.dialogue.map((l) => {
-    const h = `<span class="horodatage">[${formatHeure(l.a, true)}]</span>`;
-    return l.qui === 'SYSTEME'
-      ? `<p class="ligne systeme">${h} *** ${echapper(l.texte)} ***</p>`
-      : `<p class="ligne ${l.qui.toLowerCase()}">${h} <b>${l.qui} :</b> ${echapper(l.texte)}</p>`;
-  }).join('');
+  ui.dialogue.innerHTML = htmlDialogue(appel.dialogue);
   ui.dialogue.scrollTop = ui.dialogue.scrollHeight;
 }
 
 function renduFormulaire(dossier) {
-  const changement = (dossier && dossier.id) !== dossierAffiche;
+  const change = (dossier && dossier.id) !== dossierAffiche;
   dossierAffiche = dossier ? dossier.id : null;
   ui.numDossier.textContent = dossier ? `N° ${dossier.numero}` : '';
-  ui.formulaire.classList.toggle('inactif', !dossier);
-
-  ui.formulaire.querySelectorAll('[data-champ]').forEach((el) => {
-    el.disabled = !dossier;
-    const [a, b] = el.dataset.champ.split('.');
-    const valeur = dossier ? (b ? dossier[a][b] : dossier[a]) ?? '' : '';
-    if (el.type === 'radio') {
-      el.checked = el.value === valeur;
-    } else if (changement || (document.activeElement !== el && el.value !== valeur)) {
-      // On ne touche pas au champ que l'utilisateur est en train de taper.
-      el.value = valeur;
-    }
-  });
-
-  const p = dossier && etat.catalog.PRIORITES.find((x) => x.id === dossier.priorite);
-  const libelle = $('libelle-priorite');
-  if (libelle) libelle.textContent = p ? p.label : 'NON DÉFINIE';
+  formulaire.activer(!!dossier);
+  formulaire.remplir(dossier, { force: change });
+  if (change && dossier) formulaire.afficherOnglet('recap');
+  formulaire.synthese(syntheseDossier(dossier, etat, { formatHeure, LIBELLES_STATUT_DOSSIER }));
 }
 
 function renduMoyens(dossier) {
@@ -212,15 +142,15 @@ function renduMoyens(dossier) {
   majHTML(ui.moyens, etat.vehicules.map((v) => {
     let action = '';
     let statut = LIBELLES_STATUT_VEHICULE[v.statut];
+    const ici = dossier && v.dossierId === dossier.id;
     if (v.statut === 'disponible') {
       action = `<button class="btn btn-petit" data-engager="${v.id}" ${dossier ? '' : 'disabled'}>Engager</button>`;
-    } else if (dossier && v.dossierId === dossier.id) {
+    } else if (ici) {
       action = `<button class="btn btn-petit" data-liberer="${v.id}" title="Annuler l'engagement">Annuler</button>`;
       statut += ' (CE DOSSIER)';
     } else {
       statut += ` — ${echapper(numeros.get(v.dossierId) || '')}`;
     }
-    const ici = dossier && v.dossierId === dossier.id;
     return `<tr class="${ici ? 'selection' : ''} ${v.statut !== 'disponible' && !ici ? 'grise' : ''}">
       <td>${echapper(v.nom)}</td>
       <td>${echapper(v.type)}</td>
