@@ -10,6 +10,7 @@
 <body class="fenetre1">
   <header class="barre-titre">
     <span class="operateur">Nom Prénom - Fonction</span>
+    <span class="effectifs" title="Opérateurs connectés"></span>
     <span class="horloge" data-horloge></span>
   </header>
   <nav class="barre-menu">
@@ -69,12 +70,13 @@
 
   <footer class="barre-etat">
     <span id="etat-message" class="etat-large">Prêt</span>
-    <span>Poste : ARM-01</span>
+    <span class="poste">Poste : —</span>
     <span>Serveur : CRRA-PROD01</span>
     <span>REGUL15 v3.2.7</span>
   </footer>
 
   <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="../shared/mojibake.js"></script>
   <script src="common.js"></script>
   <script src="carte.js"></script>
   <script src="formulaire.js"></script>

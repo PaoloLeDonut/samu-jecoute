@@ -103,7 +103,9 @@ const { FAMILLES_MOTIFS, MOTIFS, SYNONYMES_MOTIFS, CONSIGNES } = require('./moti
 
 // ---- Questions de l'ARM -----------------------------------------------------
 // q(id, libellé du bouton, phrase dite par l'ARM)
-const q = (id, label, texte) => ({ id, label, texte });
+// defaut : réponse de l'appelant quand le scénario ne prévoit rien (question
+// ciblée sans rapport avec la situation).
+const q = (id, label, texte, defaut) => ({ id, label, texte, ...(defaut ? { defaut } : {}) });
 
 // Questions réflexes : toujours visibles, en haut du panneau.
 const QUESTIONS_REFLEXES = [
@@ -150,6 +152,9 @@ const CATEGORIES_QUESTIONS = [
       q('frequence', 'Respire vite ?', 'Est-ce qu\'elle respire vite ?'),
       q('position', 'Position ?', 'Dans quelle position est-elle ? Assise, allongée ?'),
       q('toux', 'Tousse ?', 'Est-ce qu\'elle tousse ? Elle crache quelque chose ?'),
+      q('levres_bleues', 'Lèvres bleues ?', 'Est-ce que ses lèvres ou ses ongles sont bleus ?', 'Non, elles sont normales.'),
+      q('ventoline', 'Ventoline prise ?', 'A-t-elle un traitement de crise, de la Ventoline ? En a-t-elle pris ?', 'Non, pas de Ventoline.'),
+      q('oxygene', 'Oxygène à domicile ?', 'Est-elle sous oxygène à la maison ?', 'Non, pas d\'oxygène.'),
     ],
   },
   {
@@ -246,6 +251,88 @@ const CATEGORIES_QUESTIONS = [
       q('autres_secours', 'Autres secours ?', 'Avez-vous appelé d\'autres secours ?'),
       q('ouvrir', 'Pouvez-vous ouvrir ?', 'Est-ce que quelqu\'un pourra ouvrir et accueillir les secours ?'),
       q('dae', 'Défibrillateur ?', 'Y a-t-il un défibrillateur à proximité ?'),
+    ],
+  },
+  // ---- Questions ciblées par pathologie ----
+  {
+    id: 'cardio_neuro',
+    label: 'CŒUR / AVC',
+    questions: [
+      q('douleur_effort', 'Venue à l\'effort ?', 'La douleur est-elle venue pendant un effort ?', 'Non, au repos.'),
+      q('douleur_position', 'Change avec la position ?', 'La douleur change-t-elle quand elle bouge, appuie dessus ou respire fort ?', 'Je ne crois pas, non.'),
+      q('trinitrine', 'Trinitrine ?', 'A-t-elle un spray sous la langue, de la trinitrine ? L\'a-t-elle pris ?', 'Non, pas de spray comme ça.'),
+      q('heure_debut', 'Heure exacte du début ?', 'À quelle heure précise est-ce que ça a commencé ?', 'Je ne sais pas exactement… il y a peu de temps.'),
+      q('vu_normal', 'Vue normale quand ?', 'Quand l\'avez-vous vue parfaitement normale pour la dernière fois ?', 'Juste avant que ça arrive, elle allait bien.'),
+      q('sourire', 'Sourire symétrique ?', 'Demandez-lui de sourire : est-ce que sa bouche est bien symétrique ?', 'Oui, c\'est symétrique.'),
+      q('bras_leves', 'Lever les deux bras ?', 'Demandez-lui de lever les deux bras devant elle : est-ce qu\'un bras retombe ?', 'Non, elle lève les deux bras.'),
+      q('phrase_test', 'Répéter une phrase ?', 'Peut-elle répéter « il fait beau aujourd\'hui » ?', 'Oui, elle la répète bien.'),
+    ],
+  },
+  {
+    id: 'grossesse',
+    label: 'GROSSESSE',
+    questions: [
+      q('terme', 'Terme ?', 'De combien de semaines, ou de mois, est la grossesse ?', 'Il n\'y a pas de grossesse, ce n\'est pas ça.'),
+      q('contractions', 'Contractions ?', 'A-t-elle des contractions ? Toutes les combien de minutes ?', 'Non, pas de contractions.'),
+      q('poche', 'Poche des eaux ?', 'A-t-elle perdu les eaux ? Le liquide était-il clair ?', 'Non.'),
+      q('pousser', 'Envie de pousser ?', 'A-t-elle envie de pousser ? Voyez-vous quelque chose sortir ?', 'Non.'),
+      q('parite', 'Combien d\'enfants ?', 'Combien d\'enfants a-t-elle déjà eus ? Les accouchements ont-ils été rapides ?', 'Ce n\'est pas une question de grossesse…'),
+      q('suivi_grossesse', 'Grossesse suivie où ?', 'Où est suivie la grossesse ? Y a-t-il des problèmes connus ?', 'Il n\'y a pas de grossesse.'),
+    ],
+  },
+  {
+    id: 'enfant',
+    label: 'ENFANT',
+    questions: [
+      q('tonus', 'Tonique ou mou ?', 'Est-ce qu\'il est tonique, ou mou, difficile à réveiller ?', 'Il est normal, pas mou.'),
+      q('mange_boit', 'Boit / mange ?', 'Est-ce qu\'il boit et mange normalement ?', 'Oui, normalement.'),
+      q('urines', 'Urine normalement ?', 'Est-ce qu\'il urine normalement ? Couches mouillées ? Brûlures, sang ?', 'Oui, normalement.'),
+      q('taches', 'Taches sur la peau ?', 'Y a-t-il des taches rouges ou violettes qui ne s\'effacent pas quand on appuie dessus ?', 'Non, pas de taches.'),
+      q('temperature', 'Température ?', 'Avez-vous pris la température ? Combien ?', 'Je ne l\'ai pas prise… elle n\'a pas l\'air d\'avoir de fièvre.'),
+      q('vaccins', 'Vaccins à jour ?', 'Les vaccins sont-ils à jour ?', 'Oui, je crois.'),
+    ],
+  },
+  {
+    id: 'intox',
+    label: 'INTOXICATION',
+    questions: [
+      q('produit', 'Quel produit ?', 'Qu\'est-ce qui a été pris ou avalé exactement ?', 'Rien, je ne pense pas qu\'elle ait pris quoi que ce soit.'),
+      q('quantite_prise', 'Quelle quantité ?', 'Quelle quantité, combien de comprimés ?', 'Elle n\'a rien pris, je crois.'),
+      q('heure_prise', 'À quelle heure ?', 'À quelle heure est-ce que ça a été pris ?', 'Elle n\'a rien pris, à ma connaissance.'),
+      q('boites', 'Boîtes retrouvées ?', 'Avez-vous trouvé des boîtes, des emballages, des bouteilles ? Gardez-les pour les secours.', 'Non, je n\'ai rien trouvé.'),
+      q('odeur', 'Odeur particulière ?', 'Sentez-vous une odeur particulière : gaz, fumée, produit chimique ?', 'Non, rien de spécial.'),
+      q('vomissements', 'Vomissements ?', 'A-t-elle vomi ? Combien de fois ?', 'Non, elle n\'a pas vomi.'),
+    ],
+  },
+  {
+    id: 'accident',
+    label: 'ACCIDENT',
+    questions: [
+      q('nb_victimes', 'Combien de victimes ?', 'Combien de personnes sont blessées ?', 'Une seule personne.'),
+      q('cinetique', 'Violence du choc ?', 'Le choc a-t-il été violent ? À quelle vitesse ?', 'Ce n\'est pas un accident de ce genre.'),
+      q('protection', 'Casque / ceinture ?', 'Portait-elle un casque, une ceinture de sécurité ?', 'Ce n\'est pas un accident de la route.'),
+      q('incarcere', 'Coincée ?', 'La victime est-elle coincée, incarcérée ?', 'Non, rien ne la bloque.'),
+      q('secours_place', 'Pompiers / police sur place ?', 'Y a-t-il déjà des pompiers ou la police sur place ?', 'Non, personne pour l\'instant.'),
+    ],
+  },
+  {
+    id: 'psy',
+    label: 'PSY / VIOLENCE',
+    questions: [
+      q('idees_noires', 'Idées suicidaires ?', 'A-t-elle parlé de mourir, de se faire du mal ?', 'Non, jamais.'),
+      q('arme', 'Agressif, armé ?', 'Est-elle agressive ? A-t-elle une arme, un objet dangereux ?', 'Non, pas du tout.'),
+      q('suivi_psy', 'Suivi psychiatrique ?', 'Est-elle suivie par un psychiatre ? A-t-elle un traitement ?', 'Non, pas à ma connaissance.'),
+    ],
+  },
+  {
+    id: 'medical',
+    label: 'DIABÈTE / FIÈVRE / ALLERGIE',
+    questions: [
+      q('glycemie_mesuree', 'Glycémie mesurée ?', 'Avez-vous un appareil pour mesurer le sucre ? Combien affiche-t-il ?', 'On n\'a pas d\'appareil pour ça.'),
+      q('fievre', 'Fièvre, frissons ?', 'A-t-elle de la fièvre, des frissons ?', 'Non, pas de fièvre.'),
+      q('voyage', 'Voyage récent ?', 'A-t-elle voyagé récemment à l\'étranger ?', 'Non.'),
+      q('stylo_adrenaline', 'Stylo d\'adrénaline ?', 'A-t-elle un stylo d\'adrénaline, Anapen ou Epipen ?', 'Non.'),
+      q('selles', 'Selles anormales ?', 'Des selles noires, du sang, de la diarrhée ?', 'Non.'),
     ],
   },
 ];

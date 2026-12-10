@@ -9,6 +9,7 @@
 const EventEmitter = require('events');
 const catalog = require('./catalog');
 const scenarios = require('./scenarios');
+const { composerBilan, niveauBilan } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
 const geo = require('./geo');
 const { HOPITAUX, LIBELLES_SERVICES } = require('./hopitaux');
@@ -86,6 +87,11 @@ class GameEngine extends EventEmitter {
     let change = false;
     for (const v of this.state.vehicules) if (v.mission && this.avancerVehicule(v)) change = true;
     for (const d of this.state.dossiers) if (d.clinique && this.evolutionClinique(d)) change = true;
+    // Clôture automatique : tous les moyens ont fini leur mission (retour
+    // base ou disponibles) et plus personne n'est en ligne.
+    for (const d of this.state.dossiers) {
+      if (d.statut === STATUT_DOSSIER.ACTIF && d.moyens.length && this.terminerSiFini(d)) change = true;
+    }
     if (change) this.changed();
     if (this.now() >= this.prochainAppelA) {
       // Que des médecins régulateurs connectés : un ARM « automatique »
@@ -200,6 +206,13 @@ class GameEngine extends EventEmitter {
     op.prenom = String(prenom || '').trim().slice(0, 40);
     op.fonction = fonction === FONCTIONS.MR ? FONCTIONS.MR : FONCTIONS.ARM;
     op.connecte = true;
+    // Poste : ARM-01, ARM-02, MR-01… dans l'ordre de connexion.
+    if (!op.poste || !op.poste.startsWith(op.fonction)) {
+      this.state.seq.postes = this.state.seq.postes || {};
+      const n = (this.state.seq.postes[op.fonction] || 0) + 1;
+      this.state.seq.postes[op.fonction] = n;
+      op.poste = `${op.fonction}-${String(n).padStart(2, '0')}`;
+    }
     this.mainCourante(`${this.nomOperateur(operateurId)} connecté(e) (${op.fonction})`);
     this.changed();
   }
@@ -576,13 +589,21 @@ class GameEngine extends EventEmitter {
    * est transporté vers un hôpital (par un moyen de transport, avec l'équipe
    * médicale si elle est là) ou laissé sur place. Les autres moyens rentrent.
    */
-  orienter(operateurId, { dossierId, vehiculeId }, hopitalId) {
+  /**
+   * Orientation du patient d'un dossier. Avec un hôpital, tous les moyens
+   * sur place partent avec le patient vers le même hôpital ; si
+   * `smurTransporte` vaut false, l'équipe médicale (VLM, AR, VLSM…) fait
+   * retour base et seul le VSAV / l'ASSU transporte. Sans hôpital : laissé
+   * sur place, tout le monde rentre.
+   */
+  orienter(operateurId, { dossierId, vehiculeId, smurTransporte = true }, hopitalId) {
     const v0 = vehiculeId && this.trouverVehicule(vehiculeId);
     const dossier = this.trouverDossier(dossierId || (v0 && v0.dossierId));
     if (!dossier) return;
     const surPlace = this.moyensDuDossier(dossier.id)
       .filter((v) => [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
     if (!surPlace.length) return;
+    const equipeMedicale = (v) => TYPES_MOYENS[v.type].medicalise || v.type === 'VLSM';
     if (hopitalId) {
       const h = HOPITAUX.find((x) => x.id === hopitalId);
       if (!h) return;
@@ -591,16 +612,23 @@ class GameEngine extends EventEmitter {
         this.message(operateurId, 'Aucun moyen de transport sur place : engagez un VSAV, une ASSU ou une AR.');
         return;
       }
-      // Le transport médicalisé (AR, hélico) d'abord, sinon le premier arrivé.
-      const vecteur = transports.find((v) => TYPES_MOYENS[v.type].medicalise) || transports[0];
+      // Vecteur : transport médicalisé (AR, hélico) si le SMUR transporte,
+      // sinon le VSAV ou l'ASSU (à défaut, le seul moyen capable de transporter).
+      const vecteur = smurTransporte
+        ? transports.find((v) => TYPES_MOYENS[v.type].medicalise) || transports[0]
+        : transports.find((v) => !equipeMedicale(v)) || transports[0];
       dossier.orientation = h.nom;
       for (const v of surPlace) {
-        if (v === vecteur || (TYPES_MOYENS[v.type].medicalise && v.type !== 'HELI')) this.transporter(v, dossier, h);
-        else {
-          this.journal(dossier, `${v.nom} : fin de mission sur place`);
+        const suit = v === vecteur
+          || (v.type !== 'HELI' && (smurTransporte || !equipeMedicale(v)));
+        if (suit) {
+          this.transporter(v, dossier, h);
+        } else {
+          this.journal(dossier, `${v.nom} : retour base, n'accompagne pas le transport`);
           this.rentrer(v);
         }
       }
+      this.journal(dossier, `Transport ${smurTransporte && surPlace.some(equipeMedicale) ? 'médicalisé' : 'non médicalisé'} par ${vecteur.nom} vers ${h.court}`);
     } else {
       this.journal(dossier, 'Patient laissé sur place, fin d\'intervention');
       if (!dossier.orientation) dossier.orientation = 'Laissé sur place';
@@ -890,13 +918,30 @@ class GameEngine extends EventEmitter {
       vehiculeId: v.id,
       vehicule: v.nom,
       type,
-      texte: scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, type),
+      texte: flash
+        ? scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, type)
+        : this.texteBilanComplet(v, dossier, etat),
+      niveau: flash ? null : niveauBilan(v.type),
       demande: flash ? 'Renfort SMUR' : 'Orientation',
       traite: false,
     };
     dossier.bilans.push(bilan);
     this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}`);
     this.emit('change', { type: 'BILAN', dossierId: dossier.id, bilanId: bilan.id });
+  }
+
+  /** Bilan complet, plus ou moins détaillé selon l'équipe qui le passe. */
+  texteBilanComplet(v, dossier, etat) {
+    const { scenarioId, varianteId } = dossier;
+    const variante = scenarios.trouverVariante(scenarios.trouverScenario(scenarioId), varianteId);
+    return composerBilan({
+      texte: scenarios.bilan(scenarioId, varianteId, etat, 'complet'),
+      niveau: niveauBilan(v.type),
+      grave: scenarios.estGrave(scenarioId, varianteId, etat),
+      motif: variante ? variante.attendu.motif : '',
+      hypothese: variante ? variante.titre : 'non précisée',
+      reponse: (q) => scenarios.reponse(scenarioId, varianteId, q, etat),
+    });
   }
 
   /** L'ARM a pris connaissance d'un bilan (bilan flash notamment). */
@@ -939,12 +984,13 @@ class GameEngine extends EventEmitter {
 
   /** Clôture automatique quand tous les moyens ont fini et que personne n'est en ligne. */
   terminerSiFini(dossier) {
-    if (!dossier || dossier.statut !== STATUT_DOSSIER.ACTIF || dossier.moyens.length === 0) return;
-    if (this.moyensDuDossier(dossier.id).length) return;
+    if (!dossier || dossier.statut !== STATUT_DOSSIER.ACTIF || dossier.moyens.length === 0) return false;
+    if (this.moyensDuDossier(dossier.id).length) return false;
     const enLigne = this.state.appels.some((a) => a.dossierId === dossier.id
       && [STATUT_APPEL.PRISE_EN_CHARGE, STATUT_APPEL.EN_ATTENTE, STATUT_APPEL.ENTRANT].includes(a.statut));
-    if (enLigne) return;
+    if (enLigne) return false;
     this.cloturerDossier(dossier.id, `Intervention terminée — ${dossier.orientation || 'fin de mission'}`);
+    return true;
   }
 
   // ---- Patient : évolution clinique -------------------------------------------

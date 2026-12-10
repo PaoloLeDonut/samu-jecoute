@@ -211,7 +211,8 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
   assert.strictEqual(new Set(SCENARIOS.map((s) => s.id)).size, SCENARIOS.length);
   for (const s of SCENARIOS) {
     assert.strictEqual(s.variantes.length, 5, s.id);
-    for (const id of ids) assert.ok(s.reponses[id], `${s.id} : ${id}`);
+    // Une réponse pour chaque question (celle du scénario ou la réponse par défaut).
+    for (const q of QUESTIONS) assert.ok(s.reponses[q.id] || q.defaut, `${s.id} : ${q.id}`);
     for (const v of s.variantes) {
       const etats = v.clinique ? Object.values(v.clinique.etats) : [];
       const cles = [...Object.keys(v.reponses), ...etats.flatMap((e) => Object.keys(e.reponses || {}))];
@@ -373,7 +374,9 @@ test('bilan flash puis bilan complet, orientation, retour et clôture automatiqu
   avancer(120000);
   assert.strictEqual(v.statut, 'bilan');
   const complet = dossier.bilans.find((b) => b.type === 'complet');
-  assert.match(complet.texte, /sus-décalage/);
+  // Un VSAV passe un bilan secouriste : pas de diagnostic (ECG).
+  assert.match(complet.texte, /BILAN SECOURISTE/);
+  assert.doesNotMatch(complet.texte, /sus-décalage/);
   engine.dispatch('local', { type: 'ORIENTER', vehiculeId: v.id, hopitalId: 'CHU_LAP' });
   assert.strictEqual(v.statut, 'transport');
   assert.ok(dossier.bilans.every((b) => b.traite));
@@ -629,4 +632,72 @@ test('toutes les variantes se jouent : questions, consignes, bilans', () => {
       }
     }
   }
+});
+
+test('bilans : secouriste court, médical détaillé sans demande de SMUR, infirmier peut en demander', () => {
+  const { composerBilan, niveauBilan } = require('../src/shared/scenarios/bilans');
+  const sc = require('../src/shared/scenarios');
+  assert.deepStrictEqual(['VSAV', 'ASSU', 'VLSM', 'VLM', 'AR'].map(niveauBilan),
+    ['secouriste', 'secouriste', 'infirmier', 'medical', 'medical']);
+  for (const s of sc.SCENARIOS) {
+    for (const v of s.variantes) {
+      const o = {
+        texte: sc.bilan(s.id, v.id, null, 'complet'),
+        grave: sc.estGrave(s.id, v.id, null),
+        motif: v.attendu.motif,
+        hypothese: v.titre,
+        reponse: (q) => sc.reponse(s.id, v.id, q, null),
+      };
+      const secouriste = composerBilan({ ...o, niveau: 'secouriste' });
+      const medical = composerBilan({ ...o, niveau: 'medical' });
+      assert.ok(secouriste.length < medical.length, `${s.id}/${v.id}`);
+      assert.doesNotMatch(medical, /SMUR(?!\))/, `${s.id}/${v.id} : le SMUR ne demande pas de SMUR`);
+      assert.match(medical, /Hypothèse diagnostique/);
+      assert.doesNotMatch(secouriste, /Hypothèse|ECG/);
+    }
+  }
+});
+
+test('orientation : l\'équipe SMUR peut faire retour base, le VSAV transporte', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(400000);
+  const vlm = engine.trouverVehicule('VLM_LUNEL');
+  assert.match(dossier.bilans[0].texte, /BILAN MÉDICAL/);
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', smurTransporte: false });
+  assert.strictEqual(engine.trouverVehicule('VSAV_200').statut, 'transport');
+  assert.strictEqual(vlm.statut, 'retour');
+});
+
+test('clôture automatique quand tous les moyens sont rentrés ou libérés', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine);
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  avancer(200000);
+  engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: 'VSAV_200' });
+  avancer(2000);
+  assert.strictEqual(dossier.statut, 'actif', 'appel encore en ligne');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(2000);
+  assert.strictEqual(dossier.statut, 'termine');
+});
+
+test('postes : ARM-01, ARM-02, MR-01 dans l\'ordre de connexion', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('a', { type: 'CONNEXION', nom: 'A', prenom: 'A', fonction: 'ARM' });
+  engine.dispatch('b', { type: 'CONNEXION', nom: 'B', prenom: 'B', fonction: 'MR' });
+  engine.dispatch('c', { type: 'CONNEXION', nom: 'C', prenom: 'C', fonction: 'ARM' });
+  const ops = engine.getState().operateurs;
+  assert.deepStrictEqual([ops.a.poste, ops.b.poste, ops.c.poste], ['ARM-01', 'MR-01', 'ARM-02']);
+});
+
+test('réorienter un patient grave vers les urgences par ses moyens : l\'appelant proteste', () => {
+  const sc = require('../src/shared/scenarios');
+  assert.match(sc.effetConsigne('douleur-thoracique', 'infarctus', null, 'urgences_moyens').texte, /Envoy|personne/);
+  assert.strictEqual(sc.effetConsigne('douleur-thoracique', 'parietale', null, 'mmg').texte, null);
 });

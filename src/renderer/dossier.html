@@ -10,6 +10,7 @@
 <body class="fenetre-dossier">
   <header class="barre-titre">
     <span id="titre-dossier">Dossier</span>
+    <span class="effectifs" title="Opérateurs connectés"></span>
     <span class="horloge" data-horloge></span>
   </header>
 
@@ -67,10 +68,12 @@
 
   <footer class="barre-etat">
     <span id="etat-message" class="etat-large">Prêt</span>
+    <span class="poste">Poste : —</span>
     <span>REGUL15 v3.2.7</span>
   </footer>
 
   <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="../shared/mojibake.js"></script>
   <script src="common.js"></script>
   <script src="carte.js"></script>
   <script src="formulaire.js"></script>

@@ -4,7 +4,9 @@ const COMMUNES = require('./communes34').map(([code, nom, cp, lat, lon, populati
   code, nom, cp, lat, lon, population,
 }));
 
-const normaliser = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+const { reparerAccents } = require('../mojibake');
+
+const normaliser = (t) => reparerAccents(String(t || '')).normalize('NFD').replace(/[̀-ͯ]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 const PAR_NOM = new Map(COMMUNES.map((c) => [normaliser(c.nom), c]));

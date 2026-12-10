@@ -4,6 +4,7 @@
 
 const URL_GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
 const geo = require('../shared/geo');
+const { reparerAccents } = require('../shared/mojibake');
 // Centre approximatif de l'Hérault, pour favoriser les résultats proches.
 const CENTRE = { lat: 43.6, lon: 3.6 };
 
@@ -15,7 +16,7 @@ const CENTRE = { lat: 43.6, lon: 3.6 };
  * @returns {Promise<Array<{label, adresse, commune, cp, lat, lon, type}>>}
  */
 async function chercherAdresses(texte, fetchFn, options = {}) {
-  const q = String(texte || '').trim().slice(0, 200);
+  const q = reparerAccents(String(texte || '')).trim().slice(0, 200);
   if (q.length < 3) return [];
   // Tout le département (depcode) : la même rue sort dans chaque commune
   // où elle existe ; ou une seule commune si elle est connue.

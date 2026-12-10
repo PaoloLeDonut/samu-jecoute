@@ -52,7 +52,11 @@ votre **fonction** :
   dans la nouvelle commune).
 - **Motif** : liste unique codifiée (ACR01, CARD01, RESP05…), recherche par
   code, libellé ou mots du langage courant.
-- **Consignes** (RCP, DAE, désobstruction, PLS, compression…) : elles ont un
+- **Questions** : 114 questions, dont des questions ciblées par pathologie
+  (cœur/AVC, grossesse, enfant, intoxication, accident, psy, diabète/fièvre/
+  allergie).
+- **Consignes** (RCP, DAE, désobstruction, PLS, compression, urgences par ses
+  propres moyens, médecin traitant, maison médicale de garde…) : elles ont un
   effet sur le patient. Sans la bonne consigne à temps, l'état s'aggrave
   (ex. fausse route sans désobstruction pendant 45 s → arrêt respiratoire).
   Si l'appelant n'est plus en ligne, il rappelle. L'aggravation s'arrête quand
@@ -66,13 +70,26 @@ votre **fonction** :
   ils sont classés par délai d'arrivée. Cycle : déclenché → en route → sur
   place → bilan → transport → hôpital → retour base. Les délais de
   déclenchement et de trajet sont accélérés ×2.
-- **Bilans** : un moyen non médicalisé auprès d'un patient grave sans SMUR
-  envoie un **bilan flash** (demande de renfort), puis un **seul bilan
-  complet** par patient : celui du VLM / VLSM / AR s'il y en a un d'engagé,
-  sinon celui du premier moyen sur place. On oriente alors le patient (une
-  décision pour tous les moyens) : le moyen de transport l'emmène, l'équipe
-  médicale l'accompagne, les autres rentrent ; ou on le laisse sur place. Le
-  dossier se clôt quand tous les moyens ont fini.
+- **Bilans** : un moyen non médicalisé (VSAV, ASSU, VLSM) auprès d'un patient
+  grave sans SMUR envoie un **bilan flash** (demande de renfort) ; un VLM ou
+  une AR ne demande jamais de SMUR. Puis un **seul bilan complet** par
+  patient : celui du VLM / VLSM / AR s'il y en a un d'engagé, sinon celui du
+  premier moyen sur place. Le niveau de détail dépend de l'équipe :
+  *secouriste* (VSAV, ASSU : victime, conscience, constantes), *infirmier*
+  (VLSM : antécédents, examen, paramètres, soins, peut demander un SMUR) ou
+  *médical* (VLM, AR, hélico : antécédents, examen, paramètres, hypothèse
+  diagnostique, thérapeutique, décision).
+- **Orientation** : une seule décision pour le patient. « Transporter » envoie
+  tous les moyens sur place au même hôpital. Une case « SMUR / infirmier dans
+  le transport » permet de faire rentrer l'équipe médicale à sa base et de
+  laisser le VSAV ou l'ASSU transporter seul. Le dossier se **clôt tout
+  seul** quand tous ses moyens sont en retour base ou disponibles et que plus
+  personne n'est en ligne.
+- **Saisie** : tout ce qui est tapé passe en majuscules, avec les accents
+  « cassés » d'un vieux logiciel (BÃ‰ZIERS) ; chaque touche fait un bruit de
+  clavier. La recherche des communes et adresses comprend quand même.
+- **Barre du haut** : nombre d'ARM et de MR connectés (détail au survol) ;
+  barre d'état : votre poste (ARM-01, ARM-02, MR-01…).
 - **Transférer RM** : l'appel part en file d'attente du médecin régulateur.
 - **Fiche dossier** : clic sur un dossier → fenêtre dédiée (modifier,
   contre-appeler, engager un renfort, orienter, clôturer, réouvrir).
@@ -97,6 +114,12 @@ transfèrent, les MR régulent.
    mot de passe s'il y en a un).
 
 **Par Internet**
+- **Hamachi** fonctionne : l'hôte et les joueurs rejoignent le même réseau
+  Hamachi, et les joueurs saisissent l'adresse Hamachi de l'hôte
+  (`25.x.y.z:8015`, affichée aussi sur l'écran de l'hôte). Windows classe
+  souvent le réseau Hamachi en « public » : autorisez le jeu aussi sur les
+  réseaux publics quand le pare-feu le demande (ou passez le réseau Hamachi en
+  privé).
 - Le plus simple : un réseau privé virtuel gratuit comme
   [Tailscale](https://tailscale.com) ou [ZeroTier](https://www.zerotier.com).
   Chaque joueur l'installe et rejoint le même réseau ; on utilise alors
