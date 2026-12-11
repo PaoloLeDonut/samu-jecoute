@@ -1954,8 +1954,6 @@ class GameEngine extends EventEmitter {
     dossier.termineA = this.now();
     dossier.fin = fin;
     this.journal(dossier, `Dossier terminé — ${fin}`);
-    const sc = scenarios.trouverScenario(dossier.scenarioId);
-    if (sc && sc.piege && !dossier.debrief) this.debriefPiege(dossier);
     this.changed();
   }
 
@@ -1971,37 +1969,6 @@ class GameEngine extends EventEmitter {
     const appel = this.seulementMR() ? this.genererAppelRegulation({ scenario: s, variante: v }) : this.genererAppel({ scenario: s, variante: v });
     if (appel) appel.piege = true;
     this.message(operateurId, 'Cas piège lancé : l\'appel arrive en file. Débriefing à la clôture du dossier.');
-  }
-
-  /** Débriefing d'un cas piège : priorité, motif, moyens, questions clés. */
-  debriefPiege(dossier) {
-    const s = scenarios.trouverScenario(dossier.scenarioId);
-    const v = s && scenarios.trouverVariante(s, dossier.varianteId);
-    if (!v || !v.piege) return;
-    const posees = new Set(this.state.appels.filter((a) => a.dossierId === dossier.id).flatMap((a) => [...(a.questionsPosees || []), ...(a.ditSpontanement || [])]));
-    const rang = { P0: 0, P1: 1, P2: 2, P3: 3 };
-    const prio = dossier.regulation.priorite || null;
-    const codeAttendu = String(v.attendu.motif).split(' ')[0];
-    const codeDonne = String(dossier.regulation.motif || '').split(' ')[0];
-    const medical = dossier.moyens.some((m) => TYPES_MOYENS[m.type] && TYPES_MOYENS[m.type].medicalise);
-    const secours = dossier.moyens.length > 0 || !!dossier.transfertRmA;
-    const criteres = [
-      { label: `Priorité ${v.attendu.priorite} (donnée : ${prio || 'aucune'})`, ok: !!prio && rang[prio] <= rang[v.attendu.priorite] },
-      { label: `Motif ${v.attendu.motif}`, ok: codeDonne === codeAttendu || codeDonne.slice(0, 3) === codeAttendu.slice(0, 3) },
-      { label: 'Secours engagés ou transfert au médecin régulateur', ok: secours },
-      { label: 'Moyen médicalisé (SMUR) engagé', ok: medical || !['P0', 'P1'].includes(v.attendu.priorite) },
-      ...v.piege.cles.map((q) => {
-        const question = catalog.QUESTIONS.find((x) => x.id === q);
-        return { label: `Question clé : ${question ? question.label || question.texte : q}`, ok: posees.has(q) };
-      }),
-    ];
-    const score = criteres.filter((c) => c.ok).length;
-    dossier.debrief = {
-      scenarioId: s.id, varianteId: v.id, titre: v.titre, cache: v.piege.cache, lecon: v.piege.lecon,
-      criteres, score, total: criteres.length, dejoue: criteres[0].ok && criteres[2].ok, a: this.now(),
-    };
-    this.journal(dossier, `Débriefing du cas piège : ${score}/${criteres.length} — ${v.piege.cache}`);
-    this.notifier('debrief', `Cas piège ${dossier.numero} : ${dossier.debrief.dejoue ? 'déjoué' : 'non déjoué'} (${score}/${criteres.length}) — c'était : ${v.piege.cache}`, { dossierId: dossier.id });
   }
 
   /** Réouvre un dossier terminé (clôturé par erreur). */

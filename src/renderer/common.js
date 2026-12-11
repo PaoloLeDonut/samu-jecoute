@@ -221,35 +221,10 @@ function majBarreTitre(etat) {
   }
 }
 
-/** Résultats des cas pièges sur ce poste (localStorage). */
-function lireResultatsPieges() {
-  try { return JSON.parse(localStorage.getItem('regul15.pieges') || '{}'); } catch { return {}; }
-}
-const debriefsVus = new Set();
-function memoriserDebriefs(etat) {
-  const nouveaux = etat.dossiers.filter((d) => d.debrief && !debriefsVus.has(d.id));
-  if (!nouveaux.length) return;
-  const res = lireResultatsPieges();
-  for (const d of nouveaux) {
-    debriefsVus.add(d.id);
-    const cle = `${d.debrief.scenarioId}/${d.debrief.varianteId}`;
-    const vus = res._dossiers || [];
-    if (vus.includes(`${d.id}|${d.debrief.a}`)) continue;
-    res._dossiers = [...vus, `${d.id}|${d.debrief.a}`].slice(-200);
-    const r = res[cle] || { tentatives: 0, meilleur: 0, dejoue: false };
-    res[cle] = {
-      tentatives: r.tentatives + 1, meilleur: Math.max(r.meilleur, d.debrief.score), total: d.debrief.total,
-      dejoue: r.dejoue || d.debrief.dejoue, cache: d.debrief.cache,
-    };
-  }
-  try { localStorage.setItem('regul15.pieges', JSON.stringify(res)); } catch { /* stockage indisponible */ }
-}
-
 function abonner(rendu) {
   let dernier = null;
   const appliquer = (etat, evenement) => {
     dernier = etat;
-    memoriserDebriefs(etat);
     DECALAGE = (etat.horloge && etat.horloge.decalageMs) || 0;
     majBarreTitre(etat);
     majContexte(etat);
@@ -1006,16 +981,13 @@ function initSessionHote() {
     const [scenarioId, varianteId] = (panneau.querySelector('[data-piege]').value || '').split('/');
     window.samu.dispatch({ type: 'SIMULER_PIEGE', scenarioId: scenarioId || null, varianteId: varianteId || null });
   });
-  // Liste des cas pièges, avec les résultats déjà obtenus (stockés sur ce poste).
+  // Liste des cas pièges (sans dévoiler le piège ni de score).
   const remplirPieges = () => {
     const select = panneau.querySelector('[data-piege]');
-    const res = lireResultatsPieges();
     const liste = (REF && REF.pieges) || [];
     select.innerHTML = `<option value="">— au hasard —</option>${liste.map((p, i) => {
-      const r = res[`${p.scenarioId}/${p.varianteId}`];
-      const etat = r ? (r.dejoue ? ` ✔ déjoué (${r.cache})` : ` ✘ ${r.tentatives} essai${r.tentatives > 1 ? 's' : ''}`) : '';
       const debut = String(p.pitch).split(/\s+/).slice(0, 7).join(' ');
-      return `<option value="${p.scenarioId}/${p.varianteId}">Cas ${i + 1} — « ${echapper(debut)}… »${echapper(etat)}</option>`;
+      return `<option value="${p.scenarioId}/${p.varianteId}">Cas ${i + 1} — « ${echapper(debut)}… »</option>`;
     }).join('')}`;
   };
   entree.addEventListener('click', remplirPieges);

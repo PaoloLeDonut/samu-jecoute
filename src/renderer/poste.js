@@ -7,8 +7,9 @@
 // ---- Raccourcis clavier --------------------------------------------------------
 //
 // F1 à F4 : priorité P0 à P3 du dossier en cours.
-// F5 : engage le VSAV le plus proche (ou l'ASSU de garde si l'intervention a
-// lieu dans une maison particulière et que l'ASSU arrive plus vite).
+// F5 : engage le VSAV le plus proche, ou l'ASSU de garde si elle arrive plus
+// vite et que l'intervention a lieu dans une maison particulière ou que le
+// dossier est en P0 (urgence vitale : le premier arrivé, quel que soit le lieu).
 
 // Message du poste (raccourcis, question libre) : affiché quelques secondes
 // dans la barre d'état, par-dessus le message habituel.
@@ -44,10 +45,12 @@ function engagerPlusProche() {
   const vsav = plusProche('VSAV');
   const assu = plusProche('ASSU');
   const maison = /^Maison particuli/i.test((dossier.circonstances && dossier.circonstances.typeLieu) || '');
-  const choix = maison && assu && (!vsav || assu.delai < vsav.delai) ? assu : vsav;
+  const p0 = dossier.regulation && dossier.regulation.priorite === 'P0';
+  const choix = (maison || p0) && assu && (!vsav || assu.delai < vsav.delai) ? assu : vsav;
   if (!choix) return messagePoste('F5 : aucun VSAV ni ASSU disponible.');
   envoyer({ type: 'ENGAGER_MOYEN', vehiculeId: choix.v.id, dossierId: dossier.id });
-  return messagePoste(`F5 : ${choix.v.nom} engagé (arrivée dans ${Math.round(choix.delai / 60000)} min)${choix === assu ? ' — ASSU plus proche pour une maison particulière' : ''}.`);
+  const pourquoi = choix !== assu ? '' : maison ? ' — ASSU plus proche pour une maison particulière' : ' — ASSU plus proche, P0 : premier arrivé';
+  return messagePoste(`F5 : ${choix.v.nom} engagé (arrivée dans ${Math.round(choix.delai / 60000)} min)${pourquoi}.`);
 }
 
 document.addEventListener('keydown', (e) => {

@@ -869,14 +869,8 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 }
 
 /* Fiche dossier : transmission et débriefing des cas pièges */
-.bloc-transmission, .bloc-debrief { margin: 0 0 6px; padding: 4px 6px; border: 1px solid var(--ombre); background: #f6f4ee; }
+.bloc-transmission { margin: 0 0 6px; padding: 4px 6px; border: 1px solid var(--ombre); background: #f6f4ee; }
 .bloc-transmission .manquants { color: #a00000; }
-.bloc-debrief.ok { border-color: #2a7a2a; background: #eef8ee; }
-.bloc-debrief.rate { border-color: #a00000; background: #fbeeee; }
-.bloc-debrief ul { margin: 3px 0; padding-left: 16px; }
-.bloc-debrief li.ok { color: #1d5e1d; }
-.bloc-debrief li.rate { color: #a00000; }
-.bloc-debrief .lecon { font-style: italic; }
 .note-transmission { color: #555; }
 [data-saisie-libre], [data-saisie-libre]::placeholder { text-transform: none; }
 .orientation .avis { flex-basis: 100%; }

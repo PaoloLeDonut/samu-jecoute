@@ -150,8 +150,11 @@ function creerFormulaire(conteneur, catalog, {
       default:
         entree = `<input ${attrs} ${c.aide ? `placeholder="${echapper(c.aide)}"` : ''}>`;
     }
-    return `<label class="champ ${c.large ? 'large' : ''} champ-${c.type}">
-      <span class="etiquette">${echapper(c.label)}</span>${entree}</label>`;
+    // Priorités : un <div>, pas un <label> qui engloberait les boutons
+    // (un clic à côté cocherait le premier, P0).
+    const balise = c.type === 'priorite' ? 'div' : 'label';
+    return `<${balise} class="champ ${c.large ? 'large' : ''} champ-${c.type}">
+      <span class="etiquette">${echapper(c.label)}</span>${entree}</${balise}>`;
   };
 
   conteneur.classList.add('formulaire');

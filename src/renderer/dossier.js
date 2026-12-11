@@ -174,14 +174,9 @@ function renduSuivi(dossier) {
     }).join('')
     : '<tr><td colspan="6" class="vide">Aucun moyen engagé.</td></tr>');
   const t = dossier.transmission;
-  const db = dossier.debrief;
   const blocs = [
     t ? `<div class="bloc-transmission"><b>Transmission ARM → MR</b> (${echapper(t.par)}, ${formatHeure(t.a, true)})
       <div>« ${echapper(t.texte)} »</div></div>` : '',
-    db ? `<div class="bloc-debrief ${db.dejoue ? 'ok' : 'rate'}"><b>Débriefing — cas piège ${db.dejoue ? 'déjoué ✔' : 'non déjoué ✘'} (${db.score}/${db.total})</b>
-      <div>C'était : <b>${echapper(db.cache)}</b></div>
-      <ul>${db.criteres.map((c) => `<li class="${c.ok ? 'ok' : 'rate'}">${c.ok ? '✔' : '✘'} ${echapper(c.label)}</li>`).join('')}</ul>
-      <div class="lecon">${echapper(db.lecon)}</div></div>` : '',
   ].join('');
   majHTML($('journal'), `${blocs}<div class="titre-journal">Journal du dossier</div>${dossier.journal.slice().reverse().map((j) => `
     <div class="ligne-journal"><span class="mono">${formatHeure(j.a, true)}</span> ${echapper(j.texte)}</div>`).join('')}`);

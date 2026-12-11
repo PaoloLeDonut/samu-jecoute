@@ -1542,7 +1542,7 @@ test('radio : porte fermée, l\'équipe attend les sapeurs-pompiers pour entrer'
   assert.ok(dossier.bilans.length > 0);
 });
 
-test('cas pièges : lancés à la demande, débriefing à la clôture', () => {
+test('cas pièges : lancés à la demande, sans débriefing ni score', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12, hoteId: 'local' });
   engine.dispatch('local', { type: 'SIMULER_PIEGE', scenarioId: 'piege-homme', varianteId: 'gastro-idm' });
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
@@ -1557,11 +1557,9 @@ test('cas pièges : lancés à la demande, débriefing à la clôture', () => {
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.priorite', valeur: 'P3' });
   engine.dispatch('local', { type: 'RACCROCHER' });
   assert.strictEqual(dossier.statut, 'termine');
-  assert.ok(dossier.debrief);
-  assert.strictEqual(dossier.debrief.dejoue, false);
-  assert.match(dossier.debrief.cache, /Infarctus/);
-  assert.ok(dossier.debrief.criteres.find((c) => /Transpire/.test(c.label)).ok);
-  assert.ok(engine.getState().notifications.some((n) => /Cas piège/.test(n.texte)));
+  assert.strictEqual(dossier.debrief, undefined);
+  assert.ok(!engine.getState().notifications.some((n) => /Cas piège/.test(n.texte)));
+  assert.ok(!dossier.journal.some((j) => /Débriefing/.test(j.texte)));
 });
 
 test('plusieurs victimes (AVP) : les moyens se répartissent, un bilan et une orientation par victime', () => {
