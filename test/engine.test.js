@@ -212,7 +212,7 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
   for (const s of SCENARIOS) {
     assert.strictEqual(s.variantes.length, 5, s.id);
     // Une réponse pour chaque question (celle du scénario ou la réponse par défaut).
-    for (const q of QUESTIONS) assert.ok(s.reponses[q.id] || q.defaut, `${s.id} : ${q.id}`);
+    for (const q of QUESTIONS) assert.ok(s.reponses[q.id] || (s.bases && s.bases.H[q.id]) || q.defaut, `${s.id} : ${q.id}`);
     for (const v of s.variantes) {
       const etats = v.clinique ? Object.values(v.clinique.etats) : [];
       const cles = [...Object.keys(v.reponses), ...etats.flatMap((e) => Object.keys(e.reponses || {}))];
@@ -371,7 +371,15 @@ test('bilan flash puis bilan complet, orientation, retour et clôture automatiqu
   const flash = dossier.bilans.find((b) => b.type === 'flash');
   assert.ok(flash, 'patient grave sans SMUR : bilan flash');
   assert.match(flash.texte, /SMUR/);
-  avancer(120000);
+  // Tant que la demande de SMUR n'est pas tranchée, pas de bilan complet.
+  avancer(200000);
+  assert.ok(!dossier.bilans.some((b) => b.type === 'complet'));
+  engine.dispatch('local', { type: 'ORIENTER', vehiculeId: v.id, hopitalId: 'CHU_LAP' });
+  assert.strictEqual(v.statut, 'sur_place', 'pas d\'orientation avant la décision');
+  // Le régulateur refuse le renfort : le VSAV passe son bilan.
+  engine.dispatch('local', { type: 'REFUSER_SMUR', dossierId: dossier.id, bilanId: flash.id });
+  assert.ok(flash.traite);
+  avancer(20000);
   assert.strictEqual(v.statut, 'bilan');
   const complet = dossier.bilans.find((b) => b.type === 'complet');
   // Un VSAV passe un bilan secouriste : pas de diagnostic (ECG).
@@ -390,6 +398,36 @@ test('bilan flash puis bilan complet, orientation, retour et clôture automatiqu
   assert.match(dossier.fin, /Lapeyronie/);
   avancer(v.mission.arriveeA - engine.now() + 1000);
   assert.strictEqual(v.statut, 'disponible');
+});
+
+test('demande de SMUR : le SMUR engagé, le bilan secouriste disparaît et l\'orientation attend le SMUR', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  const v = engine.trouverVehicule('VSAV_200');
+  avancer(v.mission.arriveeA - engine.now() + 1000);
+  avancer(75000);
+  const flash = dossier.bilans.find((b) => b.type === 'flash');
+  assert.ok(flash && !flash.traite);
+  // Décision : envoi d'un SMUR. Le bilan flash disparaît.
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  assert.ok(flash.traite);
+  assert.match(flash.suite, /VLM/);
+  // Le SMUR est en route : pas d'orientation possible.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP' });
+  assert.notStrictEqual(v.statut, 'transport', 'orientation refusée avant le bilan du SMUR');
+  assert.match(engine.state.operateurs.local.message.texte, /bilan de VLM/i);
+  avancer(600000);
+  // Le VSAV n'a pas passé de bilan complet : c'est le SMUR qui l'a fait.
+  assert.ok(!dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === 'VSAV_200'));
+  const complet = dossier.bilans.find((b) => b.type === 'complet');
+  assert.strictEqual(complet.vehiculeId, 'VLM_LUNEL');
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP' });
+  assert.strictEqual(v.statut, 'transport');
+  // Notifications : arrivée du SMUR et bilan médical.
+  const types = engine.state.notifications.map((n) => n.type);
+  assert.ok(types.includes('smur') && types.includes('bilan_flash') && types.includes('bilan'));
 });
 
 test('pas de bilan flash quand un SMUR est engagé', () => {
@@ -700,4 +738,114 @@ test('réorienter un patient grave vers les urgences par ses moyens : l\'appelan
   const sc = require('../src/shared/scenarios');
   assert.match(sc.effetConsigne('douleur-thoracique', 'infarctus', null, 'urgences_moyens').texte, /Envoy|personne/);
   assert.strictEqual(sc.effetConsigne('douleur-thoracique', 'parietale', null, 'mmg').texte, null);
+});
+
+// ---- v0.6 : situation précise, partenaires, citoyens sauveteurs, session ----
+
+test('situation précise : questions propres à l\'appel, avec leur réponse', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const nouveau = engine.genererAppel();
+  Object.assign(nouveau, { scenarioId: 'enfant-avale', varianteId: 'produit-menager' });
+  nouveau.precisions = require('../src/shared/scenarios').precisions('enfant-avale', 'produit-menager');
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('local');
+  avancer(1500); // l'appelant a dit son motif
+  assert.ok(appel.precisions.some((p) => p.id === 'p:quantite_avalee'));
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'p:quantite_avalee' });
+  avancer(1500);
+  assert.match(appel.dialogue.at(-2).texte, /quantité/i);
+  assert.match(appel.dialogue.at(-1).texte, /gorgée/);
+  assert.ok(appel.questionsPosees.includes('p:quantite_avalee'));
+  // Un appel sans situation précise n'en propose pas.
+  const sc = require('../src/shared/scenarios');
+  assert.deepStrictEqual(sc.precisions('palpitations', 'fa'), []);
+});
+
+test('prévenir PN/GN et SP : unité selon la commune, accusé de réception', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine);
+  localiser(engine, dossier); // Lunel : zone police
+  engine.dispatch('local', { type: 'PREVENIR', service: 'FDO' });
+  engine.dispatch('local', { type: 'PREVENIR', service: 'SP' });
+  assert.match(dossier.prevenus.FDO.unite, /Police/);
+  assert.match(dossier.prevenus.SP.unite, /CODIS/);
+  avancer(60000);
+  assert.ok(dossier.prevenus.FDO.repondu && dossier.prevenus.SP.repondu);
+  assert.ok(engine.state.notifications.some((n) => n.type === 'partenaire' && /patrouille/.test(n.texte)));
+  // Hors zone police : gendarmerie.
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  const autre = decrocher(engine).dossier;
+  engine.dispatch('local', { type: 'LOCALISER', dossierId: autre.id, commune: 'Ganges', lat: 43.934, lon: 3.708, precision: 'commune' });
+  engine.dispatch('local', { type: 'PREVENIR', dossierId: autre.id, service: 'FDO' });
+  assert.match(autre.prevenus.FDO.unite, /Gendarmerie/);
+});
+
+test('un moyen sur place réclame les forces de l\'ordre si personne ne les a prévenues', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'agression', 'coups');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  const v = engine.trouverVehicule('VSAV_200');
+  avancer(v.mission.arriveeA - engine.now() + 1000);
+  assert.ok(dossier.demandes.includes('FDO'));
+  assert.ok(engine.state.notifications.some((n) => n.type === 'demande' && /forces de l'ordre/.test(n.texte)));
+});
+
+test('citoyen sauveteur : il arrive et masse une victime en arrêt cardiaque', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'chute-rue', 'acr');
+  // (le moteur a créé le dossier pour la variante tirée : on recrée l'état clinique)
+  dossier.scenarioId = 'chute-rue';
+  dossier.varianteId = 'acr';
+  dossier.clinique = { etat: 'acr', depuisA: engine.now(), historique: [] };
+  engine.dispatch('local', { type: 'ALERTER_CITOYENS' });
+  assert.match(engine.state.operateurs.local.message.texte, /localisé/);
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ALERTER_CITOYENS' });
+  assert.strictEqual(dossier.citoyens.statut, 'recherche');
+  avancer(40000);
+  assert.strictEqual(dossier.citoyens.statut, 'en_route', 'Lunel : un citoyen accepte (tirage à 0)');
+  avancer(dossier.citoyens.arriveeA - engine.now() + 1000);
+  assert.strictEqual(dossier.citoyens.statut, 'sur_place');
+  assert.strictEqual(dossier.clinique.etat, 'acr_rcp', 'le citoyen a débuté le massage');
+  assert.ok(engine.state.notifications.some((n) => n.type === 'citoyen' && /massage/.test(n.texte)));
+});
+
+test('session : seul l\'hôte règle le rythme des appels et la pause', () => {
+  let t = 0;
+  const engine = new GameEngine({ now: () => t, random: () => 0.5, schedule: () => {}, premierAppelMs: 1000, hoteId: 'local', premiereRotationMs: 1e12 });
+  engine.dispatch('J1', { type: 'REGLER_SESSION', rythmeAppels: 4 });
+  assert.strictEqual(engine.state.reglages.rythmeAppels, 1, 'un joueur invité ne règle rien');
+  engine.dispatch('local', { type: 'REGLER_SESSION', rythmeAppels: 4 });
+  assert.strictEqual(engine.state.reglages.rythmeAppels, 4);
+  engine.dispatch('local', { type: 'REGLER_SESSION', pause: true });
+  t = 10 * 60 * 1000;
+  engine.tick();
+  assert.strictEqual(engine.state.appels.length, 0, 'aucun appel en pause');
+  engine.dispatch('local', { type: 'REGLER_SESSION', pause: false });
+  t += 60000;
+  engine.tick();
+  assert.strictEqual(engine.state.appels.length, 1);
+  // Rythme ×4 : le prochain appel arrive 4 fois plus vite (65 s / 4).
+  assert.ok(engine.prochainAppelA - t <= 17000);
+  assert.strictEqual(engine.getState().reglages.rythmeAppels, 4);
+});
+
+test('transfert secondaire : l\'appel part d\'un établissement de santé', () => {
+  const sc = require('../src/shared/scenarios');
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const lieu = engine.lieuScenario(sc.trouverScenario('transfert-cardio'));
+  const { HOPITAUX } = require('../src/shared/hopitaux');
+  assert.ok(HOPITAUX.some((h) => h.nom === lieu.adresse && h.lat === lieu.lat));
+  assert.strictEqual(engine.tirerHumeur(sc.trouverScenario('transfert-cardio')), 'calme');
+});
+
+test('humeur de l\'appelant : ton paniqué ou agacé, sans changer la réponse', () => {
+  const { engine } = creer();
+  let i = 0;
+  engine.random = () => [0.1, 0.9][i++ % 2]; // préfixe oui, suffixe non
+  const t = engine.avecHumeur('panique', 'Oui, il respire.');
+  assert.match(t, /Oui, il respire\./);
+  assert.notStrictEqual(t, 'Oui, il respire.');
+  assert.strictEqual(engine.avecHumeur('normale', 'Oui.'), 'Oui.');
 });

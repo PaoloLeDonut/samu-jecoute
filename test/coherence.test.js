@@ -1,0 +1,90 @@
+// Cohérence des scénarios : pour chaque scénario, variante et état clinique,
+// les réponses de l'appelant ne doivent pas se contredire.
+const test = require('node:test');
+const assert = require('node:assert');
+const sc = require('../src/shared/scenarios');
+const { QUESTIONS } = require('../src/shared/catalog');
+const {
+  classerConscience, classerRespiration, estOui, estNon, neSaitPas, sansSang, sans,
+} = require('../src/shared/scenarios/coherence');
+
+/** Toutes les situations : (scénario, variante, état clinique). */
+function situations() {
+  const liste = [];
+  for (const s of sc.SCENARIOS) {
+    for (const v of s.variantes) {
+      const etats = v.clinique ? Object.keys(v.clinique.etats) : [null];
+      for (const etat of etats) liste.push({ s, v, etat, initial: !v.clinique || etat === v.clinique.initial });
+    }
+  }
+  return liste;
+}
+
+/** Contradictions d'une situation (liste de messages). */
+function contradictions({ s, v, etat, initial }) {
+  const R = {};
+  for (const q of QUESTIONS) R[q.id] = sc.reponse(s.id, v.id, q.id, etat);
+  const p = sc.profilVictime(s, v, etat);
+  const pb = [];
+  const si = (cond, msg) => { if (cond) pb.push(msg); };
+  const conscience = classerConscience(R.conscient);
+  const respiration = classerRespiration(R.respire);
+  if (conscience === 'aucune') {
+    si(estOui(R.parole) || /^oui|normalement/.test(sans(R.parole)), `inconscient mais parole « ${R.parole} »`);
+    si(/^oui\.?$/.test(sans(R.yeux)), `inconscient mais yeux « ${R.yeux} »`);
+    si(estOui(R.oriente), `inconscient mais orienté « ${R.oriente} »`);
+    si(estOui(R.bouge) && !/convuls|secou|trembl/.test(sans(R.bouge)), `inconscient mais bouge « ${R.bouge} »`);
+    si(estOui(R.se_lever), `inconscient mais se relève « ${R.se_lever} »`);
+    si(estOui(R.phrases), `inconscient mais fait des phrases « ${R.phrases} »`);
+    si(/^(oui|non)/.test(sans(R.douleur)) && !neSaitPas(R.douleur), `inconscient mais douleur « ${R.douleur} »`);
+    si(/sur 10/.test(sans(R.intensite)), `inconscient mais intensité « ${R.intensite} »`);
+  }
+  if (conscience === 'normale' && !p.etouffe) {
+    si(/^non\b|ne dit rien|ne repond/.test(sans(R.parole)) && !/pas normalement|pas bien|bafouill|mal|aphas/.test(sans(R.parole)), `conscient mais parole « ${R.parole} »`);
+  }
+  if (respiration === 'absente' && !p.etouffe) {
+    si(estOui(R.respire_normal), `ne respire pas mais respiration normale « ${R.respire_normal} »`);
+    si(conscience !== 'aucune', `ne respire pas mais conscience « ${R.conscient} »`);
+  }
+  if (respiration === 'normale' && conscience === 'normale') {
+    si(/ne respire (pas|plus)/.test(sans(R.respire_normal)), `respire mais « ${R.respire_normal} »`);
+  }
+  si(p.hemorragie && sansSang(R.ou_saigne), `saigne abondamment mais « ${R.ou_saigne} »`);
+  si(!sansSang(R.ou_saigne) && /il n'y a pas de sang/.test(sans(R.quantite)), `saigne (« ${R.ou_saigne} ») mais quantité « ${R.quantite} »`);
+  // (une absence de douleur écrite dans la variante est voulue : ischémie silencieuse…)
+  const sansDouleurVoulue = !!(v.reponses.douleur || (etat && (v.clinique.etats[etat].reponses || {}).douleur));
+  if (p.douleur && conscience === 'normale' && !sansDouleurVoulue) {
+    si(estNon(R.douleur), `${p.code} (${v.titre}) mais douleur « ${R.douleur} »`);
+    si(/pas beaucoup/.test(sans(R.intensite)) && p.grave, `${p.code} grave mais intensité « ${R.intensite} »`);
+  }
+  if (initial && /^ACR0[1-4]$/.test(p.code)) {
+    si(conscience !== 'aucune', `ACR mais conscience « ${R.conscient} »`);
+    si(respiration === 'normale', `ACR mais respiration « ${R.respire} »`);
+  }
+  // Accord : une victime femme n'est pas « il » dans les réponses banales.
+  const f = p.g.il === 'elle';
+  for (const q of ['conscient', 'position', 'hauteur', 'douleur_ou', 'aupres']) {
+    const t = R[q];
+    if (f && /\b(il est|il me|il n'a|il ne|il a)\b/.test(t) && !/il y a/.test(t)) pb.push(`femme mais ${q} « ${t} »`);
+    if (!f && /\b(elle est|elle me|elle n'a|elle ne|elle a)\b/.test(t)) pb.push(`homme mais ${q} « ${t} »`);
+  }
+  return pb.map((m) => `${s.id}/${v.id}${etat ? `[${etat}]` : ''} : ${m}`);
+}
+
+test('cohérence : aucune réponse ne contredit l\'état de la victime', () => {
+  const erreurs = situations().flatMap(contradictions);
+  assert.deepStrictEqual(erreurs, []);
+});
+
+test('cohérence : réponses banales corrigées selon le profil', () => {
+  // Inconscient : la réponse banale « Oui, normalement » ne doit pas sortir.
+  const tc = sc.reponse('avp-deux-roues', 'tc-grave', 'parole');
+  assert.match(tc, /ne dit rien/);
+  assert.match(sc.reponse('avp-deux-roues', 'tc-grave', 'yeux'), /^Non/);
+  // Blessé en randonnée : il a mal, et là où il s'est blessé.
+  assert.match(sc.reponse('randonnee', 'cheville', 'douleur'), /^Oui/);
+  assert.match(sc.reponse('randonnee', 'canyoning', 'douleur_ou'), /bassin/i);
+  assert.doesNotMatch(sc.reponse('randonnee', 'cheville', 'intensite'), /pas beaucoup/i);
+});
+
+module.exports = { situations, contradictions };

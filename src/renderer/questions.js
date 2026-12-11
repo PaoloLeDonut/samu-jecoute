@@ -13,6 +13,10 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
   let categorieActive = catalog.CATEGORIES_QUESTIONS[0].id;
   let posees = [];
   let consignes = [];
+  // Questions de « situation précise » de l'appel en cours (onglet à part).
+  let precisions = [];
+  let clePrecisions = '';
+  const PRECISIONS = 'precisions';
 
   const bouton = (q, classe) => `<button type="button" class="${classe}" data-question="${q.id}"
       title="${echapper(q.texte)}"><span class="coche">✔</span>${echapper(q.label)}</button>`;
@@ -25,6 +29,8 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
     </fieldset>
     <div class="bloc-categories">
       <span class="titre-bloc">Catégorie :</span>
+      <button type="button" class="btn-categorie categorie-precisions" data-categorie="${PRECISIONS}" hidden
+        title="Questions propres à la situation de cet appel">★ SITUATION PRÉCISE</button>
       ${catalog.CATEGORIES_QUESTIONS.map((c) => `
         <button type="button" class="btn-categorie" data-categorie="${c.id}">${echapper(c.label)}</button>`).join('')}
     </div>
@@ -38,10 +44,14 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
   const liste = conteneur.querySelector('.liste-questions');
 
   function afficherCategorie(id) {
+    if (id === PRECISIONS && !precisions.length) id = catalog.CATEGORIES_QUESTIONS[0].id;
     categorieActive = id;
-    const cat = catalog.CATEGORIES_QUESTIONS.find((c) => c.id === id);
+    if (id === PRECISIONS) conteneur.querySelector(`[data-categorie="${PRECISIONS}"]`).classList.remove('nouveau');
+    const questionsCat = id === PRECISIONS ? precisions
+      : catalog.CATEGORIES_QUESTIONS.find((c) => c.id === id).questions;
     conteneur.querySelectorAll('[data-categorie]').forEach((b) => b.classList.toggle('actif', b.dataset.categorie === id));
-    liste.innerHTML = cat.questions.map((q) => bouton(q, 'question-ligne')).join('');
+    liste.innerHTML = questionsCat.map((q) => bouton(q, 'question-ligne')).join('');
+    liste.querySelectorAll('[data-question]').forEach((b) => { b.disabled = conteneur.classList.contains('inactif'); });
     majMarques();
   }
 
@@ -50,7 +60,7 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
       b.classList.toggle('posee', posees.includes(b.dataset.question));
     });
     // Nombre de questions déjà posées par catégorie.
-    catalog.CATEGORIES_QUESTIONS.forEach((c) => {
+    [...catalog.CATEGORIES_QUESTIONS, { id: PRECISIONS, questions: precisions }].forEach((c) => {
       const b = conteneur.querySelector(`[data-categorie="${c.id}"]`);
       const n = c.questions.filter((q) => posees.includes(q.id)).length;
       b.dataset.n = n ? `${n}/${c.questions.length}` : '';
@@ -72,6 +82,17 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
   return {
     /** Active les questions si un appel est en ligne, coche celles déjà posées. */
     maj(appel) {
+      // Onglet « situation précise » : seulement si l'appel en a.
+      const prec = (appel && appel.precisions) || [];
+      const cle = `${appel ? appel.id : ''}|${prec.map((p) => p.id).join()}`;
+      if (cle !== clePrecisions) {
+        clePrecisions = cle;
+        precisions = prec;
+        const b = conteneur.querySelector(`[data-categorie="${PRECISIONS}"]`);
+        b.hidden = !prec.length;
+        b.classList.toggle('nouveau', !!prec.length);
+        if (categorieActive === PRECISIONS || !prec.length) afficherCategorie(categorieActive);
+      }
       const nouvelles = appel ? appel.questionsPosees : [];
       conteneur.classList.toggle('inactif', !appel);
       conteneur.querySelectorAll('[data-question], [data-consigne]').forEach((b) => { b.disabled = !appel; });

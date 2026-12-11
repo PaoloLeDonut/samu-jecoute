@@ -284,7 +284,7 @@ const CATEGORIES_QUESTIONS = [
     id: 'enfant',
     label: 'ENFANT',
     questions: [
-      q('tonus', 'Tonique ou mou ?', 'Est-ce qu\'il est tonique, ou mou, difficile à réveiller ?', 'Il est normal, pas mou.'),
+      q('tonus', 'Tonique ou mou ?', 'Est-ce qu\'il est tonique, ou mou, difficile à réveiller ?', 'Normal, pas mou du tout.'),
       q('mange_boit', 'Boit / mange ?', 'Est-ce qu\'il boit et mange normalement ?', 'Oui, normalement.'),
       q('urines', 'Urine normalement ?', 'Est-ce qu\'il urine normalement ? Couches mouillées ? Brûlures, sang ?', 'Oui, normalement.'),
       q('taches', 'Taches sur la peau ?', 'Y a-t-il des taches rouges ou violettes qui ne s\'effacent pas quand on appuie dessus ?', 'Non, pas de taches.'),

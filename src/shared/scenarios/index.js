@@ -20,6 +20,8 @@ const SCENARIOS = [
   ...require('./familles/circonstances'),
   ...require('./familles/toxpsy'),
   ...require('./familles/divers'),
+  ...require('./familles/transferts'),
+  ...require('./familles/appels-pro'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.
@@ -30,6 +32,7 @@ for (const s of SCENARIOS) {
 }
 const { QUESTIONS } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
+const { COUCHE, profil, corriger, sans } = require('./coherence');
 
 function trouverScenario(id) {
   return SCENARIOS.find((s) => s.id === id) || null;
@@ -39,11 +42,44 @@ function trouverVariante(scenario, varianteId) {
   return (scenario && scenario.variantes.find((v) => v.id === varianteId)) || null;
 }
 
-/** Tire au sort un scénario et une de ses variantes. */
-function tirerScenario(random = Math.random) {
-  const scenario = SCENARIOS[Math.floor(random() * SCENARIOS.length)];
+/**
+ * Tire au sort un scénario et une de ses variantes, en évitant les
+ * scénarios tirés récemment (`recents` : liste d'ids).
+ */
+function tirerScenario(random = Math.random, recents = []) {
+  let scenario = null;
+  for (let essai = 0; essai < 8; essai++) {
+    scenario = SCENARIOS[Math.floor(random() * SCENARIOS.length)];
+    if (!recents.includes(scenario.id)) break;
+  }
   const variante = scenario.variantes[Math.floor(random() * scenario.variantes.length)];
   return { scenario, variante };
+}
+
+const PRECISIONS = require('./precisions');
+/**
+ * Questions de « situation précise » de l'appel : celles du scénario, puis
+ * celles de la variante (qui peuvent changer une réponse).
+ * @returns {Array<{id, label, texte, reponse}>}
+ */
+function precisions(scenarioId, varianteId) {
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  if (!s) return [];
+  const liste = new Map();
+  const ajouter = (source) => {
+    if (!source) return;
+    if (Array.isArray(source)) {
+      for (const p of source) liste.set(p.id, { ...liste.get(p.id), ...p });
+    } else {
+      for (const [id, reponse] of Object.entries(source)) if (liste.has(id)) liste.get(id).reponse = reponse;
+    }
+  };
+  ajouter(s.precisions);
+  ajouter(PRECISIONS[s.id]);
+  ajouter(v && v.precisions);
+  ajouter(v && PRECISIONS[`${s.id}/${v.id}`]);
+  return [...liste.values()].map((p) => ({ ...p, id: `p:${p.id}` }));
 }
 
 /** Phrase d'accroche de l'appelant. */
@@ -66,19 +102,54 @@ function etatClinique(scenarioId, varianteId, etat) {
 }
 
 /**
+ * Réponse brute à une question et la couche d'où elle vient : état
+ * clinique, variante, scénario, réponses banales, défaut du catalogue.
+ */
+function reponseBrute(s, v, e, questionId) {
+  const couches = [e.reponses, v && v.reponses, s.reponses, s.bases && s.bases[sexeVictime(s, v)]];
+  for (let i = 0; i < couches.length; i++) {
+    const t = couches[i] && couches[i][questionId];
+    if (t) return { texte: t, couche: i };
+  }
+  if (DEFAUTS.has(questionId)) {
+    // Les réponses par défaut du catalogue parlent d'une femme (« elle »).
+    const t = DEFAUTS.get(questionId);
+    const h = sexeVictime(s, v) === 'H';
+    return { texte: h ? t.replace(/\belle\b/g, 'il').replace(/\bElle\b/g, 'Il') : t, couche: COUCHE.CATALOGUE };
+  }
+  return { texte: s.reponseParDefaut || 'Je ne sais pas…', couche: COUCHE.AUCUNE };
+}
+
+/** Sexe de la victime ('H' ou 'F') : la variante peut changer celui du scénario. */
+function sexeVictime(s, v) {
+  const t = sans((v && v.reponses.sexe) || s.reponses.sexe || '');
+  if (!t) return s.sexe || 'H';
+  return /femme|fille|dame|\belle\b|mere|maman|mamie/.test(t) ? 'F' : 'H';
+}
+
+const PROFILS = new Map();
+/** Profil de la victime (conscience, respiration, douleur…) pour un état donné. */
+function profilVictime(s, v, etat) {
+  const cle = `${s.id}/${v ? v.id : ''}/${etat || ''}`;
+  if (!PROFILS.has(cle)) {
+    const e = etatClinique(s.id, v && v.id, etat);
+    PROFILS.set(cle, profil((q) => reponseBrute(s, v, e, q), v));
+  }
+  return PROFILS.get(cle);
+}
+
+/**
  * Réponse de l'appelant à une question : l'état clinique actuel (la
  * situation a pu évoluer), sinon la variante, sinon le scénario, sinon la
- * réponse par défaut.
+ * réponse par défaut — corrigée pour rester cohérente avec l'état de la
+ * victime (voir coherence.js).
  */
 function reponse(scenarioId, varianteId, questionId, etat = null) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
   const e = etatClinique(scenarioId, varianteId, etat);
-  return (e.reponses && e.reponses[questionId])
-    || (v && v.reponses[questionId])
-    || s.reponses[questionId]
-    || DEFAUTS.get(questionId)
-    || s.reponseParDefaut;
+  const brute = reponseBrute(s, v, e, questionId);
+  return corriger(questionId, brute, profilVictime(s, v, etat));
 }
 
 /** Ce que dit l'appelant quand l'ARM le rappelle. */
@@ -150,10 +221,13 @@ module.exports = {
   trouverScenario,
   trouverVariante,
   tirerScenario,
+  precisions,
   pitch,
   clinique,
   etatClinique,
   reponse,
+  reponseBrute,
+  profilVictime,
   reponseContreAppel,
   effetConsigne,
   regleTemporelle,

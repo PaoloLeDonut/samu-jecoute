@@ -13,11 +13,49 @@ const { motif } = require('../motifs');
  * @param {object} d.patient         { sexe: 'H'|'F', age, nom?, naissance?, medecin?, inconnu?: bool }
  * @param {object} [d.lieu]          { type, etage?, acces? } type : domicile, appartement, rue, travail, public, route, nature
  * @param {object} [d.reponses]      réponses propres au scénario
+ * @param {string[]} [d.origines]   établissements d'où part l'appel (lieu = l'établissement)
+ * @param {boolean} [d.soignant]    appelant professionnel (pas de panique)
  * @param {string} [d.contreAppel]   ce que dit l'appelant au contre-appel
  * @param {Array}  d.variantes       variantes (voir `variante`)
  */
 function scenario(d) {
-  const h = d.patient.sexe !== 'F';
+  return {
+    id: d.id,
+    titre: d.titre,
+    pitch: d.pitch,
+    reponseParDefaut: d.reponseParDefaut || 'Je ne sais pas…',
+    sexe: d.patient.sexe === 'F' ? 'F' : 'H',
+    // Réponses banales pour une victime homme ou femme (une variante peut
+    // changer le sexe de la victime).
+    bases: { H: reponsesBanales(d, 'H'), F: reponsesBanales(d, 'F') },
+    // Ce que l'auteur a écrit (âge, noms…) compte comme réponse du scénario.
+    reponses: {
+      age: d.patient.age,
+      quoi: d.pitch,
+      nom_appelant: d.appelant.nom,
+      qualite: d.appelant.qualite,
+      ...(d.patient.nom ? { nom_patient: d.patient.nom } : {}),
+      ...(d.lieu && d.lieu.acces ? { acces: d.lieu.acces } : {}),
+      ...(d.reponses || {}),
+    },
+    patient: d.patient,
+    appelant: d.appelant,
+    reponseContreAppel: d.contreAppel || 'Allô ? Oui, c\'est toujours pareil.',
+    consignes: d.consignes,
+    variantes: d.variantes,
+    ...(d.precisions ? { precisions: d.precisions } : {}),
+    // Établissements d'où part l'appel (transports secondaires).
+    ...(d.origines ? { origines: d.origines } : {}),
+    // Appelant professionnel : il garde son calme.
+    soignant: !!d.soignant,
+    // Partenaires déjà sur place ('SP', 'FDO') : ce sont eux qui appellent.
+    ...(d.deja ? { deja: d.deja } : {}),
+  };
+}
+
+/** Réponses banales d'un scénario, accordées au sexe de la victime. */
+function reponsesBanales(d, sexe) {
+  const h = sexe !== 'F';
   const il = h ? 'il' : 'elle';
   const Il = h ? 'Il' : 'Elle';
   const e = h ? '' : 'e';
@@ -32,6 +70,7 @@ function scenario(d) {
     public: ['Dans un lieu public, il y a du monde.', 'Au rez-de-chaussée.'],
     route: ['Sur la route, au bord de la chaussée.', 'On est sur la route.'],
     nature: ['En pleine nature, sur un chemin.', 'On est dehors.'],
+    sante: ['Dans l\'établissement, dans le service.', lieu.etage || 'Au rez-de-chaussée.'],
   };
   const [lieuTexte, etage] = LIEUX[lieu.type] || LIEUX.domicile;
   const base = {
@@ -108,16 +147,7 @@ function scenario(d) {
     ouvrir: 'Oui, j\'ouvrirai.',
     dae: 'Je ne sais pas.',
   };
-  return {
-    id: d.id,
-    titre: d.titre,
-    pitch: d.pitch,
-    reponseParDefaut: d.reponseParDefaut || 'Je ne sais pas…',
-    reponses: { ...base, ...(d.reponses || {}) },
-    reponseContreAppel: d.contreAppel || 'Allô ? Oui, c\'est toujours pareil.',
-    consignes: d.consignes,
-    variantes: d.variantes,
-  };
+  return base;
 }
 
 /**
@@ -134,6 +164,7 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.consignes ? { consignes: o.consignes } : {}),
     ...(o.contreAppel ? { reponseContreAppel: o.contreAppel } : {}),
     ...(o.clinique ? { clinique: o.clinique } : {}),
+    ...(o.precisions ? { precisions: o.precisions } : {}),
     reponses: o.r || {},
   };
 }
