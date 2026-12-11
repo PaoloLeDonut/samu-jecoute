@@ -2351,3 +2351,9 @@ test('plusieurs victimes simulées : réaffecter un moyen en route vers une autr
   assert.strictEqual(v1.mission.victimeId, autre);
   assert.strictEqual(engine.engagement(dossier, v1.id).victimeId, autre);
 });
+
+test('formulaire : chaque champ du dossier garde son attribut data-champ', () => {
+  // Régression v1.2.3 : `.map(champHTML)` passait l'index comme attributs.
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/formulaire.js'), 'utf8');
+  assert.doesNotMatch(src, /\.map\(champHTML\)/);
+});

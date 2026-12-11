@@ -280,6 +280,22 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.6
+
+- **Correctif** : l'adresse et la commune choisies dans les propositions
+  (Entrée ou clic) remplissent de nouveau le dossier. Depuis la 1.2.3, les
+  champs du dossier avaient perdu leur lien avec le moteur.
+- **Bilans des moyens sur place** (fenêtre 2) : une ligne par bilan
+  (« VSAV_272 transmet son bilan ») avec un lien vers le dossier ; le
+  détail du bilan se lit dans le dossier.
+
+### Nouveautés de la version 1.2.5
+
+- **Boutons plus hauts** : questions réflexes et boutons de réorientation
+  plus hauts, plus faciles à cliquer (y compris sur petit écran).
+- Fenêtre dossier : les blocs consignes / réorienter / réflexes gardent leur
+  hauteur, c'est la zone entière qui défile.
+
 ### Nouveautés de la version 1.2.4
 
 - **Renseigner / réorienter mieux cadré** : côté MR, le bloc ne se retrouve

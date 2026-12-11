@@ -423,10 +423,15 @@ function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
  * @param {object} etat
  * @param {boolean} [avecDossier] afficher le n° de dossier (vue globale)
  */
-function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) {
+function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume = false } = {}) {
   const blocs = [];
   for (const d of dossiers) {
-    if (d.novi && (tous || !d.novi.termineA)) blocs.push(htmlNovi(d, etat, avecDossier));
+    if (d.novi && (tous || !d.novi.termineA)) {
+      blocs.push(resume ? `<div class="bilan bilan-resume novi" data-dossier="${d.id}" title="Ouvrir le dossier">
+        <div class="entete-bilan"><span>PLAN NOVI en cours — ${d.novi.victimes.length} victime(s)</span>
+        <a class="lien-dossier" data-dossier="${d.id}">Voir le dossier ${echapper(d.numero)}</a></div></div>`
+        : htmlNovi(d, etat, avecDossier));
+    }
     if (d.effecteur && ['en_route', 'sur_place'].includes(d.effecteur.statut)) {
       const e = d.effecteur;
       blocs.push(`<div class="bilan effecteur-en-cours">
@@ -474,6 +479,17 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
           ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div>
         </div>`);
       }
+    }
+    // Vue d'ensemble (fenêtre 2) : une ligne par bilan, le détail est dans le dossier.
+    if (resume) {
+      for (const b of bilans) {
+        const genre = { flash: 'un bilan flash', complet: 'son bilan', novi: 'un bilan de reconnaissance', effecteur: 'son compte rendu de visite' }[b.type] || 'un bilan';
+        blocs.push(`<div class="bilan bilan-resume ${b.type === 'flash' ? 'flash' : ''}" data-dossier="${d.id}" title="Ouvrir le dossier">
+          <div class="entete-bilan"><span>${formatHeure(b.a, true)} — ${echapper(b.vehicule)} transmet ${genre}</span>
+          <a class="lien-dossier" data-dossier="${d.id}">Voir le dossier ${echapper(d.numero)}</a></div>
+        </div>`);
+      }
+      continue;
     }
     for (const b of bilans) {
       const flash = b.type === 'flash';
