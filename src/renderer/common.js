@@ -239,6 +239,7 @@ function abonner(rendu) {
   });
   window.samu.onEtat(appliquer);
   initReglages();
+  initHistoriqueNotifs();
   window.samu.getInfos().then((i) => {
     INFOS = i;
     initSessionHote();
@@ -869,7 +870,6 @@ const SONS_NOTIF = {
   demande: { onde: 'square', notes: [[880, 0, 0.12], [660, 0.16, 0.2]], volume: 0.05 },
   citoyen: { onde: 'sine', notes: [[740, 0, 0.12], [988, 0.13, 0.12], [740, 0.26, 0.2]], volume: 0.1 },
   cloture: { onde: 'sine', notes: [[440, 0, 0.2], [330, 0.2, 0.3]], volume: 0.07 },
-  debrief: { onde: 'sine', notes: [[523, 0, 0.15], [784, 0.16, 0.3]], volume: 0.1 },
   radio: { onde: 'square', notes: [[1750, 0, 0.08], [880, 0.12, 0.2]], volume: 0.05 },
   novi: { onde: 'square', notes: [[988, 0, 0.12], [740, 0.14, 0.12], [988, 0.28, 0.12], [740, 0.42, 0.12], [988, 0.56, 0.25]], volume: 0.06 },
   meteo: { onde: 'triangle', notes: [[330, 0, 0.3], [262, 0.3, 0.4]], volume: 0.08 },
@@ -901,15 +901,86 @@ function jouerNotif(type) {
 const TITRES_NOTIF = {
   smur: 'SMUR SUR PLACE', arrivee: 'SUR PLACE', bilan_flash: 'BILAN FLASH', bilan: 'BILAN', hopital: 'ARRIVÉE HÔPITAL',
   regulation: 'À RÉGULER', partenaire: 'PARTENAIRE', demande: 'DEMANDE', citoyen: 'SAUV LIFE', cloture: 'CLÔTURE',
-  novi: 'PLAN NOVI', meteo: 'MÉTÉO', debrief: 'DÉBRIEFING', radio: 'RADIO',
+  novi: 'PLAN NOVI', meteo: 'MÉTÉO', radio: 'RADIO',
 };
+
+// ---- Historique des notifications (bouton « Notifications ») ----
+
+// Toutes les notifications reçues par ce poste depuis le début de la partie
+// (le moteur n'en garde que les dernières).
+const historiqueNotifs = new Map();
+let notifsLues = 0;
+
+function retenirNotifs(etat) {
+  for (const n of etat.notifications || []) {
+    if (n.pour === 'MR' && !estMR(etat)) continue;
+    if (!historiqueNotifs.has(n.id)) historiqueNotifs.set(n.id, n);
+  }
+  while (historiqueNotifs.size > 500) historiqueNotifs.delete(historiqueNotifs.keys().next().value);
+  majHistoriqueNotifs();
+}
+
+function initHistoriqueNotifs() {
+  const menu = document.querySelector('.barre-menu');
+  if (!menu || menu.querySelector('.menu-notifs')) return;
+  const entree = document.createElement('span');
+  entree.className = 'menu-notifs';
+  entree.title = 'Toutes les notifications reçues';
+  entree.innerHTML = '🔔 Notifications <span data-non-lues></span>';
+  const reglages = menu.querySelector('.menu-reglages');
+  if (reglages) menu.insertBefore(entree, reglages); else menu.appendChild(entree);
+  const panneau = document.createElement('div');
+  panneau.className = 'panneau-hote panneau-notifs';
+  panneau.hidden = true;
+  panneau.innerHTML = `<div class="entete-notifs"><b>Notifications reçues</b>
+      <select data-filtre-notifs><option value="">Toutes</option>${Object.entries(TITRES_NOTIF).filter(([k]) => k !== 'debrief')
+    .map(([k, t]) => `<option value="${k}">${echapper(t)}</option>`).join('')}</select>
+      <button type="button" class="btn btn-petit" data-fermer-notifs>✕</button></div>
+    <div class="liste-notifs" data-liste-notifs></div>`;
+  document.body.appendChild(panneau);
+  entree.addEventListener('click', () => {
+    panneau.hidden = !panneau.hidden;
+    if (!panneau.hidden) {
+      notifsLues = Math.max(0, ...historiqueNotifs.keys());
+      const r = entree.getBoundingClientRect();
+      panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 470))}px`;
+      panneau.style.top = `${r.bottom + 2}px`;
+    }
+    majHistoriqueNotifs();
+  });
+  panneau.addEventListener('change', () => majHistoriqueNotifs());
+  panneau.addEventListener('click', (e) => {
+    if (e.target.closest('[data-fermer-notifs]')) { panneau.hidden = true; return; }
+    const n = e.target.closest('[data-notif-dossier]');
+    if (n && window.samu.ouvrirDossier) window.samu.ouvrirDossier(n.dataset.notifDossier);
+  });
+}
+
+function majHistoriqueNotifs() {
+  const entree = document.querySelector('.menu-notifs');
+  const panneau = document.querySelector('.panneau-notifs');
+  if (!entree || !panneau) return;
+  const toutes = [...historiqueNotifs.values()].sort((a, b) => b.id - a.id);
+  if (!panneau.hidden) notifsLues = Math.max(notifsLues, toutes.length ? toutes[0].id : 0);
+  const nonLues = toutes.filter((n) => n.id > notifsLues).length;
+  const badge = entree.querySelector('[data-non-lues]');
+  badge.textContent = nonLues ? `(${nonLues})` : '';
+  entree.classList.toggle('a-lire', nonLues > 0);
+  if (panneau.hidden) return;
+  const filtre = panneau.querySelector('[data-filtre-notifs]').value;
+  majHTML(panneau.querySelector('[data-liste-notifs]'), toutes.filter((n) => !filtre || n.type === filtre).map((n) => `
+    <div class="ligne-notif notif-${n.type}" ${n.dossierId ? `data-notif-dossier="${n.dossierId}" title="Ouvrir le dossier"` : ''}>
+      <span class="mono">${formatHeure(n.a, true)}</span> <b>${echapper(TITRES_NOTIF[n.type] || 'INFO')}</b> ${echapper(n.texte)}</div>`).join('')
+    || '<p class="vide">Aucune notification.</p>');
+}
 
 /** Affiche les nouvelles notifications (et les sonne dans la fenêtre principale). */
 function majNotifications(etat) {
   const liste = etat.notifications || [];
+  retenirNotifs(etat);
   const max = liste.reduce((m, n) => Math.max(m, n.id), 0);
   // Premier état reçu : on n'affiche pas l'historique.
-  if (derniereNotif === null) { derniereNotif = max; return; }
+  if (derniereNotif === null) { derniereNotif = max; notifsLues = max; majHistoriqueNotifs(); return; }
   const nouvelles = liste.filter((n) => n.id > derniereNotif && (n.pour !== 'MR' || estMR(etat)));
   derniereNotif = Math.max(derniereNotif, max);
   if (!nouvelles.length) return;

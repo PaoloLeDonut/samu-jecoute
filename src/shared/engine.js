@@ -4214,7 +4214,7 @@ class GameEngine extends EventEmitter {
    */
   notifier(type, texte, { dossierId = null, pour = 'tous' } = {}) {
     this.state.notifications.push({ id: ++this.state.seq.notif, a: this.now(), type, texte, dossierId, pour });
-    if (this.state.notifications.length > 40) this.state.notifications.shift();
+    if (this.state.notifications.length > 100) this.state.notifications.shift();
   }
 
   // ---- Divers -----------------------------------------------------------------

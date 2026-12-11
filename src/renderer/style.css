@@ -712,6 +712,9 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 
 /* ---- Session hôte ---- */
 .barre-menu .menu-hote { margin-left: auto; color: #555; font-style: italic; }
+.barre-menu .menu-notifs { margin-left: auto; color: #555; }
+.barre-menu .menu-notifs.a-lire { color: #c00000; font-weight: bold; }
+.barre-menu .menu-notifs ~ .menu-reglages { margin-left: 0; }
 .barre-menu .menu-reglages { margin-left: auto; color: #555; }
 .barre-menu .menu-reglages ~ .menu-hote { margin-left: 0; }
 .panneau-reglages { width: 270px; }
@@ -994,3 +997,14 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .bilan.demande-partenaire { border: 2px solid #e07b00; border-left-width: 4px; background: #fff3e0; }
 .bilan.demande-partenaire .entete-bilan { color: #b35c00; }
 .bilan.demande-partenaire .texte-bilan { white-space: normal; }
+
+/* Historique des notifications */
+.panneau-notifs { width: 460px; max-height: 70vh; display: flex; flex-direction: column; }
+.panneau-notifs:not([hidden]) { display: flex; }
+.entete-notifs { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.entete-notifs select { margin-left: auto; }
+.liste-notifs { overflow-y: auto; min-height: 0; flex: 1; background: #fff; border: 1px solid var(--ombre); }
+.ligne-notif { padding: 2px 4px; border-bottom: 1px dotted #ccc; font-size: 11px; }
+.ligne-notif[data-notif-dossier] { cursor: pointer; }
+.ligne-notif[data-notif-dossier]:hover { background: #dde4f2; }
+.ligne-notif.notif-bilan_flash b, .ligne-notif.notif-demande b { color: #c00000; }
