@@ -112,6 +112,8 @@ const q = (id, label, texte, defaut) => ({ id, label, texte, ...(defaut ? { defa
 
 // Questions réflexes : toujours visibles, en haut du panneau.
 const QUESTIONS_REFLEXES = [
+  q('adresse', 'Adresse ?', 'Où êtes-vous exactement ? Donnez-moi l\'adresse.'),
+  q('commune', 'Commune ?', 'Dans quelle commune ?'),
   q('conscient', 'Conscient ?', 'Est-ce que la personne est consciente ? Est-ce qu\'elle vous répond ?'),
   q('respire', 'Respire ?', 'Est-ce qu\'elle respire ?'),
   q('saigne_abondamment', 'Saigne abondamment ?', 'Est-ce qu\'elle saigne abondamment ?'),
@@ -230,8 +232,6 @@ const CATEGORIES_QUESTIONS = [
     id: 'localisation',
     label: 'LOCALISATION',
     questions: [
-      q('adresse', 'Adresse ?', 'Où êtes-vous exactement ? Donnez-moi l\'adresse.'),
-      q('commune', 'Commune ?', 'Dans quelle commune ?'),
       q('lieu', 'Type de lieu ?', 'Vous êtes où : dans la rue, dans une maison, un appartement ?'),
       q('etage', 'Étage / digicode ?', 'À quel étage ? Il y a un digicode ?'),
       q('acces', 'Point de repère ?', 'Y a-t-il un point de repère pour vous trouver ?'),

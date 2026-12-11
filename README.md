@@ -280,6 +280,13 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.1
+
+- **Questions réflexes** : elles demandent maintenant aussi l'**adresse** et la **commune**.
+  - **ARM** : elles sont en gros boutons rouges sous « Renseigner / Réorienter », dans la fenêtre d'appel comme dans la fenêtre dossier.
+  - **MR** : elles restent la première catégorie (en rouge) de l'interrogatoire, car les décisions médicales occupent le bloc sous « Renseigner / Réorienter ».
+- Fenêtre dossier : les consignes ne chevauchent plus le bloc « Renseigner / Réorienter ».
+
 ### Nouveautés de la version 1.2.0
 
 - **Bilans transmis par le CTA-CODIS** : le CTA met en relation avec le **chef d'agrès**, qui **dicte son bilan rubrique par rubrique** (circonstances, conscience, ventilation, circulation, constantes, antécédents, gestes, demande). L'ARM le reporte dans la **fiche BILAN** puis transfère au médecin régulateur. Le bilan n'apparaît plus avec ses boutons d'orientation chez l'ARM ; il est transmis au MR au transfert, et **la fiche du patient s'ouvre d'elle-même** quand le MR prend l'appel. Le VSAV attend la décision du médecin.

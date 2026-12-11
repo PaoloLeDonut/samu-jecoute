@@ -87,7 +87,7 @@ function initialiser() {
     catalog,
     (questionId) => envoyer({ type: 'POSER_QUESTION', questionId }),
     (consigneId) => envoyer({ type: 'DONNER_CONSIGNE', consigneId }),
-    { consignesDans: $('consignes'), orienterDans: $('orienter') },
+    { consignesDans: $('consignes'), orienterDans: $('orienter'), reflexesDans: $('reflexes') },
   );
   carte = creerCarte($('carte'));
   passerEnEdition(false);
@@ -132,6 +132,7 @@ function rendu(nouvelEtat) {
   majFichePatient(etat);
 
   // Interrogatoire : seulement pendant un appel en ligne sur ce dossier.
+  questions.modeMR(estMR(etat));
   questions.maj(appel);
   $('info-questions').textContent = appel ? `— en ligne avec ${appel.telephone}` : '— contre-appelez pour poser des questions';
 

@@ -12,8 +12,12 @@
  * @param {object} [o]
  * @param {HTMLElement} [o.consignesDans]  conteneur des consignes (par défaut sous les questions)
  * @param {HTMLElement} [o.orienterDans]  conteneur du bloc « Renseigner / réorienter »
+ * @param {HTMLElement} [o.reflexesDans]  conteneur des questions réflexes en boutons (ARM) ;
+ *   pour le MR (voir modeMR), elles restent la première catégorie
  */
-function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}, { consignesDans = null, orienterDans = null } = {}) {
+function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}, {
+  consignesDans = null, orienterDans = null, reflexesDans = null,
+} = {}) {
   // Les questions réflexes forment la première catégorie (déjà posées en
   // général par l'ARM, mais gardées sous la main).
   const REFLEXES = 'reflexes';
@@ -51,9 +55,15 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}, { co
       <legend title="Pharmacie ou médecin de garde, 17, 115, ligne d'écoute… pour les appels qui ne relèvent pas des secours">RENSEIGNER / RÉORIENTER</legend>
       <div class="consignes">${catalog.CONSIGNES.filter((c) => c.groupe === 'orienter').map((c) => boutonConsigne(c, 'btn-orienter')).join('')}</div>
     </fieldset>`;
-  // Consignes et réorientation : dans leurs propres conteneurs s'il y en a.
+  // ARM : questions réflexes en gros boutons, sous « Renseigner / réorienter ».
+  const htmlReflexes = `<fieldset class="bloc-reflexes">
+      <legend>QUESTIONS RÉFLEXES</legend>
+      <div class="reflexes">${catalog.QUESTIONS_REFLEXES.map((q) => bouton(q, 'btn btn-reflexe')).join('')}</div>
+    </fieldset>`;
+  // Consignes, réorientation, réflexes : dans leurs propres conteneurs s'il y en a.
   const zones = [conteneur];
-  for (const [cible, html] of [[consignesDans, htmlConsignes], [orienterDans, htmlOrienter]]) {
+  for (const [cible, html] of [[consignesDans, htmlConsignes], [orienterDans, htmlOrienter], [reflexesDans, htmlReflexes]]) {
+    if (!html || (html === htmlReflexes && !cible)) continue;
     if (cible) {
       cible.insertAdjacentHTML('beforeend', html);
       cible.classList.add('questions', 'questions-annexe');
@@ -65,7 +75,7 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}, { co
   const liste = conteneur.querySelector('.liste-questions');
 
   function afficherCategorie(id) {
-    if (id === PRECISIONS && !precisions.length) id = REFLEXES;
+    if (id === PRECISIONS && !precisions.length) id = mr === false ? catalog.CATEGORIES_QUESTIONS[0].id : REFLEXES;
     categorieActive = id;
     if (id === PRECISIONS) conteneur.querySelector(`[data-categorie="${PRECISIONS}"]`).classList.remove('nouveau');
     const questionsCat = id === PRECISIONS ? precisions
@@ -77,7 +87,7 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}, { co
   }
 
   function majMarques() {
-    conteneur.querySelectorAll('[data-question]').forEach((b) => {
+    toutes('[data-question]').forEach((b) => {
       b.classList.toggle('posee', posees.includes(b.dataset.question));
     });
     // Nombre de questions déjà posées par catégorie.
@@ -101,7 +111,23 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}, { co
 
   afficherCategorie(categorieActive);
 
+  // Mode MR : réflexes dans les catégories (sous la réorientation, il y a les
+  // décisions médicales) ; mode ARM : réflexes en boutons, catégorie masquée.
+  let mr = null;
+  function modeMR(oui) {
+    oui = !!oui || !reflexesDans;
+    if (oui === mr) return;
+    mr = oui;
+    const bloc = reflexesDans && reflexesDans.querySelector('.bloc-reflexes');
+    if (bloc) bloc.hidden = mr;
+    conteneur.querySelector(`[data-categorie="${REFLEXES}"]`).hidden = !mr;
+    if (!mr && categorieActive === REFLEXES) afficherCategorie(catalog.CATEGORIES_QUESTIONS[0].id);
+    else if (mr && categorieActive !== PRECISIONS) afficherCategorie(REFLEXES);
+  }
+  modeMR(false);
+
   return {
+    modeMR,
     /** Active les questions si un appel est en ligne, coche celles déjà posées. */
     maj(appel) {
       // Onglet « situation précise » : seulement si l'appel en a.

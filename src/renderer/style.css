@@ -1008,3 +1008,10 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .ligne-notif[data-notif-dossier] { cursor: pointer; }
 .ligne-notif[data-notif-dossier]:hover { background: #dde4f2; }
 .ligne-notif.notif-bilan_flash b, .ligne-notif.notif-demande b { color: #c00000; }
+
+/* Questions réflexes (ARM) sous « Renseigner / réorienter » */
+.bloc-reflexes[hidden] { display: none; }
+.questions-annexe .bloc-reflexes { margin-top: 3px; }
+.questions-annexe .reflexes { grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.questions-annexe .btn-reflexe { padding: 4px 3px; font-size: 11px; }
+.zone-consignes-dossier .questions-annexe { flex: none; }

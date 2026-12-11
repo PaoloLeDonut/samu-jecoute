@@ -118,7 +118,7 @@ function initialiser() {
     catalog,
     (questionId) => envoyer({ type: 'POSER_QUESTION', questionId }),
     (consigneId) => envoyer({ type: 'DONNER_CONSIGNE', consigneId }),
-    { orienterDans: $('orienter') },
+    { orienterDans: $('orienter'), reflexesDans: $('reflexes') },
   );
 
   carte = creerCarte($('carte'), { onDossier: (id) => api.ouvrirDossier(id) });
@@ -153,6 +153,7 @@ function rendu(nouvelEtat, evenement) {
   ouvrirBilanPourMR(appel, dossier);
   renduMoyens(dossier);
   renduCarte(dossier);
+  questions.modeMR(estMR(etat));
   questions.maj(appel);
   const op = etat.operateurs[api.operateurId];
   const message = op && op.message && Date.now() - op.message.a < 8000 ? op.message : null;
