@@ -105,11 +105,11 @@ function poidsScenario(s, nuit) {
  * scénarios tirés récemment (`recents` : liste d'ids) ; la nuit, les
  * appels de nuit sortent plus souvent.
  */
-const PART_ACR = 0.06; // part d'arrêts cardiaques tirés en plus du tirage normal
+const PART_ACR = 0.02; // part d'arrêts cardiaques tirés en plus du tirage normal (≈ 5 % d'ACR au total)
 const estAcr = (v) => /^ACR0[1-4]/.test(v.attendu.motif);
 
 function tirerScenario(random = Math.random, recents = [], { nuit = false } = {}) {
-  // Un appel sur ~16 : un arrêt cardio-respiratoire (tous scénarios confondus).
+  // En plus des ACR du tirage normal : environ 5 % d'arrêts cardiaques au total.
   if (random() >= 1 - PART_ACR) {
     const acr = SCENARIOS.filter((s) => !s.rare && !recents.includes(s.id) && poidsScenario(s, nuit) > 0)
       .flatMap((scenario) => scenario.variantes.filter(estAcr).map((variante) => ({ scenario, variante })));

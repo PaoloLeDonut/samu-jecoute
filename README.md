@@ -280,6 +280,17 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés des versions 1.1.6 à 1.1.8
+
+- **Services hospitaliers** : beaucoup plus de lits. Le nombre dépend de l'établissement (CHU jusqu'à 8 par service, CH 5, clinique 4) et les lits se libèrent un peu plus vite qu'ils ne se remplissent.
+- **Nouveaux services, avec leur spécialiste de garde à appeler avant d'orienter** :
+  - **psychiatrie** (CHU Lapeyronie, CHU La Colombière, CH Béziers, CH Sète) : soins libres ou sans consentement ;
+  - **urgences ophtalmologiques** (CHU Gui de Chauliac, CH Béziers) ;
+  - **SOS Mains** (Clinique Saint-Jean, Polyclinique Champeau) : amputations et plaies de la main ;
+  - **neurochirurgie** (CHU Gui de Chauliac) : traumatismes crâniens graves.
+- **Arrêts cardiaques** : environ 5 % des appels (au lieu de 8 %). Le défibrillateur ne fait plus repartir le cœur à tous les coups. Le médecin régulateur qui prend l'appel entend la situation actuelle (massage en cours, choc, reprise).
+- Barre d'outils : le bouton Interphone ne décale plus le compteur ni « Raccrocher ».
+
 ### Nouveautés de la version 1.1.5
 
 - **Ambiance sonore** : plus de souffle continu, seulement des téléphones au loin, des pas et des voix basses.
@@ -287,7 +298,7 @@ votre **fonction** :
 - **Flux adapté** au nombre d'ARM (et de MR), et la file d'attente ne déborde plus. Départs réflexes des pompiers beaucoup plus rares.
 - **Procédure mort apparente** : nouvelle décision du MR (pas de massage, prévenir le médecin traitant et les pompes funèbres). La police est à prévenir si la mort est suspecte.
 - **Décision médicale** visible dans la fenêtre du dossier, sous « Consignes à l'appelant ».
-- **Plus d'ACR** (environ 8 % des appels).
+- **Plus d'ACR**.
 - Les appels **raccrochés ou perdus** sont affichés « Raccroché », en gris, dans le fil.
 - **100 nouveaux scénarios** dans des lieux publics : gare, centre commercial, piscine, école, autoroute, concert, restaurant, plage, salle de spectacle, bureau, chantier, tram/bus, aéroport, fête, club de sport, camping/hôtel, rue, salle des fêtes, université, parking/station-service.
 - **34 nouvelles questions ciblées**, avec des réponses propres à chaque motif et des formulations variées.

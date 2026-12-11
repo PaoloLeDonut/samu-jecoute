@@ -2026,3 +2026,44 @@ test('fausse route en arrêt : le massage n\'expulse pas toujours le morceau', (
   assert.strictEqual(scenarios.regleTemporelle('detresse-respiratoire', 'fausse-route', 'rcp', 20, 0.2), null);
   assert.match(scenarios.reponse('detresse-respiratoire', 'fausse-route', 'respire_normal', 'reprise'), /l'air passe/);
 });
+
+test('filières spécialisées : psychiatrie, ophtalmologie, SOS Mains, neurochirurgie', () => {
+  const lits = require('../src/shared/lits');
+  assert.strictEqual(lits.filiere({ motif: 'PSY01 - Idées suicidaires', priorite: 'P2', grave: false }), 'PSY');
+  assert.strictEqual(lits.filiere({ motif: 'PSY02', priorite: 'P1', grave: true }), 'REA');
+  assert.strictEqual(lits.filiere({ motif: 'DOUL04', priorite: 'P3', grave: false }), 'OPHTALMO');
+  assert.strictEqual(lits.filiere({ motif: 'TRAU09', priorite: 'P2', grave: false, bilan: 'Section du pouce droit à la scie' }), 'MAIN');
+  assert.strictEqual(lits.filiere({ motif: 'TRAU09', priorite: 'P1', grave: true, bilan: 'Amputation de la jambe' }), 'DECHOC');
+  assert.strictEqual(lits.filiere({ motif: 'TRAU04', priorite: 'P1', grave: true, bilan: 'TC grave, Glasgow 7' }), 'NEUROCHIR');
+  assert.strictEqual(lits.verite('PSY', { bilan: 'Patient agité, menaçant, refuse les soins' }), 'contrainte');
+  assert.strictEqual(lits.verite('MAIN', { bilan: 'Amputation de l\'index' }), 'amputation');
+  const { HOPITAUX } = require('../src/shared/hopitaux');
+  for (const f of ['PSY', 'OPHTALMO', 'MAIN', 'NEUROCHIR']) {
+    assert.ok(HOPITAUX.some((h) => h.services.includes(f)), `un établissement a le service ${f}`);
+    assert.ok(lits.FILIERES[f].question.options.length >= 2);
+  }
+});
+
+test('lits : plus de places au départ (CHU > CH > clinique)', () => {
+  const lits = require('../src/shared/lits');
+  const { HOPITAUX } = require('../src/shared/hopitaux');
+  const l = lits.litsInitiaux(HOPITAUX, () => 0);
+  assert.ok(l.CHU_LAP.REA >= 4 && l.CH_BEZ.REA >= 3 && l.CL_MIL.USIC >= 2);
+  assert.ok(l.CHU_LAP.PSY >= 5);
+  assert.strictEqual(lits.litsMax(HOPITAUX.find((h) => h.id === 'CHU_LAP'), 'REA'), 8);
+});
+
+test('environ 5 % d\'arrêts cardiaques parmi les appels', () => {
+  const scenarios = require('../src/shared/scenarios');
+  let x = 42;
+  const r = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+  let acr = 0;
+  const N = 20000;
+  let recents = [];
+  for (let i = 0; i < N; i++) {
+    const t = scenarios.tirerScenario(r, recents);
+    recents = [t.scenario.id, ...recents].slice(0, 12);
+    if (/^ACR0[1-4]/.test(t.variante.attendu.motif)) acr++;
+  }
+  assert.ok(acr / N > 0.035 && acr / N < 0.065, `${(100 * acr / N).toFixed(1)} %`);
+});

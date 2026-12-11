@@ -107,6 +107,52 @@ const FILIERES = {
       ],
     },
   },
+  PSY: {
+    service: 'PSY',
+    specialiste: 'psychiatre de garde',
+    question: {
+      texte: 'Il est d\'accord pour être hospitalisé ? Il y a un risque de passage à l\'acte, une agitation ?',
+      options: [
+        { id: 'libre', texte: 'Il est calme et d\'accord pour être hospitalisé (soins libres).' },
+        { id: 'contrainte', texte: 'Il refuse les soins ou il est agité, avec un danger pour lui ou pour autrui : soins sans consentement.' },
+      ],
+    },
+  },
+  OPHTALMO: {
+    service: 'OPHTALMO',
+    specialiste: 'ophtalmologiste de garde',
+    question: {
+      texte: 'Il y a une baisse brutale de la vision, une projection chimique ou un traumatisme du globe ?',
+      options: [
+        { id: 'urgent', texte: 'Oui : baisse brutale de la vision, brûlure chimique ou plaie du globe.' },
+        { id: 'simple', texte: 'Non : œil rouge, gêne ou petit corps étranger superficiel.' },
+      ],
+    },
+  },
+  MAIN: {
+    service: 'MAIN',
+    specialiste: 'chirurgien de la main (SOS Mains)',
+    question: {
+      texte: 'Il y a une amputation, un segment détaché ? Il est conservé correctement ?',
+      options: [
+        { id: 'amputation', texte: 'Oui : amputation ou section complète, segment conservé au sec dans un sachet, sur de la glace.' },
+        { id: 'plaie', texte: 'Non : plaie ou écrasement de la main, doigts attachés.' },
+      ],
+    },
+  },
+  NEUROCHIR: {
+    service: 'NEUROCHIR',
+    alerte: 'Avis neurochirurgical (traumatisme crânien grave)',
+    criteres: 'Traumatisme crânien avec Glasgow ≤ 8, anisocorie ou aggravation neurologique : scanner et neurochirurgie en urgence (CHU Gui de Chauliac).',
+    specialiste: 'neurochirurgien de garde',
+    question: {
+      texte: 'Quel est son Glasgow ? Les pupilles sont symétriques ?',
+      options: [
+        { id: 'grave', texte: 'Glasgow 8 ou moins, ou anisocorie, ou aggravation neurologique.' },
+        { id: 'surveillance', texte: 'Glasgow au-dessus de 8, pupilles symétriques, pas d\'aggravation.' },
+      ],
+    },
+  },
 };
 
 const sans = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -124,17 +170,24 @@ function ageAns(texte) {
  * générales, sans accord préalable).
  * @param {object} p { motif: 'CARD01 - …', priorite, grave, age }
  */
-function filiere({ motif, priorite, grave, age, force = null }) {
+function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
   // Filière désignée par le scénario (brûlé, monoxyde de carbone…).
   if (force) return { CATHE: 'USIC', THROMBOLYSE: 'UNV', TRAUMA: 'DECHOC' }[force] || force;
-  if (!grave && !['P0', 'P1'].includes(priorite)) return null;
   const code = String(motif || '').split(' ')[0];
+  const b = sans(bilan);
+  // Services spécialisés, grave ou pas : psychiatrie, œil, main.
+  if (/^PSY0[1345]$/.test(code) && !grave) return 'PSY';
+  if (code === 'DOUL04') return 'OPHTALMO';
+  if (code === 'TRAU09' && /\bmain|doigt|pouce|phalange/.test(b) && !/bras|jambe|avant-bras|cuisse|pied/.test(b)) return 'MAIN';
+  if (!grave && !['P0', 'P1'].includes(priorite)) return null;
   if (code === 'CIRC01') return 'BRULES';
   if (code === 'TOX02') return 'CAISSON';
   if (age !== null && age !== undefined && age < 15 && !/^OBS/.test(code)) return 'SAU_PED';
   if (/^(CARD0[1-3])$/.test(code)) return 'USIC';
   if (/^NEUR01$/.test(code)) return 'UNV';
   if (/^OBS/.test(code)) return 'MATER';
+  // Traumatisme crânien grave isolé : neurochirurgie.
+  if (code === 'TRAU04' && !/polytraum|bassin|abdom|thora|hemorragi|choc/.test(b)) return 'NEUROCHIR';
   if (/^(TRAU|AVP|CIRC0[1-37])/.test(code)) return 'DECHOC';
   if (/^(ACR|TOX|RESP|NEUR0[23]|META0[1-5]|PSY02|CIRC0[4-6]|CIRC1)/.test(code)) return 'REA';
   return null;
@@ -173,6 +226,14 @@ function verite(f, { bilan, heureDebut, depuis, grave }) {
       return /perte de connaissance|\bpc\b|coma|convuls|glasgow|enceinte|grossesse|confus|deficit|douleur thoracique|ecg anormal|troubles? (de la conscience|neuro)/.test(b) && !/pas de perte de connaissance/.test(b) ? 'criteres' : 'aucun';
     case 'MATER':
       return /hemorragi|eclampsi|accouchement|imminent|saign|premature|pre-eclampsie/.test(b) || grave ? 'urgence' : 'pas_urgence';
+    case 'PSY':
+      return /agit|violent|refus|contention|sans consentement|tiers|peril|hetero|menace|dangereu|fugue|arme/.test(b) ? 'contrainte' : 'libre';
+    case 'OPHTALMO':
+      return /baisse (brutale )?de (la )?vision|ne voit plus|cecite|chimique|caustique|acide|soude|plaie du globe|perforation|eclat|meuleuse/.test(b) ? 'urgent' : 'simple';
+    case 'MAIN':
+      return /amput|section complete|sectionne|detache/.test(b) ? 'amputation' : 'plaie';
+    case 'NEUROCHIR':
+      return /glasgow [3-8]\b|anisocor|mydriase|coma|aggravation|engagement/.test(b) || grave ? 'grave' : 'surveillance';
     default:
       return null;
   }
@@ -209,22 +270,47 @@ function decision(f, reponse) {
       return reponse === 'urgence'
         ? 'On l\'attend directement en salle de naissance, je préviens l\'anesthésiste.'
         : 'D\'accord, envoyez-la aux urgences gynécologiques.';
+    case 'PSY':
+      return reponse === 'contrainte'
+        ? 'D\'accord. Il passe d\'abord par l\'accueil psychiatrique pour le certificat d\'admission en soins sans consentement, prévoyez l\'accompagnement des forces de l\'ordre si besoin.'
+        : 'D\'accord, je le reçois à l\'accueil psychiatrique, on l\'hospitalisera en soins libres.';
+    case 'OPHTALMO':
+      return reponse === 'urgent'
+        ? 'Envoyez-le directement aux urgences ophtalmologiques. Si c\'est chimique, qu\'on lave l\'œil abondamment pendant tout le transport.'
+        : 'Ça peut passer aux urgences ophtalmologiques, mais sans transport sanitaire urgent. D\'accord, je le vois.';
+    case 'MAIN':
+      return reponse === 'amputation'
+        ? 'Je le prends au bloc SOS Mains pour une réimplantation. Le segment au sec dans un sachet, le sachet sur de la glace, jamais en contact direct. À jeun.'
+        : 'D\'accord, envoyez-le à SOS Mains, on l\'opère dans la foulée. Qu\'il reste à jeun.';
+    case 'NEUROCHIR':
+      return reponse === 'grave'
+        ? 'Scanner cérébral dès l\'arrivée, je préviens le bloc. Intubé, ventilé, tête droite, pas d\'hypotension.'
+        : 'D\'accord : scanner à l\'arrivée, surveillance neurologique, je le verrai après l\'imagerie.';
     default:
       return 'D\'accord, envoyez-le aux urgences.';
   }
 }
 
-/** Lits disponibles au départ : 0 à 3 par service spécialisé. */
+/** Nombre de lits maximal d'un service selon l'établissement (CHU, CH, clinique). */
+function litsMax(h, service) {
+  const base = { CHU: 8, CH: 5, Clinique: 4 }[h.type] || 4;
+  // Services d'accueil (ophtalmo, main, psychiatrie) : plus de places.
+  return ['PSY', 'OPHTALMO', 'MAIN'].includes(service) ? base + 2 : base;
+}
+
+/** Lits disponibles au départ : entre la moitié et le maximum du service. */
 function litsInitiaux(hopitaux, random, aleatoire = true) {
   const lits = {};
   for (const h of hopitaux) {
     lits[h.id] = {};
     for (const s of h.services) {
       if (s === 'SAU') continue;
-      lits[h.id][s] = aleatoire ? Math.floor(random() * 4) : 2;
+      const max = litsMax(h, s);
+      const min = Math.ceil(max / 2);
+      lits[h.id][s] = aleatoire ? min + Math.floor(random() * (max - min + 1)) : max - 1;
     }
   }
   return lits;
 }
 
-module.exports = { FILIERES, filiere, verite, decision, litsInitiaux, ageAns };
+module.exports = { FILIERES, filiere, verite, decision, litsInitiaux, litsMax, ageAns };

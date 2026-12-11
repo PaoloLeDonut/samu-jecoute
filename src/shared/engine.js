@@ -3867,7 +3867,7 @@ class GameEngine extends EventEmitter {
     this.journal(dossier, `${x.id} (${x.tri}) évacuée par ${x.vehicule} vers ${h.court}`);
     if (x.categorie === 'UA' && !x.medicalise) this.journal(dossier, `⚠ ${x.id} : urgence absolue évacuée sans équipe médicale`);
     // Capacité d'accueil en urgence absolue des hôpitaux.
-    const capacite = h.type === 'CHU' ? 4 : 2;
+    const capacite = h.type === 'CHU' ? 6 : 3;
     const ua = novi.victimes.filter((y) => y.hopital === h.court && y.categorie === 'UA').length;
     if (x.categorie === 'UA' && ua > capacite) {
       this.journal(dossier, `⚠ ${h.court} : capacité d'accueil en urgence absolue dépassée (${ua} UA pour ${capacite} places)`);
@@ -4111,11 +4111,12 @@ class GameEngine extends EventEmitter {
     }
     for (let i = 0; i < 2 && services.length; i++) {
       const [hopitalId, service] = services[Math.floor(this.random() * services.length)];
+      const h = HOPITAUX.find((x) => x.id === hopitalId);
       const avant = this.state.lits[hopitalId][service];
-      const apres = Math.max(0, Math.min(3, avant + (this.random() < 0.5 ? -1 : 1)));
+      // Un peu plus de sorties que d'admissions : les lits pris par le SAMU se libèrent.
+      const apres = Math.max(0, Math.min(lits.litsMax(h, service), avant + (this.random() < 0.55 ? 1 : -1)));
       if (apres === avant) continue;
       this.state.lits[hopitalId][service] = apres;
-      const h = HOPITAUX.find((x) => x.id === hopitalId);
       if (apres === 0) this.mainCourante(`${h.court} : ${LIBELLES_SERVICES[service]} complet(e), plus de lit`);
       else if (avant === 0) this.mainCourante(`${h.court} : un lit se libère en ${LIBELLES_SERVICES[service]}`);
     }
@@ -4135,6 +4136,7 @@ class GameEngine extends EventEmitter {
       grave: scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat),
       age: lits.ageAns(scenarios.reponse(dossier.scenarioId, dossier.varianteId, 'age', etat)),
       force: v.filiere || null,
+      bilan: scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, 'complet'),
     });
   }
 
@@ -4212,8 +4214,9 @@ class GameEngine extends EventEmitter {
     const autres = [];
     for (const s2 of scenarios.SCENARIOS) {
       for (const v2 of s2.variantes) {
-        if (v2 === v || !v2.bilan || !['P0', 'P1'].includes(v2.attendu.priorite)) continue;
-        if (lits.filiere({ motif: v2.attendu.motif, priorite: v2.attendu.priorite, grave: true, age: null }) === f) autres.push(v2.bilan);
+        if (v2 === v || !v2.bilan) continue;
+        const grave2 = ['P0', 'P1'].includes(v2.attendu.priorite);
+        if (lits.filiere({ motif: v2.attendu.motif, priorite: v2.attendu.priorite, grave: grave2, age: null, bilan: v2.bilan, force: v2.filiere || null }) === f) autres.push(v2.bilan);
       }
     }
     const autre = autres.length ? autres[Math.floor(this.random() * autres.length)] : 'Patient stable, sans particularité.';
