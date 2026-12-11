@@ -187,12 +187,16 @@ body {
   gap: 3px;
   padding: 3px;
   grid-template-columns: 1fr 1.05fr 1fr;
-  grid-template-rows: 0.62fr 1.33fr 1.05fr;
+  /* Dialogue plus haut (questions réflexes rangées dans les catégories) ;
+     renseigner / réorienter sous le dossier, carte sous les moyens. */
+  grid-template-rows: 0.95fr 1.05fr 1fr;
   grid-template-areas:
     "dialogue  formulaire moyens"
     "questions formulaire moyens"
-    "questions carto      carto";
+    "questions orienter   carto";
 }
+.zone-orienter { grid-area: orienter; }
+#orienter { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .zone-dialogue { grid-area: dialogue; }
 .zone-carto { grid-area: carto; }
 .zone-formulaire { grid-area: formulaire; }
@@ -253,13 +257,15 @@ body {
   padding: 3px;
   grid-template-columns: 1.15fr 1fr;
   /* Bilans plus hauts, état des moyens plus bas ; carte et fil inchangés à droite. */
+  /* À droite : carte, fil des appels, puis fil radio. */
   grid-template-rows: 1fr 0.55fr 0.45fr 0.55fr;
   grid-template-areas:
     "dossiers  carte"
     "bilans    carte"
     "bilans    fil"
-    "vehicules fil";
+    "vehicules radio";
 }
+.zone-radio { grid-area: radio; }
 .zone-dossiers { grid-area: dossiers; }
 .zone-vehicules { grid-area: vehicules; }
 .zone-fil { grid-area: fil; }
@@ -508,11 +514,15 @@ body {
   gap: 3px;
   padding: 3px;
   grid-template-columns: 1fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-rows: 1fr 0.55fr 0.45fr;
   grid-template-areas:
-    "fiche     appels carte"
-    "questions suivi  suivi";
+    "fiche     appels    carte"
+    "questions consignes suivi"
+    "questions consignes suivi";
 }
+.zone-consignes-dossier { grid-area: consignes; }
+.zone-consignes-dossier { overflow-y: auto; }
+#consignes, .zone-consignes-dossier #orienter { display: flex; flex-direction: column; }
 .zone-fiche { grid-area: fiche; }
 .zone-appels { grid-area: appels; }
 .zone-questions-dossier { grid-area: questions; }
@@ -702,6 +712,9 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 
 /* ---- Session hôte ---- */
 .barre-menu .menu-hote { margin-left: auto; color: #555; font-style: italic; }
+.barre-menu .menu-notifs { margin-left: auto; color: #555; }
+.barre-menu .menu-notifs.a-lire { color: #c00000; font-weight: bold; }
+.barre-menu .menu-notifs ~ .menu-reglages { margin-left: 0; }
 .barre-menu .menu-reglages { margin-left: auto; color: #555; }
 .barre-menu .menu-reglages ~ .menu-hote { margin-left: 0; }
 .panneau-reglages { width: 270px; }
@@ -806,7 +819,7 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .choix-avis .btn { text-align: left; white-space: normal; font-weight: normal; }
 .accord-avis { color: #1d5e1d; font-weight: bold; margin-top: 2px; }
 
-/* Fenêtre 2 : fil des appels / radio, menu contextuel */
+/* Fenêtre 2 : état des moyens / radio, menu contextuel */
 .panneau h2.titre-onglets { display: flex; gap: 2px; padding: 0 2px; }
 .onglet-fil {
   font: bold 11px var(--police); text-transform: uppercase; color: #cfd8ef;
@@ -816,6 +829,8 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 #compteur-radio.alerte { color: #ffd040; }
 .radio { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .radio[hidden] { display: none; }
+.vue-moyens { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.vue-moyens[hidden] { display: none; }
 .radio-appel { display: flex; gap: 3px; padding: 3px; background: var(--gris); }
 .radio-appel select { flex: 1; font-size: 11px; }
 .radio-messages { flex: 1; overflow: auto; padding: 2px 4px; font-family: var(--police-mono); font-size: 11px; }
@@ -867,14 +882,8 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 }
 
 /* Fiche dossier : transmission et débriefing des cas pièges */
-.bloc-transmission, .bloc-debrief { margin: 0 0 6px; padding: 4px 6px; border: 1px solid var(--ombre); background: #f6f4ee; }
+.bloc-transmission { margin: 0 0 6px; padding: 4px 6px; border: 1px solid var(--ombre); background: #f6f4ee; }
 .bloc-transmission .manquants { color: #a00000; }
-.bloc-debrief.ok { border-color: #2a7a2a; background: #eef8ee; }
-.bloc-debrief.rate { border-color: #a00000; background: #fbeeee; }
-.bloc-debrief ul { margin: 3px 0; padding-left: 16px; }
-.bloc-debrief li.ok { color: #1d5e1d; }
-.bloc-debrief li.rate { color: #a00000; }
-.bloc-debrief .lecon { font-style: italic; }
 .note-transmission { color: #555; }
 [data-saisie-libre], [data-saisie-libre]::placeholder { text-transform: none; }
 .orientation .avis { flex-basis: 100%; }
@@ -933,3 +942,85 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .interphone-bandeau.sonne { background: #ffe2a0; border-color: #c06000; animation: interphone-clignote 0.9s steps(2) infinite; }
 .interphone-bandeau.en-ligne { background: #daf3d6; border-color: #2a8a2a; }
 @keyframes interphone-clignote { 50% { border-color: #ffb000; } }
+
+/* Questions réflexes : première catégorie, en rouge */
+.btn-categorie.categorie-reflexes { color: #a00000; border-color: #a00000; }
+.btn-categorie.categorie-reflexes.actif { color: #fff; background: #a00000; }
+.questions-annexe { gap: 3px; }
+.bloc-orienter legend { color: #1f5f8b; }
+.questions.inactif .bloc-orienter legend { color: var(--ombre); }
+.zone-orienter .decisions, .zone-consignes-dossier .decisions { flex-shrink: 0; }
+
+/* Onglet Patient : sous-onglets par victime, BILAN, DÉCISION MÉDICALE */
+.barre-patient:empty { display: none; }
+.barre-patient { margin-bottom: 6px; border: 1px solid var(--ombre); background: #fffdf3; padding: 3px 5px; }
+.onglets-patients { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 3px; }
+.onglet-patient { font: bold 11px var(--police); padding: 1px 8px; background: var(--gris); border: 1px solid var(--ombre); cursor: pointer; }
+.onglet-patient.actif { background: var(--marine); color: #fff; }
+.onglet-patient.a-traiter { color: #c00000; }
+.onglet-patient.actif.a-traiter { color: #ffd0d0; }
+.onglet-patient.fait { font-style: italic; }
+.resume-patient { display: flex; flex-direction: column; gap: 1px; font-size: 11px; }
+.boutons-patient { display: flex; gap: 6px; margin-top: 3px; }
+.btn-bilan-patient { font-weight: bold; background: #fff4c2; }
+.orientation-faite { color: #1d5e1d; font-weight: bold; }
+
+/* Fenêtre fiche patient */
+.modale.modale-patient { max-width: none; width: min(1100px, 94vw); max-height: 92vh; display: flex; flex-direction: column; }
+.modale-patient .titre-modale { display: flex; align-items: center; }
+.fermer-modale { margin-left: auto; font: bold 11px var(--police); background: var(--gris); border: 1px solid var(--ombre); padding: 0 5px; cursor: pointer; }
+.onglets-fiche { padding: 4px 6px 0; }
+.corps-fiche { flex: 1; min-height: 0; overflow: hidden; }
+.corps-fiche > [data-vue] { flex: 1; min-height: 0; overflow-y: auto; }
+.corps-fiche > [data-vue][hidden] { display: none; }
+.corps-fiche > [data-vue="bilan"] { display: flex; gap: 8px; }
+.fiche-gauche { flex: 1.1; min-width: 0; overflow-y: auto; }
+.fiche-droite { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.grille-fiche { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px 6px; }
+.champ-fiche { display: flex; flex-direction: column; grid-column: span 2; font-size: 10px; font-weight: bold; color: var(--marine); }
+.champ-fiche.court { grid-column: span 1; }
+.champ-fiche.large { grid-column: span 4; }
+.champ-fiche input, .champ-fiche textarea { font: 12px var(--police); text-transform: none; user-select: text; }
+.champ-fiche textarea { resize: vertical; }
+.titre-bilans-recus { font-weight: bold; color: var(--marine); margin-bottom: 3px; }
+.bilans-recus .texte-bilan { white-space: pre-wrap; }
+.dictee-en-cours { margin: 0 0 4px; padding: 4px 6px; background: #fff4c2; border: 1px solid #c08000; }
+.resume-fiche { margin-bottom: 4px; padding: 3px 5px; background: #fffdf3; border: 1px solid var(--ombre); font-size: 11px; }
+.renfort-medical { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; padding: 3px 5px; border: 1px solid #1f5f8b; background: #eef4fa; }
+.aide-renfort { flex-basis: 100%; color: #555; font-size: 10px; }
+.pied-fiche { margin-right: auto; }
+.ligne.dictee { background: #fff8dc; }
+.champ-fiche input, .champ-fiche textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.grille-fiche { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Demande de partenaire (SP, PN/GN) faite par une équipe sur place : encadré orange */
+.bilan.demande-partenaire { border: 2px solid #e07b00; border-left-width: 4px; background: #fff3e0; }
+.bilan.demande-partenaire .entete-bilan { color: #b35c00; }
+.bilan.demande-partenaire .texte-bilan { white-space: normal; }
+
+/* Historique des notifications */
+.panneau-notifs { width: 460px; max-height: 70vh; display: flex; flex-direction: column; }
+.panneau-notifs:not([hidden]) { display: flex; }
+.entete-notifs { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.entete-notifs select { margin-left: auto; }
+.liste-notifs { overflow-y: auto; min-height: 0; flex: 1; background: #fff; border: 1px solid var(--ombre); }
+.ligne-notif { padding: 2px 4px; border-bottom: 1px dotted #ccc; font-size: 11px; }
+.ligne-notif[data-notif-dossier] { cursor: pointer; }
+.ligne-notif[data-notif-dossier]:hover { background: #dde4f2; }
+.ligne-notif.notif-bilan_flash b, .ligne-notif.notif-demande b { color: #c00000; }
+
+/* Questions réflexes (ARM) sous « Renseigner / réorienter » */
+.bloc-reflexes[hidden] { display: none; }
+.questions-annexe .bloc-reflexes { margin-top: 3px; }
+.questions-annexe .reflexes { grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.questions-annexe .btn-reflexe { padding: 4px 3px; font-size: 11px; }
+.zone-consignes-dossier .questions-annexe { flex: none; }
+
+/* Fenêtres modales déplaçables */
+.modale .titre-modale { cursor: move; user-select: none; }
+.modale.deplacee { position: fixed; margin: 0; }
+body.glisse-modale, body.glisse-modale * { user-select: none !important; }
+/* Fiche patient : la fenêtre de derrière reste utilisable (lire la dictée, poser des questions). */
+.modale-patient-fond { background: transparent; pointer-events: none; }
+.modale-patient-fond .modale { pointer-events: auto; }
+.modale.redimensionnable { resize: both; overflow: hidden; min-width: 520px; min-height: 260px; }

@@ -807,6 +807,13 @@ test('un moyen sur place réclame les forces de l\'ordre si personne ne les a pr
   avancer(v.mission.arriveeA - engine.now() + 1000);
   assert.ok(dossier.demandes.includes('FDO'));
   assert.ok(engine.state.notifications.some((n) => n.type === 'demande' && /forces de l'ordre/.test(n.texte)));
+  // Encadré dans les bilans jusqu'à ce que les forces de l'ordre soient prévenues.
+  const dem = dossier.demandesPart.find((x) => x.service === 'FDO');
+  assert.ok(dem && dem.vehicule === 'VSAV_200' && /sécurité|sécurisation/.test(dem.motif));
+  engine.dispatch('local', { type: 'PREVENIR', dossierId: dossier.id, service: 'FDO' });
+  assert.ok(dossier.prevenus.FDO);
+  engine.dispatch('local', { type: 'IGNORER_DEMANDE', dossierId: dossier.id, demandeId: dem.id });
+  assert.ok(dem.ignoree);
 });
 
 test('citoyen sauveteur : il arrive et masse une victime en arrêt cardiaque', () => {
@@ -1106,8 +1113,9 @@ test('plan NOVI : premier bilan chiffré, bilans des victimes un par un (plus gr
   assert.ok(dossier.journal.some((j) => /Plan NOVI terminé/.test(j.texte)));
 });
 
-test('ligne CODIS : adresse transmise, VSAV déjà sur place, bilan immédiat', () => {
+test('ligne CODIS : le chef d\'agrès dicte son bilan, l\'ARM le transmet, le MR décide', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'Doc', prenom: 'Teur', fonction: 'MR' });
   const s = sc.trouverScenario('codis-renfort');
   const appel = engine.genererAppel({ scenario: s, variante: s.variantes.find((v) => v.id === 'avp-incarcere') });
   assert.strictEqual(appel.ligne, 'CODIS');
@@ -1116,9 +1124,54 @@ test('ligne CODIS : adresse transmise, VSAV déjà sur place, bilan immédiat', 
   assert.strictEqual(dossier.localisation.precision, 'adresse');
   const vsav = engine.moyensDuDossier(dossier.id)[0];
   assert.strictEqual(vsav.type, 'VSAV');
-  assert.strictEqual(vsav.statut, 'sur_place');
   avancer(1000);
-  assert.ok(dossier.bilans.some((b) => b.type === 'flash'), 'le chef d\'agrès demande un SMUR');
+  // Bilan complet (pas de flash), masqué tant que l'ARM l'a en ligne.
+  assert.strictEqual(dossier.bilans.length, 1);
+  const bilan = dossier.bilans[0];
+  assert.strictEqual(bilan.type, 'complet');
+  assert.ok(bilan.telephone && bilan.masque);
+  assert.strictEqual(vsav.statut, 'bilan');
+  // Le chef d'agrès dicte rubrique par rubrique.
+  avancer(30000);
+  const dictees = appel.dialogue.filter((l) => l.bilan);
+  assert.ok(dictees.length >= 5, `${dictees.length} rubriques dictées`);
+  assert.ok(dictees.some((l) => /^Conscience :/.test(l.texte)));
+  assert.match(appel.dialogue.at(-1).texte, /Fin de bilan/);
+  // L'ARM remplit la fiche BILAN.
+  engine.dispatch('local', { type: 'SAISIR_FICHE', dossierId: dossier.id, victimeId: null, champs: { fc: '120', ta: '95/60', hack: 'x' } });
+  assert.deepStrictEqual([dossier.fiches.V1.fc, dossier.fiches.V1.ta, dossier.fiches.V1.hack], ['120', '95/60', undefined]);
+  // Un MR est connecté : l'ARM n'oriente pas.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: null });
+  assert.strictEqual(bilan.traite, false);
+  assert.strictEqual(vsav.statut, 'bilan');
+  assert.match(engine.state.operateurs.local.message.texte, /médecin régulateur/);
+  // Transfert : le bilan est transmis, le MR prend et décide.
+  engine.dispatch('local', { type: 'TRANSFERER_RM', transmission: 'Bilan VSAV AVP incarcéré' });
+  assert.strictEqual(bilan.masque, false);
+  avancer(60000);
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  assert.strictEqual(engine.appelActif('mr'), appel);
+  assert.strictEqual(bilan.traite, false);
+  assert.strictEqual(vsav.statut, 'bilan');
+  assert.strictEqual(dossier.statut, 'actif');
+  engine.dispatch('mr', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: null });
+  assert.strictEqual(bilan.traite, true);
+  assert.strictEqual(dossier.orientation, 'Laissé sur place');
+});
+
+test('ligne CODIS sans médecin régulateur connecté : l\'ARM décide après la dictée', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const s = sc.trouverScenario('appel-pompiers');
+  const appel = engine.genererAppel({ scenario: s, variante: s.variantes[0] });
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const dossier = engine.trouverDossier(appel.dossierId);
+  avancer(1000);
+  const bilan = dossier.bilans[0];
+  assert.ok(bilan.masque);
+  avancer(40000);
+  assert.strictEqual(bilan.masque, false);
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: null });
+  assert.strictEqual(bilan.traite, true);
 });
 
 test('nuit : l\'hôte règle l\'heure de jeu, les hélicoptères restent au sol, plus d\'appels de nuit', () => {
@@ -1542,7 +1595,7 @@ test('radio : porte fermée, l\'équipe attend les sapeurs-pompiers pour entrer'
   assert.ok(dossier.bilans.length > 0);
 });
 
-test('cas pièges : lancés à la demande, débriefing à la clôture', () => {
+test('cas pièges : lancés à la demande, sans débriefing ni score', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12, hoteId: 'local' });
   engine.dispatch('local', { type: 'SIMULER_PIEGE', scenarioId: 'piege-homme', varianteId: 'gastro-idm' });
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
@@ -1557,11 +1610,9 @@ test('cas pièges : lancés à la demande, débriefing à la clôture', () => {
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.priorite', valeur: 'P3' });
   engine.dispatch('local', { type: 'RACCROCHER' });
   assert.strictEqual(dossier.statut, 'termine');
-  assert.ok(dossier.debrief);
-  assert.strictEqual(dossier.debrief.dejoue, false);
-  assert.match(dossier.debrief.cache, /Infarctus/);
-  assert.ok(dossier.debrief.criteres.find((c) => /Transpire/.test(c.label)).ok);
-  assert.ok(engine.getState().notifications.some((n) => /Cas piège/.test(n.texte)));
+  assert.strictEqual(dossier.debrief, undefined);
+  assert.ok(!engine.getState().notifications.some((n) => /Cas piège/.test(n.texte)));
+  assert.ok(!dossier.journal.some((j) => /Débriefing/.test(j.texte)));
 });
 
 test('plusieurs victimes (AVP) : les moyens se répartissent, un bilan et une orientation par victime', () => {
@@ -2197,4 +2248,77 @@ test('hélico et Dragon font SMUR + transport, comme une AR', () => {
     assert.notStrictEqual(engine.trouverVehicule('VSAV_200').statut, 'transport', 'le VSAV rentre');
     assert.ok(dossier.journal.some((l) => /Transport médicalisé/.test(l.texte || l)), 'transport médicalisé');
   }
+});
+
+test('bilans détaillés : bilan vital complet, constantes cohérentes et stables, antécédents rédigés', () => {
+  const { composerBilan } = require('../src/shared/scenarios/bilans');
+  const sc = require('../src/shared/scenarios');
+  const o = (s, v, niveau, graine = 'D1') => composerBilan({
+    texte: sc.bilan(s, v, null, 'complet'), niveau, grave: sc.estGrave(s, v, null), graine,
+    motif: sc.trouverVariante(sc.trouverScenario(s), v).attendu.motif, hypothese: 'x', reponse: (q) => sc.reponse(s, v, q, null),
+  });
+  for (const s of sc.SCENARIOS) {
+    for (const v of s.variantes) {
+      const b = o(s.id, v.id, 'secouriste');
+      assert.doesNotMatch(b, /undefined|null|NaN/, `${s.id}/${v.id}`);
+      for (const rubrique of ['Conscience :', 'Ventilation :', 'Circulation :', 'ATCD :', 'Gestes :']) assert.ok(b.includes(rubrique), `${s.id}/${v.id} : ${rubrique}`);
+    }
+  }
+  // Les constantes écrites dans la variante sont reprises telles quelles.
+  const infarctus = o('douleur-thoracique', 'infarctus', 'infirmier');
+  assert.match(infarctus, /TA 150\/90/);
+  assert.match(infarctus, /FC 95/);
+  assert.match(infarctus, /Réévaluation à 10 min/);
+  // Antécédents en termes médicaux, pas cités entre guillemets.
+  assert.match(infarctus, /ATCD : HTA, dyslipidémie/);
+  assert.doesNotMatch(infarctus, /«/);
+  // Constantes complétées : identiques pour une même intervention, plausibles.
+  assert.strictEqual(o('animaux', 'vipere', 'medical'), o('animaux', 'vipere', 'medical'));
+  const fc = Number(o('animaux', 'vipere', 'medical').match(/FC (\d+)/)[1]);
+  assert.ok(fc >= 50 && fc <= 130, `FC ${fc}`);
+  // Nourrisson : pas de TA au brassard adulte, FC de nourrisson.
+  const bebe = o('bebe-fievre', 'bronchiolite', 'secouriste');
+  assert.match(bebe, /TA non prise/);
+  assert.ok(Number(bebe.match(/FC (\d+)/)[1]) >= 110);
+  // Choc hémorragique : pouls filant, TRC allongé.
+  assert.match(o('mal-au-ventre', 'hemorragie-digestive', 'secouriste'), /filant.*TRC > 3 s/);
+  // Arrêt cardiaque : pas de constantes inventées.
+  const acr = o('chute-rue', 'acr', 'medical');
+  assert.match(acr, /pas de pouls carotidien/);
+  assert.doesNotMatch(acr, /FC \d/);
+});
+
+test('lieux cohérents : plage sur le littoral, randonnée dans l\'arrière-pays, vignes à la campagne', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const geo = require('../src/shared/geo');
+  const lieu = (s, v) => {
+    const S = sc.trouverScenario(s);
+    return engine.lieuScenario(S, sc.trouverVariante(S, v));
+  };
+  const commune = (nom) => geo.COMMUNES.find((c) => c.nom === nom);
+  for (let i = 0; i < 20; i++) {
+    const plage = lieu('plage', 'noyade-adulte');
+    assert.ok(['Sète', 'Agde', 'Palavas-les-Flots', 'Mauguio', 'La Grande-Motte', 'Frontignan', 'Marseillan', 'Vias', 'Portiragnes',
+      'Sérignan', 'Valras-Plage', 'Vendres', 'Villeneuve-lès-Maguelone', 'Pérols', 'Balaruc-les-Bains'].includes(plage.commune), plage.commune);
+    const rando = commune(lieu('randonnee', 'ravin').commune);
+    assert.ok(rando.population < 4000 && (rando.lat > 43.62 || rando.lon < 3.05), rando.nom);
+    assert.ok(commune(lieu('agricole', 'tracteur').commune).population < 5000);
+  }
+  assert.strictEqual(engine.profilLieu(sc.trouverScenario('acr-public'), sc.trouverVariante(sc.trouverScenario('acr-public'), 'piscine')), null);
+});
+
+test('fiche dossier : ARM qui a pris l\'appel et MR qui l\'a régulé', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('a', { type: 'CONNEXION', nom: 'Martin', prenom: 'Julie', fonction: 'ARM' });
+  engine.dispatch('b', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  engine.genererAppel();
+  engine.dispatch('a', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('a');
+  const dossier = engine.trouverDossier(appel.dossierId);
+  assert.match(dossier.priseParARM, /Martin/);
+  assert.strictEqual(dossier.regulePar ?? null, null);
+  engine.dispatch('a', { type: 'TRANSFERER_RM' });
+  engine.dispatch('b', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  assert.match(dossier.regulePar, /^Dr .*House/);
+  assert.match(dossier.priseParARM, /Martin/);
 });

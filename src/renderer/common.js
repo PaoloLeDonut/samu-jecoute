@@ -221,35 +221,10 @@ function majBarreTitre(etat) {
   }
 }
 
-/** Résultats des cas pièges sur ce poste (localStorage). */
-function lireResultatsPieges() {
-  try { return JSON.parse(localStorage.getItem('regul15.pieges') || '{}'); } catch { return {}; }
-}
-const debriefsVus = new Set();
-function memoriserDebriefs(etat) {
-  const nouveaux = etat.dossiers.filter((d) => d.debrief && !debriefsVus.has(d.id));
-  if (!nouveaux.length) return;
-  const res = lireResultatsPieges();
-  for (const d of nouveaux) {
-    debriefsVus.add(d.id);
-    const cle = `${d.debrief.scenarioId}/${d.debrief.varianteId}`;
-    const vus = res._dossiers || [];
-    if (vus.includes(`${d.id}|${d.debrief.a}`)) continue;
-    res._dossiers = [...vus, `${d.id}|${d.debrief.a}`].slice(-200);
-    const r = res[cle] || { tentatives: 0, meilleur: 0, dejoue: false };
-    res[cle] = {
-      tentatives: r.tentatives + 1, meilleur: Math.max(r.meilleur, d.debrief.score), total: d.debrief.total,
-      dejoue: r.dejoue || d.debrief.dejoue, cache: d.debrief.cache,
-    };
-  }
-  try { localStorage.setItem('regul15.pieges', JSON.stringify(res)); } catch { /* stockage indisponible */ }
-}
-
 function abonner(rendu) {
   let dernier = null;
   const appliquer = (etat, evenement) => {
     dernier = etat;
-    memoriserDebriefs(etat);
     DECALAGE = (etat.horloge && etat.horloge.decalageMs) || 0;
     majBarreTitre(etat);
     majContexte(etat);
@@ -264,6 +239,7 @@ function abonner(rendu) {
   });
   window.samu.onEtat(appliquer);
   initReglages();
+  initHistoriqueNotifs();
   window.samu.getInfos().then((i) => {
     INFOS = i;
     initSessionHote();
@@ -368,7 +344,7 @@ function htmlDialogue(lignes) {
     if (l.qui === 'SYSTEME') return `<p class="ligne systeme">${h} *** ${echapper(l.texte)} ***</p>`;
     if (l.qui === 'FOND') return `<p class="ligne fond">${h} <i>${echapper(l.texte)}</i></p>`;
     const qui = l.nom ? `${echapper(l.nom.toUpperCase())}` : l.qui;
-    return `<p class="ligne ${l.qui.toLowerCase()} ${l.urgent ? 'urgent' : ''} ${l.degrade ? 'degrade' : ''}">${h} <b>${qui} :</b> ${echapper(l.texte)}</p>`;
+    return `<p class="ligne ${l.qui.toLowerCase()} ${l.urgent ? 'urgent' : ''} ${l.degrade ? 'degrade' : ''} ${l.bilan ? 'dictee' : ''}">${h} <b>${qui} :</b> ${echapper(l.texte)}</p>`;
   }).join('');
 }
 
@@ -407,6 +383,15 @@ function htmlAvis(d) {
   return `<div class="avis avis-${a.statut}">
     <div class="entete-avis">☎ ${echapper(a.specialiste)} — ${echapper(a.hopital)} — <i>${echapper(etat)}</i></div>
     ${lignes}${choix}${accord}</div>`;
+}
+
+/** Texte d'un bilan : titre et intitulés de rubrique (« Conscience : ») en gras. */
+function texteBilanHTML(texte) {
+  return String(texte).split('\n').map((ligne) => {
+    const t = echapper(ligne);
+    if (/^BILAN [A-ZÉ ()]+$/.test(ligne)) return `<b>${t}</b>`;
+    return t.replace(/^([A-ZÉÀ][\wÀ-ÿ'’ /°-]{1,40}) : /, '<b>$1 :</b> ');
+  }).join('\n');
 }
 
 function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
@@ -448,7 +433,25 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         <div class="entete-bilan"><span>${echapper(e.nom)} — ${e.statut === 'en_route' ? `visite à domicile, arrivée vers ${formatHeure(e.arriveeA)}` : 'sur place, examen en cours'}</span>
         ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div></div>`);
     }
-    const bilans = d.bilans.filter((b) => tous || !b.traite).slice().reverse();
+    // Demandes de partenaires (sapeurs-pompiers, police / gendarmerie) faites
+    // par les équipes sur place : encadré orange tant qu'elles ne sont pas suivies.
+    if (d.statut !== 'termine') {
+      for (const dem of (d.demandesPart || []).filter((x) => !x.ignoree && !(d.prevenus && d.prevenus[x.service]))) {
+        const sp = dem.service === 'SP';
+        const qui = sp ? 'SAPEURS-POMPIERS' : (dem.fdo || 'FORCES DE L\'ORDRE');
+        blocs.push(`<div class="bilan demande-partenaire">
+          <div class="entete-bilan">
+            <span>${formatHeure(dem.a, true)} — DEMANDE ${qui} — ${echapper(dem.vehicule)}</span>
+            ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}
+            <button type="button" class="btn btn-petit btn-prevenir-demande" data-prevenir-demande="${dem.service}" data-dossier-demande="${d.id}">${sp ? 'Prévenir SP' : 'Prévenir PN/GN'}</button>
+            <button type="button" class="btn btn-petit" data-ignorer-demande="${dem.id}" data-dossier-demande="${d.id}" title="Ne pas donner suite à la demande">Pas de suite</button>
+          </div>
+          <div class="texte-bilan">${echapper(dem.vehicule)} sur place demande ${sp ? 'l\'engagement des sapeurs-pompiers' : 'les forces de l\'ordre'} : ${echapper(dem.motif || '')}.</div>
+        </div>`);
+      }
+    }
+    // Bilan dicté au téléphone à l'ARM : visible une fois transmis au médecin.
+    const bilans = d.bilans.filter((b) => !b.masque && (tous || !b.traite)).slice().reverse();
     // Une décision d'orientation par victime (une seule s'il n'y a qu'une
     // victime), sous son dernier bilan complet, et seulement quand aucun SMUR
     // engagé auprès d'elle n'est attendu.
@@ -482,7 +485,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
           ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort ${/infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR'}</button>` : ''}
           ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
-        <div class="texte-bilan">${echapper(b.texte)}</div>
+        <div class="texte-bilan">${texteBilanHTML(b.texte)}</div>
         ${b.ecg ? htmlEcg(d, b) : ''}
         ${flash && !b.traite ? (/infirmier/.test(b.demande || '')
     ? '<div class="consigne-bilan"><b>Demande de renfort infirmier :</b> engagez une VLSM (ou un SMUR si vous le jugez nécessaire) : c\'est l\'équipe qui demandera l\'orientation. Ou refusez le renfort.</div>'
@@ -637,6 +640,14 @@ function gererClicBilan(b) {
   }
   if (b.dataset.radio) {
     window.samu.dispatch({ type: 'RADIO_APPELER', vehiculeId: b.dataset.radio });
+    return true;
+  }
+  if (b.dataset.prevenirDemande) {
+    window.samu.dispatch({ type: 'PREVENIR', dossierId: b.dataset.dossierDemande, service: b.dataset.prevenirDemande });
+    return true;
+  }
+  if (b.dataset.ignorerDemande) {
+    window.samu.dispatch({ type: 'IGNORER_DEMANDE', dossierId: b.dataset.dossierDemande, demandeId: b.dataset.ignorerDemande });
     return true;
   }
   if (b.dataset.acquitter) {
@@ -859,7 +870,6 @@ const SONS_NOTIF = {
   demande: { onde: 'square', notes: [[880, 0, 0.12], [660, 0.16, 0.2]], volume: 0.05 },
   citoyen: { onde: 'sine', notes: [[740, 0, 0.12], [988, 0.13, 0.12], [740, 0.26, 0.2]], volume: 0.1 },
   cloture: { onde: 'sine', notes: [[440, 0, 0.2], [330, 0.2, 0.3]], volume: 0.07 },
-  debrief: { onde: 'sine', notes: [[523, 0, 0.15], [784, 0.16, 0.3]], volume: 0.1 },
   radio: { onde: 'square', notes: [[1750, 0, 0.08], [880, 0.12, 0.2]], volume: 0.05 },
   novi: { onde: 'square', notes: [[988, 0, 0.12], [740, 0.14, 0.12], [988, 0.28, 0.12], [740, 0.42, 0.12], [988, 0.56, 0.25]], volume: 0.06 },
   meteo: { onde: 'triangle', notes: [[330, 0, 0.3], [262, 0.3, 0.4]], volume: 0.08 },
@@ -891,15 +901,86 @@ function jouerNotif(type) {
 const TITRES_NOTIF = {
   smur: 'SMUR SUR PLACE', arrivee: 'SUR PLACE', bilan_flash: 'BILAN FLASH', bilan: 'BILAN', hopital: 'ARRIVÉE HÔPITAL',
   regulation: 'À RÉGULER', partenaire: 'PARTENAIRE', demande: 'DEMANDE', citoyen: 'SAUV LIFE', cloture: 'CLÔTURE',
-  novi: 'PLAN NOVI', meteo: 'MÉTÉO', debrief: 'DÉBRIEFING', radio: 'RADIO',
+  novi: 'PLAN NOVI', meteo: 'MÉTÉO', radio: 'RADIO',
 };
+
+// ---- Historique des notifications (bouton « Notifications ») ----
+
+// Toutes les notifications reçues par ce poste depuis le début de la partie
+// (le moteur n'en garde que les dernières).
+const historiqueNotifs = new Map();
+let notifsLues = 0;
+
+function retenirNotifs(etat) {
+  for (const n of etat.notifications || []) {
+    if (n.pour === 'MR' && !estMR(etat)) continue;
+    if (!historiqueNotifs.has(n.id)) historiqueNotifs.set(n.id, n);
+  }
+  while (historiqueNotifs.size > 500) historiqueNotifs.delete(historiqueNotifs.keys().next().value);
+  majHistoriqueNotifs();
+}
+
+function initHistoriqueNotifs() {
+  const menu = document.querySelector('.barre-menu');
+  if (!menu || menu.querySelector('.menu-notifs')) return;
+  const entree = document.createElement('span');
+  entree.className = 'menu-notifs';
+  entree.title = 'Toutes les notifications reçues';
+  entree.innerHTML = '🔔 Notifications <span data-non-lues></span>';
+  const reglages = menu.querySelector('.menu-reglages');
+  if (reglages) menu.insertBefore(entree, reglages); else menu.appendChild(entree);
+  const panneau = document.createElement('div');
+  panneau.className = 'panneau-hote panneau-notifs';
+  panneau.hidden = true;
+  panneau.innerHTML = `<div class="entete-notifs"><b>Notifications reçues</b>
+      <select data-filtre-notifs><option value="">Toutes</option>${Object.entries(TITRES_NOTIF).filter(([k]) => k !== 'debrief')
+    .map(([k, t]) => `<option value="${k}">${echapper(t)}</option>`).join('')}</select>
+      <button type="button" class="btn btn-petit" data-fermer-notifs>✕</button></div>
+    <div class="liste-notifs" data-liste-notifs></div>`;
+  document.body.appendChild(panneau);
+  entree.addEventListener('click', () => {
+    panneau.hidden = !panneau.hidden;
+    if (!panneau.hidden) {
+      notifsLues = Math.max(0, ...historiqueNotifs.keys());
+      const r = entree.getBoundingClientRect();
+      panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 470))}px`;
+      panneau.style.top = `${r.bottom + 2}px`;
+    }
+    majHistoriqueNotifs();
+  });
+  panneau.addEventListener('change', () => majHistoriqueNotifs());
+  panneau.addEventListener('click', (e) => {
+    if (e.target.closest('[data-fermer-notifs]')) { panneau.hidden = true; return; }
+    const n = e.target.closest('[data-notif-dossier]');
+    if (n && window.samu.ouvrirDossier) window.samu.ouvrirDossier(n.dataset.notifDossier);
+  });
+}
+
+function majHistoriqueNotifs() {
+  const entree = document.querySelector('.menu-notifs');
+  const panneau = document.querySelector('.panneau-notifs');
+  if (!entree || !panneau) return;
+  const toutes = [...historiqueNotifs.values()].sort((a, b) => b.id - a.id);
+  if (!panneau.hidden) notifsLues = Math.max(notifsLues, toutes.length ? toutes[0].id : 0);
+  const nonLues = toutes.filter((n) => n.id > notifsLues).length;
+  const badge = entree.querySelector('[data-non-lues]');
+  badge.textContent = nonLues ? `(${nonLues})` : '';
+  entree.classList.toggle('a-lire', nonLues > 0);
+  if (panneau.hidden) return;
+  const filtre = panneau.querySelector('[data-filtre-notifs]').value;
+  majHTML(panneau.querySelector('[data-liste-notifs]'), toutes.filter((n) => !filtre || n.type === filtre).map((n) => `
+    <div class="ligne-notif notif-${n.type}" ${n.dossierId ? `data-notif-dossier="${n.dossierId}" title="Ouvrir le dossier"` : ''}>
+      <span class="mono">${formatHeure(n.a, true)}</span> <b>${echapper(TITRES_NOTIF[n.type] || 'INFO')}</b> ${echapper(n.texte)}</div>`).join('')
+    || '<p class="vide">Aucune notification.</p>');
+}
 
 /** Affiche les nouvelles notifications (et les sonne dans la fenêtre principale). */
 function majNotifications(etat) {
   const liste = etat.notifications || [];
+  retenirNotifs(etat);
   const max = liste.reduce((m, n) => Math.max(m, n.id), 0);
   // Premier état reçu : on n'affiche pas l'historique.
-  if (derniereNotif === null) { derniereNotif = max; return; }
+  if (derniereNotif === null) { derniereNotif = max; notifsLues = max; majHistoriqueNotifs(); return; }
   const nouvelles = liste.filter((n) => n.id > derniereNotif && (n.pour !== 'MR' || estMR(etat)));
   derniereNotif = Math.max(derniereNotif, max);
   if (!nouvelles.length) return;
@@ -997,16 +1078,13 @@ function initSessionHote() {
     const [scenarioId, varianteId] = (panneau.querySelector('[data-piege]').value || '').split('/');
     window.samu.dispatch({ type: 'SIMULER_PIEGE', scenarioId: scenarioId || null, varianteId: varianteId || null });
   });
-  // Liste des cas pièges, avec les résultats déjà obtenus (stockés sur ce poste).
+  // Liste des cas pièges (sans dévoiler le piège ni de score).
   const remplirPieges = () => {
     const select = panneau.querySelector('[data-piege]');
-    const res = lireResultatsPieges();
     const liste = (REF && REF.pieges) || [];
     select.innerHTML = `<option value="">— au hasard —</option>${liste.map((p, i) => {
-      const r = res[`${p.scenarioId}/${p.varianteId}`];
-      const etat = r ? (r.dejoue ? ` ✔ déjoué (${r.cache})` : ` ✘ ${r.tentatives} essai${r.tentatives > 1 ? 's' : ''}`) : '';
       const debut = String(p.pitch).split(/\s+/).slice(0, 7).join(' ');
-      return `<option value="${p.scenarioId}/${p.varianteId}">Cas ${i + 1} — « ${echapper(debut)}… »${echapper(etat)}</option>`;
+      return `<option value="${p.scenarioId}/${p.varianteId}">Cas ${i + 1} — « ${echapper(debut)}… »</option>`;
     }).join('')}`;
   };
   entree.addEventListener('click', remplirPieges);
@@ -1128,3 +1206,31 @@ function majSessionHote(etat) {
   const connectes = Object.values(etat.operateurs).filter((o) => o.connecte);
   panneau.querySelector('.info-hote').textContent = `${connectes.length} joueur(s) connecté(s) : ${connectes.map((o) => o.poste).join(', ')}`;
 }
+
+// ---- Fenêtres modales déplaçables (glisser par la barre de titre) ----
+document.addEventListener('pointerdown', (e) => {
+  const titre = e.target.closest('.modale .titre-modale');
+  if (!titre || e.button !== 0 || e.target.closest('button, input, select')) return;
+  const modale = titre.closest('.modale');
+  const r = modale.getBoundingClientRect();
+  const dx = e.clientX - r.left;
+  const dy = e.clientY - r.top;
+  modale.classList.add('deplacee');
+  modale.style.width = `${r.width}px`;
+  const placer = (x, y) => {
+    // La fenêtre reste entière à l'écran (bouton de fermeture accessible).
+    modale.style.left = `${Math.max(0, Math.min(window.innerWidth - modale.offsetWidth, x - dx))}px`;
+    modale.style.top = `${Math.max(0, Math.min(window.innerHeight - modale.offsetHeight, y - dy))}px`;
+  };
+  placer(e.clientX, e.clientY);
+  const bouger = (ev) => placer(ev.clientX, ev.clientY);
+  const lacher = () => {
+    document.removeEventListener('pointermove', bouger);
+    document.removeEventListener('pointerup', lacher);
+    document.body.classList.remove('glisse-modale');
+  };
+  document.body.classList.add('glisse-modale');
+  document.addEventListener('pointermove', bouger);
+  document.addEventListener('pointerup', lacher);
+  e.preventDefault();
+});

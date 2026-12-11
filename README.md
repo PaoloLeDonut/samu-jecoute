@@ -259,11 +259,11 @@ votre **fonction** :
   grave).
 - **Cas pièges** : 10 appels où le danger est caché (« gastro » qui est un
   infarctus, « migraine » qui est une méningite, « lumbago » qui est une
-  dissection, « ivresse » qui est une hypoglycémie…). Débriefing à la
-  clôture (priorité, motif, SMUR, questions clés), résultats gardés sur le poste.
+  dissection, « ivresse » qui est une hypoglycémie…), lancés par l'hôte.
+  Pas de débriefing ni de score.
 - **Raccourcis** (fenêtre 1) : **F1 à F4** = priorité P0 à P3 ; **F5** =
   engager le VSAV le plus proche (ou l'ASSU si elle arrive plus vite et que
-  le lieu est une maison particulière) ; **F8** : simule un appel (test).
+  le lieu est une maison particulière, ou que le dossier est en P0) ; **F8** : simule un appel (test).
 - **Dictée vocale** : bouton « 🎤 Dicter » dans le bandeau *Interrogatoire*.
   Cliquez, attendez « Parlez maintenant », posez la question : le jeu pose
   la question la plus proche (un second clic annule). Reconnaissance vocale
@@ -279,6 +279,58 @@ votre **fonction** :
 - **Changer de fonction** en cours de partie : menu *Réglages*, bouton
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
+
+### Nouveautés de la version 1.2.2
+
+- **Fiche du dossier** : la synthèse indique quel ARM a pris l'appel
+  (« ARM automatique » pour les dossiers créés par le système) et quel
+  médecin régulateur l'a traité (dès qu'il prend la régulation, oriente ou
+  rend une décision médicale).
+- **Fenêtres déplaçables** : toutes les fenêtres (BILAN / DÉCISION MÉDICALE
+  comprises) se déplacent par leur barre de titre et restent entièrement à
+  l'écran. La fiche patient est aussi redimensionnable et ne bloque plus
+  l'écran derrière elle (elle se ferme par ✕, « Fermer » ou Échap).
+- **Bilan CTA** : l'opérateur du CTA se présente avant de passer le chef
+  d'agrès.
+
+### Nouveautés de la version 1.2.1
+
+- **Questions réflexes** : elles demandent maintenant aussi l'**adresse** et la **commune**.
+  - **ARM** : elles sont en gros boutons rouges sous « Renseigner / Réorienter », dans la fenêtre d'appel comme dans la fenêtre dossier.
+  - **MR** : elles restent la première catégorie (en rouge) de l'interrogatoire, car les décisions médicales occupent le bloc sous « Renseigner / Réorienter ».
+- Fenêtre dossier : les consignes ne chevauchent plus le bloc « Renseigner / Réorienter ».
+
+### Nouveautés de la version 1.2.0
+
+- **Bilans transmis par le CTA-CODIS** : le CTA met en relation avec le **chef d'agrès**, qui **dicte son bilan rubrique par rubrique** (circonstances, conscience, ventilation, circulation, constantes, antécédents, gestes, demande). L'ARM le reporte dans la **fiche BILAN** puis transfère au médecin régulateur. Le bilan n'apparaît plus avec ses boutons d'orientation chez l'ARM ; il est transmis au MR au transfert, et **la fiche du patient s'ouvre d'elle-même** quand le MR prend l'appel. Le VSAV attend la décision du médecin.
+- **Onglet Patient** : un sous-onglet par victime (**Patient 1, Patient 2…**, selon le nombre de victimes), avec les moyens auprès de chacune, et deux boutons :
+  - **BILAN** : la fiche (Glasgow, FR, SpO2, FC, TA, TRC, glycémie, T°, EVA, plaintes, lésions, antécédents, traitements, gestes, demande) et les bilans reçus, dictés ou télétransmis ;
+  - **DÉCISION MÉDICALE** : transporter (hôpital, avec ou sans SMUR / infirmier), engager un renfort médical, laisser sur place ou appeler le service. Chaque victime est orientée séparément.
+- **L'orientation est réservée au médecin régulateur** quand il y en a un de connecté (sans MR, l'ARM décide).
+- **Demandes de sapeurs-pompiers ou de PN/GN** faites par une équipe sur place : **encadré orange** dans « Bilans des moyens sur place », avec « Prévenir SP / PN-GN » ou « Pas de suite ».
+- **Bilans flash plus détaillés** : motif, conscience, ventilation, circulation (avec les mêmes constantes que le bilan complet qui suivra), lésions, gestes en cours et demande de renfort.
+- **Bouton « Notifications »** (barre de menu) : l'historique de toutes les notifications reçues, avec un filtre par type. Un clic ouvre le dossier.
+- **Dispositions revues** :
+  - fenêtre 2 : à droite la carte, puis le fil des appels, puis le **fil radio** (plus d'onglet avec « État des moyens ») ;
+  - fenêtre d'appel : **Renseigner / Réorienter** dans son propre bloc sous le dossier, la carte sous les moyens ; pour le MR, **Décision médicale** en tête de ce bloc ; dialogue plus grand, les **questions réflexes** devenant la première catégorie (en rouge) ;
+  - fenêtre dossier : interrogatoire à gauche, consignes et réorientation au milieu, moyens / bilans / journal à droite.
+- **Lieux cohérents** : les appels de plage tombent sur le littoral, les randonnées dans l'arrière-pays, les accidents agricoles à la campagne.
+- **F5 en P0** : engage l'ASSU si elle arrive avant le VSAV, quel que soit le lieu.
+- Corrections : un clic à côté des boutons de priorité ne coche plus P0 ; la sonnerie de l'interphone est beaucoup moins forte ; le débriefing des cas pièges (et leurs scores) est retiré.
+
+### Nouveautés de la version 1.1.13
+
+- **Bilans beaucoup plus détaillés**, rédigés comme sur le terrain, pour jouer le médecin régulateur (ou l'infirmier régulateur) :
+  - **VSAV / ASSU (bilan secouriste)** : circonstances, conscience (Glasgow détaillé Y/V/M, orientation, perte de connaissance initiale, pupilles), ventilation (FR, SpO2 en air ambiant, signes de lutte), circulation (FC, qualité du pouls, TA, TRC, coloration de la peau), température, glycémie capillaire, EVA, lésions, antécédents, traitement, allergies et gestes effectués. Toujours sans diagnostic.
+  - **VLSM (bilan infirmier)** : le même bilan vital, plus le scope, une réévaluation à 10 minutes et les soins sur protocole (VVP, remplissage, O2 titré, antalgie).
+  - **SMUR, AR, hélico, Dragon (bilan médical)** : histoire, examen par appareil (neurologique, cardio-vasculaire avec auscultation, respiratoire, abdomen), ECG, paramètres, hypothèse, thérapeutique et décision. En cas d'arrêt cardiaque : rythme initial, no-flow et low-flow.
+- Les constantes écrites dans le scénario sont reprises telles quelles. Celles qui manquent sont complétées selon l'âge (nourrisson, enfant, personne âgée) et les signes décrits (détresse respiratoire, choc, fièvre, hypothermie, douleur…). Elles restent identiques d'un bilan à l'autre sur la même intervention.
+- Les antécédents et traitements sont traduits en termes médicaux : « de la tension et du cholestérol » devient « HTA, dyslipidémie », « du Kardégic » devient « Kardégic — sous antithrombotique ». L'observance médiocre est signalée.
+- Dans les fenêtres, les intitulés des rubriques du bilan sont en gras.
+
+### Nouveautés de la version 1.1.12
+
+- **Fenêtre 2** : l'onglet **Radio** est maintenant à côté de « État des moyens », et non plus à côté de « Fil des appels ». On passe ainsi d'un clic du statut des moyens à leurs messages radio. Le compteur de nouveaux messages reste affiché sur l'onglet.
 
 ### Nouveautés de la version 1.1.11
 

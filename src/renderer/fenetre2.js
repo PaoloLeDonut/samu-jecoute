@@ -10,8 +10,6 @@ let ongletActif = 'actif';
 let dernierEtat = null;
 let filtreVehicules = 'engages';
 let carte = null;
-let vueFil = 'fil';
-let radioVus = 0; // nombre de messages radio déjà lus
 
 // Clic droit sur un appel qui sonne : « Prendre appel » (ligne police, appel prioritaire…).
 const menuContexte = document.createElement('div');
@@ -36,15 +34,6 @@ document.addEventListener('pointerdown', (e) => {
   if (prendre && !prendre.disabled) {
     menuContexte.hidden = true;
     api.dispatch({ type: 'APPEL_SUIVANT', appelId: prendre.dataset.prendreAppel });
-    return;
-  }
-  const vue = e.target.closest('[data-vue-fil]');
-  if (vue) {
-    vueFil = vue.dataset.vueFil;
-    document.querySelectorAll('[data-vue-fil]').forEach((x) => x.classList.toggle('actif', x === vue));
-    $('vue-fil').hidden = vueFil !== 'fil';
-    $('vue-radio').hidden = vueFil !== 'radio';
-    if (dernierEtat) rendu(dernierEtat);
     return;
   }
   if (e.target.closest('#radio-appeler')) {
@@ -250,7 +239,7 @@ function rendu(etat) {
     || 'Main courante';
 
   const nbRm = parStatut.attente_rm.length;
-  const nbBilans = ouverts.reduce((n, d) => n + d.bilans.filter((b) => !b.traite).length, 0);
+  const nbBilans = ouverts.reduce((n, d) => n + d.bilans.filter((b) => !b.traite && !b.masque).length, 0);
   $('etat-message').textContent = [
     nbRm ? `${nbRm} dossier(s) en attente de régulation médicale` : '',
     nbBilans ? `${nbBilans} bilan(s) à traiter` : '',
@@ -260,11 +249,9 @@ function rendu(etat) {
 /** Canal radio : messages des équipes et appels du CRRA. */
 function renduRadio(etat) {
   const radio = etat.radio || [];
-  const num = (r) => Number(String(r.id).slice(1)) || 0;
-  if (vueFil === 'radio') radioVus = radio.length ? num(radio[radio.length - 1]) : 0;
-  const nouveaux = radio.filter((r) => r.sens === 'recu' && num(r) > radioVus);
-  $('compteur-radio').textContent = nouveaux.length ? `(${nouveaux.length})` : '';
-  $('compteur-radio').classList.toggle('alerte', nouveaux.some((r) => r.urgent));
+  // Fil radio toujours affiché : on compte les messages reçus.
+  const recus = radio.filter((r) => r.sens === 'recu').length;
+  $('compteur-radio').textContent = recus ? `(${recus})` : '';
   const select = $('radio-moyen');
   const engages = etat.vehicules.filter((v) => v.dossierId || v.statut === 'retour');
   const valeur = select.value;
@@ -274,7 +261,6 @@ function renduRadio(etat) {
       : '<option value="">Aucun moyen en mission</option>');
     if (engages.some((v) => v.id === valeur)) select.value = valeur;
   }
-  if (vueFil !== 'radio') return;
   majHTML($('radio-messages'), radio.slice().reverse().map((r) => `<div class="msg-radio ${r.sens} ${r.urgent ? 'urgent' : ''}">
     <span class="horodatage">[${formatHeure(r.a, true)}]</span> ${r.sens === 'emis' ? '📡' : '📻'} ${echapper(r.texte)}
     ${r.dossierId ? ` <a class="lien-dossier" data-dossier="${r.dossierId}">${echapper(r.dossier || '')}</a>` : ''}

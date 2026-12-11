@@ -101,18 +101,20 @@
           g.connect(ctx.destination);
           for (const f of [1000, 1250]) {
             const o = ctx.createOscillator();
-            o.type = 'square';
+            o.type = 'triangle';
             o.frequency.value = f;
             const lfo = ctx.createOscillator();
             const lg = ctx.createGain();
             lfo.frequency.value = 22;
-            lg.gain.value = 0.5;
+            // Profondeur du trémolo : faible, sinon il s'ajoute au volume et
+            // la sonnerie devient assourdissante.
+            lg.gain.value = 0.012;
             lfo.connect(lg).connect(g.gain);
             o.connect(g);
             o.start(t0 + debut); o.stop(t0 + debut + 0.35);
             lfo.start(t0 + debut); lfo.stop(t0 + debut + 0.35);
           }
-          g.gain.setValueAtTime(0.03, t0 + debut);
+          g.gain.setValueAtTime(0.02, t0 + debut);
         }
       } else {
         const o = ctx.createOscillator();

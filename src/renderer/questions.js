@@ -1,6 +1,7 @@
 // Panneau d'interrogatoire, partagé par la fenêtre de prise d'appel et
-// la fenêtre « dossier » : questions réflexes, catégories, questions, et
-// consignes à donner à l'appelant (gestes de secours, conduite à tenir).
+// la fenêtre « dossier » : catégories (les questions réflexes en tête, en
+// rouge), questions, consignes à donner à l'appelant (gestes de secours,
+// conduite à tenir) et, dans un bloc à part, renseigner / réorienter.
 /* global document, echapper */
 
 /**
@@ -8,9 +9,20 @@
  * @param {object} catalog
  * @param {(questionId: string) => void} onPoser
  * @param {(consigneId: string) => void} [onConsigne]
+ * @param {object} [o]
+ * @param {HTMLElement} [o.consignesDans]  conteneur des consignes (par défaut sous les questions)
+ * @param {HTMLElement} [o.orienterDans]  conteneur du bloc « Renseigner / réorienter »
+ * @param {HTMLElement} [o.reflexesDans]  conteneur des questions réflexes en boutons (ARM) ;
+ *   pour le MR (voir modeMR), elles restent la première catégorie
  */
-function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
-  let categorieActive = catalog.CATEGORIES_QUESTIONS[0].id;
+function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}, {
+  consignesDans = null, orienterDans = null, reflexesDans = null,
+} = {}) {
+  // Les questions réflexes forment la première catégorie (déjà posées en
+  // général par l'ARM, mais gardées sous la main).
+  const REFLEXES = 'reflexes';
+  const categories = [{ id: REFLEXES, label: 'RÉFLEXES', questions: catalog.QUESTIONS_REFLEXES }, ...catalog.CATEGORIES_QUESTIONS];
+  let categorieActive = REFLEXES;
   let posees = [];
   let consignes = [];
   // Questions de « situation précise » de l'appel en cours (onglet à part).
@@ -26,34 +38,48 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
 
   conteneur.classList.add('questions');
   conteneur.innerHTML = `
-    <fieldset class="bloc-reflexes">
-      <legend>QUESTIONS RÉFLEXES</legend>
-      <div class="reflexes">${catalog.QUESTIONS_REFLEXES.map((q) => bouton(q, 'btn btn-reflexe')).join('')}</div>
-    </fieldset>
     <div class="bloc-categories">
       <span class="titre-bloc">Catégorie :</span>
       <button type="button" class="btn-categorie categorie-precisions" data-categorie="${PRECISIONS}" hidden
         title="Questions propres à la situation de cet appel">★ SITUATION PRÉCISE</button>
-      ${catalog.CATEGORIES_QUESTIONS.map((c) => `
-        <button type="button" class="btn-categorie" data-categorie="${c.id}">${echapper(c.label)}</button>`).join('')}
+      ${categories.map((c) => `
+        <button type="button" class="btn-categorie${c.id === REFLEXES ? ' categorie-reflexes' : ''}" data-categorie="${c.id}"
+          ${c.id === REFLEXES ? 'title="Questions réflexes : conscience, respiration, saignement, sexe, âge"' : ''}>${echapper(c.label)}</button>`).join('')}
     </div>
-    <div class="liste-questions enfonce"></div>
-    <fieldset class="bloc-consignes">
-      <legend><button type="button" class="onglet-consignes actif" data-onglet-consignes="gestes">CONSIGNES À L'APPELANT</button>
-        <button type="button" class="onglet-consignes onglet-orienter" data-onglet-consignes="orienter"
-          title="Pharmacie ou médecin de garde, 17, 115, ligne d'écoute… pour les appels qui ne relèvent pas des secours">RENSEIGNER / RÉORIENTER</button></legend>
-      <div class="consignes" data-groupe="gestes">${catalog.CONSIGNES.filter((c) => !c.groupe).map((c) => boutonConsigne(c, '')).join('')}</div>
-      <div class="consignes" data-groupe="orienter" hidden>${catalog.CONSIGNES.filter((c) => c.groupe === 'orienter').map((c) => boutonConsigne(c, 'btn-orienter')).join('')}</div>
+    <div class="liste-questions enfonce"></div>`;
+  const htmlConsignes = `<fieldset class="bloc-consignes">
+      <legend>CONSIGNES À L'APPELANT</legend>
+      <div class="consignes">${catalog.CONSIGNES.filter((c) => !c.groupe).map((c) => boutonConsigne(c, '')).join('')}</div>
     </fieldset>`;
+  const htmlOrienter = `<fieldset class="bloc-consignes bloc-orienter">
+      <legend title="Pharmacie ou médecin de garde, 17, 115, ligne d'écoute… pour les appels qui ne relèvent pas des secours">RENSEIGNER / RÉORIENTER</legend>
+      <div class="consignes">${catalog.CONSIGNES.filter((c) => c.groupe === 'orienter').map((c) => boutonConsigne(c, 'btn-orienter')).join('')}</div>
+    </fieldset>`;
+  // ARM : questions réflexes en gros boutons, sous « Renseigner / réorienter ».
+  const htmlReflexes = `<fieldset class="bloc-reflexes">
+      <legend>QUESTIONS RÉFLEXES</legend>
+      <div class="reflexes">${catalog.QUESTIONS_REFLEXES.map((q) => bouton(q, 'btn btn-reflexe')).join('')}</div>
+    </fieldset>`;
+  // Consignes, réorientation, réflexes : dans leurs propres conteneurs s'il y en a.
+  const zones = [conteneur];
+  for (const [cible, html] of [[consignesDans, htmlConsignes], [orienterDans, htmlOrienter], [reflexesDans, htmlReflexes]]) {
+    if (!html || (html === htmlReflexes && !cible)) continue;
+    if (cible) {
+      cible.insertAdjacentHTML('beforeend', html);
+      cible.classList.add('questions', 'questions-annexe');
+      zones.push(cible);
+    } else conteneur.insertAdjacentHTML('beforeend', html);
+  }
+  const toutes = (sel) => zones.flatMap((z) => [...z.querySelectorAll(sel)]);
 
   const liste = conteneur.querySelector('.liste-questions');
 
   function afficherCategorie(id) {
-    if (id === PRECISIONS && !precisions.length) id = catalog.CATEGORIES_QUESTIONS[0].id;
+    if (id === PRECISIONS && !precisions.length) id = mr === false ? catalog.CATEGORIES_QUESTIONS[0].id : REFLEXES;
     categorieActive = id;
     if (id === PRECISIONS) conteneur.querySelector(`[data-categorie="${PRECISIONS}"]`).classList.remove('nouveau');
     const questionsCat = id === PRECISIONS ? precisions
-      : catalog.CATEGORIES_QUESTIONS.find((c) => c.id === id).questions;
+      : categories.find((c) => c.id === id).questions;
     conteneur.querySelectorAll('[data-categorie]').forEach((b) => b.classList.toggle('actif', b.dataset.categorie === id));
     liste.innerHTML = questionsCat.map((q) => bouton(q, 'question-ligne')).join('');
     liste.querySelectorAll('[data-question]').forEach((b) => { b.disabled = conteneur.classList.contains('inactif'); });
@@ -61,36 +87,47 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
   }
 
   function majMarques() {
-    conteneur.querySelectorAll('[data-question]').forEach((b) => {
+    toutes('[data-question]').forEach((b) => {
       b.classList.toggle('posee', posees.includes(b.dataset.question));
     });
     // Nombre de questions déjà posées par catégorie.
-    [...catalog.CATEGORIES_QUESTIONS, { id: PRECISIONS, questions: precisions }].forEach((c) => {
+    [...categories, { id: PRECISIONS, questions: precisions }].forEach((c) => {
       const b = conteneur.querySelector(`[data-categorie="${c.id}"]`);
       const n = c.questions.filter((q) => posees.includes(q.id)).length;
       b.dataset.n = n ? `${n}/${c.questions.length}` : '';
     });
   }
 
-  conteneur.addEventListener('click', (e) => {
+  const surClic = (e) => {
     const cat = e.target.closest('[data-categorie]');
     if (cat) return afficherCategorie(cat.dataset.categorie);
     const q = e.target.closest('[data-question]');
     if (q && !q.disabled) onPoser(q.dataset.question);
-    const o = e.target.closest('[data-onglet-consignes]');
-    if (o) {
-      conteneur.querySelectorAll('[data-onglet-consignes]').forEach((b) => b.classList.toggle('actif', b === o));
-      conteneur.querySelectorAll('.consignes[data-groupe]').forEach((g) => { g.hidden = g.dataset.groupe !== o.dataset.ongletConsignes; });
-      return;
-    }
     const c = e.target.closest('[data-consigne]');
     if (c && !c.disabled) onConsigne(c.dataset.consigne);
     return undefined;
-  });
+  };
+  zones.forEach((z) => z.addEventListener('click', surClic));
 
   afficherCategorie(categorieActive);
 
+  // Mode MR : réflexes dans les catégories (sous la réorientation, il y a les
+  // décisions médicales) ; mode ARM : réflexes en boutons, catégorie masquée.
+  let mr = null;
+  function modeMR(oui) {
+    oui = !!oui || !reflexesDans;
+    if (oui === mr) return;
+    mr = oui;
+    const bloc = reflexesDans && reflexesDans.querySelector('.bloc-reflexes');
+    if (bloc) bloc.hidden = mr;
+    conteneur.querySelector(`[data-categorie="${REFLEXES}"]`).hidden = !mr;
+    if (!mr && categorieActive === REFLEXES) afficherCategorie(catalog.CATEGORIES_QUESTIONS[0].id);
+    else if (mr && categorieActive !== PRECISIONS) afficherCategorie(REFLEXES);
+  }
+  modeMR(false);
+
   return {
+    modeMR,
     /** Active les questions si un appel est en ligne, coche celles déjà posées. */
     maj(appel) {
       // Onglet « situation précise » : seulement si l'appel en a.
@@ -105,8 +142,8 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
         if (categorieActive === PRECISIONS || !prec.length) afficherCategorie(categorieActive);
       }
       const nouvelles = appel ? appel.questionsPosees : [];
-      conteneur.classList.toggle('inactif', !appel);
-      conteneur.querySelectorAll('[data-question], [data-consigne]').forEach((b) => { b.disabled = !appel; });
+      zones.forEach((z) => z.classList.toggle('inactif', !appel));
+      toutes('[data-question], [data-consigne]').forEach((b) => { b.disabled = !appel; });
       if (nouvelles.join() !== posees.join()) {
         posees = nouvelles.slice();
         majMarques();
@@ -114,7 +151,7 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
       const donnees = appel ? appel.consignesDonnees || [] : [];
       if (donnees.join() !== consignes.join()) {
         consignes = donnees.slice();
-        conteneur.querySelectorAll('[data-consigne]').forEach((b) => {
+        toutes('[data-consigne]').forEach((b) => {
           b.classList.toggle('posee', consignes.includes(b.dataset.consigne));
         });
       }

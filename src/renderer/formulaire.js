@@ -150,8 +150,11 @@ function creerFormulaire(conteneur, catalog, {
       default:
         entree = `<input ${attrs} ${c.aide ? `placeholder="${echapper(c.aide)}"` : ''}>`;
     }
-    return `<label class="champ ${c.large ? 'large' : ''} champ-${c.type}">
-      <span class="etiquette">${echapper(c.label)}</span>${entree}</label>`;
+    // Priorités : un <div>, pas un <label> qui engloberait les boutons
+    // (un clic à côté cocherait le premier, P0).
+    const balise = c.type === 'priorite' ? 'div' : 'label';
+    return `<${balise} class="champ ${c.large ? 'large' : ''} champ-${c.type}">
+      <span class="etiquette">${echapper(c.label)}</span>${entree}</${balise}>`;
   };
 
   conteneur.classList.add('formulaire');
@@ -164,6 +167,7 @@ function creerFormulaire(conteneur, catalog, {
       ${catalog.ONGLETS_DOSSIER.map((o) => `
         <div class="page-onglet" data-page="${o.id}">
           ${o.id === 'recap' ? '<div class="synthese"></div>' : ''}
+          ${o.id === 'patient' ? '<div class="barre-patient"></div>' : ''}
           <div class="grille-champs">${o.champs.map(champHTML).join('')}</div>
         </div>`).join('')}
     </div>`;
@@ -360,5 +364,7 @@ function syntheseDossier(dossier, etat, { formatHeure, LIBELLES_STATUT_DOSSIER }
     ${ligne('Patient', `${patient} — ${p.sexe || 'sexe ?'} — ${age}`)}
     ${ligne('Appelant', `${[a.nom, a.prenom].filter(Boolean).join(' ') || '—'} (${a.rappel || a.telephone})`)}
     ${ligne('Moyens', moyens)}
+    ${ligne('Appel pris par', dossier.priseParARM ? `${dossier.priseParARM} (ARM)` : '—')}
+    ${ligne('Régulé par', dossier.regulePar ? `${dossier.regulePar} (MR)` : dossier.statut === 'attente_rm' ? 'en attente du médecin régulateur' : '—')}
   </table>`;
 }

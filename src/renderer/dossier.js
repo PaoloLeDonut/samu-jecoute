@@ -14,6 +14,7 @@ const dossierId = new URLSearchParams(window.location.search).get('id');
 let etat = null;
 let formulaire = null;
 let questions = null;
+let ongletPatient = null;
 let enEdition = false;
 let modifie = false;
 let nbLignes = -1;
@@ -80,11 +81,13 @@ function initialiser() {
     onLocaliser(lieu) { envoyer({ type: 'LOCALISER', dossierId, ...lieu }); },
   });
   $('formulaire').addEventListener('submit', (e) => e.preventDefault());
+  ongletPatient = brancherOngletPatient($('formulaire'));
   questions = creerQuestions(
     $('questions'),
     catalog,
     (questionId) => envoyer({ type: 'POSER_QUESTION', questionId }),
     (consigneId) => envoyer({ type: 'DONNER_CONSIGNE', consigneId }),
+    { consignesDans: $('consignes'), orienterDans: $('orienter'), reflexesDans: $('reflexes') },
   );
   carte = creerCarte($('carte'));
   passerEnEdition(false);
@@ -125,8 +128,11 @@ function rendu(nouvelEtat) {
   // Fiche : suit l'état tant qu'on n'est pas en train de la modifier.
   if (!enEdition) formulaire.remplir(dossier);
   formulaire.synthese(syntheseDossier(dossier, etat, { formatHeure, LIBELLES_STATUT_DOSSIER }));
+  ongletPatient.maj(dossier, etat);
+  majFichePatient(etat);
 
   // Interrogatoire : seulement pendant un appel en ligne sur ce dossier.
+  questions.modeMR(estMR(etat));
   questions.maj(appel);
   $('info-questions').textContent = appel ? `— en ligne avec ${appel.telephone}` : '— contre-appelez pour poser des questions';
 
@@ -174,14 +180,9 @@ function renduSuivi(dossier) {
     }).join('')
     : '<tr><td colspan="6" class="vide">Aucun moyen engagé.</td></tr>');
   const t = dossier.transmission;
-  const db = dossier.debrief;
   const blocs = [
     t ? `<div class="bloc-transmission"><b>Transmission ARM → MR</b> (${echapper(t.par)}, ${formatHeure(t.a, true)})
       <div>« ${echapper(t.texte)} »</div></div>` : '',
-    db ? `<div class="bloc-debrief ${db.dejoue ? 'ok' : 'rate'}"><b>Débriefing — cas piège ${db.dejoue ? 'déjoué ✔' : 'non déjoué ✘'} (${db.score}/${db.total})</b>
-      <div>C'était : <b>${echapper(db.cache)}</b></div>
-      <ul>${db.criteres.map((c) => `<li class="${c.ok ? 'ok' : 'rate'}">${c.ok ? '✔' : '✘'} ${echapper(c.label)}</li>`).join('')}</ul>
-      <div class="lecon">${echapper(db.lecon)}</div></div>` : '',
   ].join('');
   majHTML($('journal'), `${blocs}<div class="titre-journal">Journal du dossier</div>${dossier.journal.slice().reverse().map((j) => `
     <div class="ligne-journal"><span class="mono">${formatHeure(j.a, true)}</span> ${echapper(j.texte)}</div>`).join('')}`);
