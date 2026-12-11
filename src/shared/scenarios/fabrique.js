@@ -221,6 +221,8 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.victimes ? { victimes: o.victimes } : {}),
     // Réponse à tout ce que la variante ne précise pas (appelant qui ne peut pas parler).
     ...(o.autres ? { autresReponses: o.autres } : {}),
+    // Appelant qui ne peut que tapoter sur le téléphone (1 coup : oui, 2 : non).
+    ...(o.tapote ? { tapote: o.tapote } : {}),
     reponses: o.r || {},
   };
 }

@@ -346,8 +346,22 @@ const QUESTIONS = [
   ...CATEGORIES_QUESTIONS.flatMap((c) => c.questions),
 ];
 
+// Questions fermées : on peut y répondre par oui ou par non (appelant qui
+// ne peut pas parler et tapote sur le téléphone).
+const QUESTIONS_FERMEES = new Set([
+  'conscient', 'respire', 'saigne_abondamment', 'deja_arrive', 'evolution', 'yeux', 'parole', 'oriente', 'bouge', 'visage',
+  'pc', 'convulsions', 'respire_normal', 'phrases', 'bruit', 'frequence', 'toux', 'levres_bleues', 'ventoline', 'oxygene',
+  'sueurs', 'froid', 'palpitations', 'jambes', 'douleur', 'irradiation', 'respiration_douleur', 'ventre', 'chute', 'tete',
+  'deformation', 'se_lever', 'nuque', 'quantite', 'vomit_sang', 'antecedents', 'cardiaque', 'anticoagulants', 'diabete',
+  'allergies', 'operation', 'tabac', 'alcool', 'enceinte', 'entourage', 'aupres', 'danger', 'autres_secours', 'ouvrir',
+  'dae', 'douleur_effort', 'trinitrine', 'contractions', 'poche', 'pousser', 'mange_boit', 'urines', 'taches', 'vaccins',
+  'boites', 'odeur', 'vomissements', 'incarcere', 'secours_place', 'idees_noires', 'arme', 'suivi_psy', 'fievre', 'voyage',
+  'stylo_adrenaline', 'protection',
+]);
+
 module.exports = {
   PRIORITES,
+  QUESTIONS_FERMEES,
   OUI_NON,
   SEXES,
   AGE_UNITES,

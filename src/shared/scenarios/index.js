@@ -9,6 +9,8 @@
 // puis l'ajouter à la liste ci-dessous. Les familles (dossier familles/)
 // utilisent la fabrique (fabrique.js), qui complète les réponses banales.
 
+const orientations = require('./orientations');
+
 const SCENARIOS = [
   require('./chute-rue'),
   require('./douleur-thoracique'),
@@ -300,6 +302,11 @@ function reponseConsigne(scenarioId, varianteId, etat, consigneId) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
   if (v && v.autresReponses) return v.autresReponses;
+  // Renseignement ou réorientation : l'appelant remercie, ou dit que ce
+  // n'est pas ce qu'il demande (ou proteste si c'est grave).
+  const orientation = orientations.reactionOrientation(consigneId, v,
+    estGrave(scenarioId, varianteId, etat), !!(v && /^DIV07/.test(v.attendu.motif)));
+  if (orientation) return orientation;
   // L'appelant n'est pas auprès de la victime : il ne peut pas faire les gestes.
   const GESTES = ['rcp', 'dae', 'desobstruction', 'pls', 'compression', 'ne_pas_bouger', 'demi_assis', 'resucrer', 'traitement', 'refroidir', 'calme', 'jeun', 'surveiller'];
   if (GESTES.includes(consigneId) && !appelantEstVictime(s, v) && /^non\b/.test(sans(reponse(scenarioId, varianteId, 'aupres', etat)))) {
@@ -402,4 +409,5 @@ module.exports = {
   regleTemporelle,
   estGrave,
   bilan,
+  orientations: (scenarioId, varianteId) => orientations.orientationsVariante(trouverVariante(trouverScenario(scenarioId), varianteId)),
 };

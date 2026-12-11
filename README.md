@@ -159,12 +159,27 @@ votre **fonction** :
 - **Décision médicale sans moyen** (MR) : sous l'interrogatoire, le médecin
   régulateur peut conclure par un **conseil médical**, la pharmacie, le
   **médecin traitant**, la **maison médicale de garde**, les urgences par ses
-  propres moyens, **SOS Médecins** ou le **médecin de garde (PDSA)**. Chaque
-  option dépend de l'heure (médecin traitant en journée, garde le soir et le
-  week-end) et du lieu (SOS Médecins seulement dans les villes couvertes).
-  SOS Médecins / le médecin de garde passent dans les 5 à 20 min et font leur
-  bilan (ils demandent un SMUR ou une ambulance si c'était grave). Un patient
-  grave laissé avec un simple conseil **rappelle** quand ça s'aggrave.
+  propres moyens, le **dentiste de garde**, un **infirmier à domicile**, une
+  **consultation spécialisée**, **SOS Médecins** ou le **médecin de garde
+  (PDSA)**. Chaque option dépend de l'heure (médecin traitant en journée,
+  garde le soir et le week-end) et du lieu (SOS Médecins seulement dans les
+  villes couvertes). SOS Médecins et le médecin de garde sont d'abord
+  **contactés** : ils acceptent (visite dans les 5 à 20 min, avec leur bilan),
+  **refusent** (déjà en visite, injoignable, patient trop grave pour eux) ou
+  ne peuvent passer **que dans 1 h 30 à 2 h 30** : le médecin régulateur
+  accepte le délai ou cherche une autre solution. Un patient laissé avec un
+  conseil ou une visite tardive **rappelle** si ça s'aggrave.
+- **Renseigner / réorienter** (ARM, onglet à côté des consignes) : pharmacie
+  de garde (3237), médecin de garde (116 117), dentiste de garde, 17, 115,
+  ligne d'écoute (3114), « pas du ressort des secours », démarche
+  administrative, transport non urgent, rappel du cadre du 15 (canulars).
+  L'appelant remercie si c'est la bonne réponse, sinon il redit ce qu'il
+  cherche ; s'il s'agit en fait d'une urgence, il proteste.
+- **Appel silencieux** : une femme victime de violences ne peut pas parler.
+  Donnez la consigne **Code oui / non** : elle tape une fois pour oui, deux
+  fois pour non, et ne répond qu'aux questions fermées (danger ? arme ?
+  enfants ?). L'adresse se trouve avec la géolocalisation ; prévenez la
+  police et donnez la consigne **Rester caché, ne pas raccrocher**.
 - **Aggravation en direct** : parfois, en plein appel, l'appelant coupe
   la conversation (« Attendez… il ne respire plus ! ») : la question en
   cours reste sans réponse, il faut basculer tout de suite vers la RCP.

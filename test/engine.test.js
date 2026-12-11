@@ -987,6 +987,9 @@ test('effecteurs : horaires (médecin de garde le soir), visite de SOS Médecins
   assert.ok(!dossier.decision);
   Object.assign(dossier.localisation, { commune: 'Montpellier' });
   engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'sos' });
+  assert.ok(dossier.contactEffecteur, 'le médecin est d\'abord contacté');
+  assert.ok(!dossier.effecteur);
+  avancer(6000);
   assert.strictEqual(dossier.effecteur.statut, 'en_route');
   engine.dispatch('mr', { type: 'RACCROCHER' });
   assert.strictEqual(dossier.statut, 'actif', 'visite en cours : dossier ouvert');
@@ -1571,4 +1574,96 @@ test('géolocalisation : cercle de 500 m, puis position précise à quelques mè
   assert.strictEqual(dossier.localisation.precision, 'adresse');
   assert.match(dossier.localisation.libelle, /Géolocalisation ± 10 m/);
   assert.ok(dossier.circonstances.commune);
+});
+
+
+test('médecin de garde : refuse, ou ne passe que dans 2 h (délai accepté), rappel si ça s\'aggrave', () => {
+  // Samedi soir 21 h : permanence des soins ouverte.
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, aleas: true });
+  engine.dateJeu = () => new Date(2026, 11, 12, 21, 0);
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  const tirage = trouverTirage((s, v) => v.attendu.priorite === 'P2' && !s.ligne && !s.rare && !s.soignant && !v.clinique && !v.tapote);
+  const appel = engine.genererAppelRegulation(tirage);
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  const dossier = engine.trouverDossier(appel.dossierId);
+  // Réponse « dans 2 h » : random entre 0.6 et 0.85 (jour) ou 0.45 et 0.75 (nuit).
+  engine.random = () => 0.7;
+  engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'pdsa' });
+  avancer(15000);
+  assert.ok(dossier.propositionEffecteur, 'le médecin propose un passage tardif');
+  assert.ok(!dossier.decision);
+  engine.random = () => 0.1;
+  engine.dispatch('mr', { type: 'REPONDRE_EFFECTEUR', dossierId: dossier.id, accepter: true });
+  assert.strictEqual(dossier.effecteur.statut, 'differe');
+  assert.match(dossier.decision.label, /dans/);
+  assert.ok(appel.dialogue.some((l) => l.qui === 'MR' && /pas avant/.test(l.texte)));
+  engine.dispatch('mr', { type: 'RACCROCHER' });
+  assert.strictEqual(dossier.statut, 'termine', 'visite différée : dossier clos');
+  assert.ok(dossier.suivi, 'P2 : l\'appelant rappellera');
+  avancer(dossier.suivi.rappelA - engine.now() + 1000);
+  assert.notStrictEqual(dossier.statut, 'termine', 'rappel : dossier rouvert');
+  assert.strictEqual(dossier.effecteur.statut, 'annule');
+
+  // Autre dossier : refus du médecin, bouton grisé ensuite.
+  const appel2 = engine.genererAppelRegulation(tirage);
+  engine.dispatch('mr', { type: 'RACCROCHER' });
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel2.id });
+  const d2 = engine.trouverDossier(appel2.dossierId);
+  engine.random = () => 0.95;
+  engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'pdsa' });
+  avancer(15000);
+  assert.ok(!d2.decision && !d2.effecteur);
+  assert.deepStrictEqual(d2.refusEffecteurs, ['pdsa']);
+  engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'pdsa' });
+  assert.match(engine.state.operateurs.mr.message.texte, /déjà refusé/);
+});
+
+test('médecin de garde : refuse de se déplacer pour un patient grave', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dateJeu = () => new Date(2026, 11, 12, 21, 0);
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  const tirage = trouverTirage((s, v) => v.attendu.priorite === 'P1' && !s.ligne && !s.rare && !s.soignant && !v.clinique && !v.tapote);
+  const appel = engine.genererAppelRegulation(tirage);
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  const dossier = engine.trouverDossier(appel.dossierId);
+  engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'pdsa' });
+  avancer(15000);
+  assert.ok(!dossier.effecteur);
+  assert.ok(dossier.journal.some((j) => /SMUR/.test(j.texte)));
+});
+
+test('appel silencieux : la victime ne répond qu\'en tapotant, après le code oui / non', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocher(engine, 'appel-silencieux', 'violences');
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'danger' });
+  avancer(5000);
+  const derniere = () => appel.dialogue.filter((l) => l.qui === 'APPELANT').pop().texte;
+  assert.match(derniere(), /silence|frottement/, 'sans code : rien');
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'code_tapes' });
+  avancer(5000);
+  assert.ok(appel.dialogue.some((l) => l.qui === 'SYSTEME' && /1 coup = oui/.test(l.texte)));
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'danger' });
+  avancer(5000);
+  assert.match(derniere(), /un coup : oui/);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'saigne_abondamment' });
+  avancer(5000);
+  assert.match(derniere(), /deux coups : non/);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'adresse' });
+  avancer(5000);
+  assert.match(derniere(), /ne peut pas répondre/, 'question ouverte : pas de réponse');
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'p:enfants' });
+  avancer(5000);
+  assert.match(derniere(), /un coup : oui/, 'questions de situation précise fermées');
+});
+
+test('renseignements : l\'appelant remercie si la réponse est la bonne, sinon il redit ce qu\'il cherche', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocher(engine, 'renseignement', 'pharmacie-garde');
+  const derniere = () => appel.dialogue.filter((l) => l.qui === 'APPELANT').pop().texte;
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'reorienter_17' });
+  avancer(5000);
+  assert.match(derniere(), /pharmacie de garde/);
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'info_pharmacie' });
+  avancer(5000);
+  assert.match(derniere(), /3237.*[Mm]erci/);
 });

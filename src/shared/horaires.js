@@ -24,6 +24,9 @@
     urgences_moyens: { label: 'Urgences par ses moyens', court: 'Urg. moyens propres', visite: null },
     sos: { label: 'SOS Médecins (visite)', court: 'SOS Médecins', visite: [300, 900] },
     pdsa: { label: 'Médecin de garde (visite)', court: 'Méd. de garde', visite: [420, 1200] },
+    dentiste: { label: 'Dentiste de garde', court: 'Dentiste', visite: null },
+    infirmier: { label: 'Infirmier à domicile / HAD', court: 'Infirmier', visite: null },
+    specialiste: { label: 'Consultation spécialisée (ORL, ophtalmo, gynéco, CMP…)', court: 'Spécialiste', visite: null },
   };
 
   /**

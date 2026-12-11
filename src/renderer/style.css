@@ -872,3 +872,17 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .btn-geoloc.precise { color: #0a5a1a; font-weight: bold; animation: clignote-vert 1s steps(2) 3; }
 @keyframes clignote-vert { 50% { background: #c8f0c8; } }
 .geoloc-attente { color: #8a4b00; font-weight: normal; }
+.decisions { gap: 2px; padding: 2px 3px; }
+.decisions .btn-decision { padding: 0 4px; font-size: 10px; }
+.effecteur-attente { font-size: 10px; color: #8a5a00; font-style: italic; margin-left: 4px; }
+.effecteur-proposition { flex-basis: 100%; font-size: 10px; color: #8a1d1d; display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+.effecteur-proposition .btn { padding: 0 5px; font-size: 10px; }
+.bloc-consignes legend { padding: 0 2px; }
+.onglet-consignes { font: inherit; font-weight: bold; letter-spacing: 1px; font-size: 11px; border: 1px solid transparent; background: none;
+  color: var(--ombre); padding: 0 5px; cursor: pointer; }
+.onglet-consignes.actif { color: #1d6b2a; border-color: #1d6b2a; background: #fff; }
+.onglet-consignes.onglet-orienter.actif { color: #1f5f8b; border-color: #1f5f8b; }
+.consignes[hidden] { display: none; }
+.btn-consigne.btn-orienter { background: #2a6f9e; }
+.btn-consigne.btn-orienter.posee { background: #123f5e; }
+.btn-consigne.btn-orienter:disabled { background: var(--gris); color: var(--ombre); }

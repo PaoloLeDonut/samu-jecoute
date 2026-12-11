@@ -21,6 +21,9 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
   const bouton = (q, classe) => `<button type="button" class="${classe}" data-question="${q.id}"
       title="${echapper(q.texte)}"><span class="coche">✔</span>${echapper(q.label)}</button>`;
 
+  const boutonConsigne = (c, classe) => `<button type="button" class="btn btn-consigne ${classe}"
+        data-consigne="${c.id}" title="${echapper(c.texte)}"><span class="coche">✔</span>${echapper(c.label)}</button>`;
+
   conteneur.classList.add('questions');
   conteneur.innerHTML = `
     <fieldset class="bloc-reflexes">
@@ -36,9 +39,11 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
     </div>
     <div class="liste-questions enfonce"></div>
     <fieldset class="bloc-consignes">
-      <legend>CONSIGNES À L'APPELANT</legend>
-      <div class="consignes">${catalog.CONSIGNES.map((c) => `<button type="button" class="btn btn-consigne"
-        data-consigne="${c.id}" title="${echapper(c.texte)}"><span class="coche">✔</span>${echapper(c.label)}</button>`).join('')}</div>
+      <legend><button type="button" class="onglet-consignes actif" data-onglet-consignes="gestes">CONSIGNES À L'APPELANT</button>
+        <button type="button" class="onglet-consignes onglet-orienter" data-onglet-consignes="orienter"
+          title="Pharmacie ou médecin de garde, 17, 115, ligne d'écoute… pour les appels qui ne relèvent pas des secours">RENSEIGNER / RÉORIENTER</button></legend>
+      <div class="consignes" data-groupe="gestes">${catalog.CONSIGNES.filter((c) => !c.groupe).map((c) => boutonConsigne(c, '')).join('')}</div>
+      <div class="consignes" data-groupe="orienter" hidden>${catalog.CONSIGNES.filter((c) => c.groupe === 'orienter').map((c) => boutonConsigne(c, 'btn-orienter')).join('')}</div>
     </fieldset>`;
 
   const liste = conteneur.querySelector('.liste-questions');
@@ -72,6 +77,12 @@ function creerQuestions(conteneur, catalog, onPoser, onConsigne = () => {}) {
     if (cat) return afficherCategorie(cat.dataset.categorie);
     const q = e.target.closest('[data-question]');
     if (q && !q.disabled) onPoser(q.dataset.question);
+    const o = e.target.closest('[data-onglet-consignes]');
+    if (o) {
+      conteneur.querySelectorAll('[data-onglet-consignes]').forEach((b) => b.classList.toggle('actif', b === o));
+      conteneur.querySelectorAll('.consignes[data-groupe]').forEach((g) => { g.hidden = g.dataset.groupe !== o.dataset.ongletConsignes; });
+      return;
+    }
     const c = e.target.closest('[data-consigne]');
     if (c && !c.disabled) onConsigne(c.dataset.consigne);
     return undefined;

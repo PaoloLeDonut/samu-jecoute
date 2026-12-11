@@ -113,3 +113,34 @@ test('réponses variées : plusieurs formulations, toutes cohérentes', () => {
   }
   assert.ok(toutes.size > 20, `seulement ${toutes.size} formulations`);
 });
+
+// ---- Chaque appel a une réponse possible côté ARM ou MR ----
+test('audit : chaque appel non urgent a une réponse logique (renseignement ARM, décision MR, moyen ou clôture)', () => {
+  const { CONSIGNES, QUESTIONS_FERMEES } = require('../src/shared/catalog');
+  const horaires = require('../src/shared/horaires');
+  const { orientationsVariante } = require('../src/shared/scenarios/orientations');
+  const consignes = new Set(CONSIGNES.map((c) => c.id));
+  const decisions = new Set(Object.keys(horaires.EFFECTEURS));
+  const MOYENS = /VSAV|SMUR|ambulance|pompiers|équipe|transfert|engag|relevée?|ECG|Glasgow|\bTA\b|constantes|police|examen|ouverture de porte|décès|transport sanitaire/i;
+  const CLOTURE = /contre-appel|pas d'intervention|pas de victime|annulation/i;
+  const sansReponse = [];
+  for (const s of sc.SCENARIOS) {
+    for (const v of s.variantes) {
+      const o = orientationsVariante(v);
+      for (const id of o.arm) assert.ok(consignes.has(id), `${s.id}/${v.id} : pas de bouton ARM « ${id} »`);
+      for (const id of o.mr) assert.ok(decisions.has(id) || consignes.has(id), `${s.id}/${v.id} : pas de décision MR « ${id} »`);
+      if (v.attendu.priorite !== 'P3') continue;
+      if (!o.arm.length && !o.mr.length && !MOYENS.test(v.bilan) && !CLOTURE.test(v.bilan)) sansReponse.push(`${s.id}/${v.id}`);
+    }
+  }
+  assert.deepStrictEqual(sansReponse, [], 'appels P3 sans aucune réponse possible');
+  // Appelant qui tapote : il ne répond qu'à des questions fermées.
+  for (const s of sc.SCENARIOS) {
+    for (const v of s.variantes.filter((x) => x.tapote)) {
+      const precises = new Set(sc.precisions(s.id, v.id).map((p) => p.id));
+      for (const id of Object.keys(v.tapote)) {
+        assert.ok(QUESTIONS_FERMEES.has(id) || precises.has(id), `${s.id}/${v.id} : « ${id} » n'est pas une question fermée`);
+      }
+    }
+  }
+});

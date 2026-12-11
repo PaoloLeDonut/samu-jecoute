@@ -559,6 +559,10 @@ function gererClicBilan(b) {
     window.samu.dispatch({ type: 'DECISION_MEDICALE', decision: b.dataset.decision, dossierId: b.dataset.dossierCible });
     return true;
   }
+  if (b.dataset.effecteur !== undefined) {
+    window.samu.dispatch({ type: 'REPONDRE_EFFECTEUR', accepter: b.dataset.effecteur === '1', dossierId: b.dataset.dossierCible });
+    return true;
+  }
   return gererClicPartenaires(b);
 }
 
@@ -637,10 +641,26 @@ function htmlDecisions(d, etat, actif) {
   const boutons = Object.entries(HORAIRES.EFFECTEURS).map(([type, e]) => {
     const disp = HORAIRES.disponibilite(type, date, commune);
     const choisi = d && d.decision && d.decision.type === type;
-    return `<button type="button" class="btn btn-petit btn-decision ${choisi ? 'fait' : ''} ${disp.ouvert ? '' : 'ferme'}" data-decision="${type}"
-      ${d ? `data-dossier-cible="${d.id}"` : ''} ${ok && disp.ouvert ? '' : 'disabled'} title="${echapper(`${e.label}${disp.raison ? ` — ${disp.raison}` : ''}`)}">${echapper(e.court)}</button>`;
+    const refuse = !!(d && (d.refusEffecteurs || []).includes(type));
+    const ouvert = disp.ouvert && !refuse;
+    const raison = refuse ? 'a refusé pour ce dossier' : disp.raison;
+    return `<button type="button" class="btn btn-petit btn-decision ${choisi ? 'fait' : ''} ${ouvert ? '' : 'ferme'}" data-decision="${type}"
+      ${d ? `data-dossier-cible="${d.id}"` : ''} ${ok && ouvert ? '' : 'disabled'} title="${echapper(`${e.label}${raison ? ` — ${raison}` : ''}`)}">${echapper(e.court)}</button>`;
   }).join('');
-  return `<span class="titre-decisions">DÉCISION MÉDICALE :</span>${boutons}`;
+  // Médecin de garde / SOS Médecins : contact en cours, ou délai à accepter.
+  let effecteur = '';
+  if (d && d.contactEffecteur) {
+    effecteur = `<span class="effecteur-attente">☎ Contact de ${echapper(d.contactEffecteur.nom)} en cours…</span>`;
+  } else if (d && d.propositionEffecteur) {
+    const p = d.propositionEffecteur;
+    const delai = `${Math.floor(p.delaiMin / 60)} h${p.delaiMin % 60 ? ` ${p.delaiMin % 60}` : ''}`;
+    effecteur = `<span class="effecteur-proposition">${echapper(p.nom)} : ne peut passer que dans <b>${delai}</b>
+      <button type="button" class="btn btn-petit" data-effecteur="1" data-dossier-cible="${d.id}" ${ok ? '' : 'disabled'}>Accepter le délai</button>
+      <button type="button" class="btn btn-petit" data-effecteur="0" data-dossier-cible="${d.id}" ${ok ? '' : 'disabled'}>Autre solution</button></span>`;
+  } else if (d && d.effecteur && d.effecteur.statut === 'differe') {
+    effecteur = `<span class="effecteur-attente">${echapper(d.effecteur.nom)} : visite prévue dans ${Math.max(1, Math.round((d.effecteur.arriveeA - Date.now()) / 60000))} min</span>`;
+  }
+  return `<span class="titre-decisions">DÉCISION MÉDICALE :</span>${boutons}${effecteur}`;
 }
 
 const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI'];
@@ -688,6 +708,10 @@ function gererClicPartenaires(b) {
   }
   if (b.dataset.decision) {
     window.samu.dispatch({ type: 'DECISION_MEDICALE', decision: b.dataset.decision, dossierId: b.dataset.dossierCible });
+    return true;
+  }
+  if (b.dataset.effecteur !== undefined) {
+    window.samu.dispatch({ type: 'REPONDRE_EFFECTEUR', accepter: b.dataset.effecteur === '1', dossierId: b.dataset.dossierCible });
     return true;
   }
   return false;
