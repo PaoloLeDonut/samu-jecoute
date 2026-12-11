@@ -280,6 +280,18 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.7
+
+- **Choix de l'affichage** sur l'écran de connexion (rubrique Affichage) :
+  - *Carte graphique* (par défaut) ;
+  - *Graphiques intégrés* : demande la carte graphique basse consommation
+    sur les portables à deux cartes ;
+  - *Affichage logiciel* : sans accélération graphique, si des morceaux
+    d'anciennes images restent superposés dans les fenêtres (certains
+    pilotes graphiques).
+  Le choix est retenu, et le jeu redémarre pour l'appliquer. L'option de
+  lancement `--sans-gpu` force l'affichage logiciel.
+
 ### Nouveautés de la version 1.2.6
 
 - **Correctif** : l'adresse et la commune choisies dans les propositions

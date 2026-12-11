@@ -8,6 +8,7 @@
 const { app, BrowserWindow, ipcMain, screen, net, dialog } = require('electron');
 const dictee = require('./dictee');
 const path = require('path');
+const fs = require('fs');
 const { GameEngine } = require('../shared/engine');
 const { creerServiceIGN } = require('../shared/itineraire');
 const { chercherAdresses } = require('./geocodage');
@@ -19,6 +20,24 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Interphone (WebRTC) : vraies adresses IP dans les candidats ICE, sinon
 // les noms mDNS ne se résolvent pas à travers Hamachi.
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+
+// Affichage, choisi sur l'écran de connexion (pris en compte au démarrage) :
+//   - 'gpu' (défaut) : carte graphique, accélération matérielle ;
+//   - 'integre' : demande à Chromium la carte graphique basse consommation
+//     (portables à deux cartes) ;
+//   - 'logiciel' : sans accélération, si l'écran se brouille (restes
+//     d'anciennes images superposés avec certains pilotes).
+const MODES_AFFICHAGE = ['gpu', 'integre', 'logiciel'];
+const fichierAffichage = () => path.join(app.getPath('userData'), 'affichage.json');
+function lireAffichage() {
+  try {
+    const m = JSON.parse(fs.readFileSync(fichierAffichage(), 'utf8')).mode;
+    return MODES_AFFICHAGE.includes(m) ? m : 'gpu';
+  } catch { return 'gpu'; }
+}
+const modeAffichage = process.argv.includes('--sans-gpu') ? 'logiciel' : lireAffichage();
+if (modeAffichage === 'logiciel') app.disableHardwareAcceleration();
+else if (modeAffichage === 'integre') app.commandLine.appendSwitch('force_low_power_gpu');
 
 const OPERATEUR_LOCAL = 'local';
 let session = null; // SessionLocale ou SessionReseau, après la connexion
@@ -200,10 +219,19 @@ app.whenReady().then(() => {
   });
   ipcMain.on('dictee:annuler', () => dictee.annuler());
   ipcMain.handle('connexion:demarrer', (_e, choix) => demarrer(choix || {}));
-  ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales() }));
+  ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales(), affichage: modeAffichage }));
+  // Nouveau mode d'affichage : enregistré, puis le jeu redémarre pour l'appliquer.
+  ipcMain.handle('affichage:changer', (_e, mode) => {
+    if (!MODES_AFFICHAGE.includes(mode) || mode === modeAffichage) return false;
+    fs.mkdirSync(path.dirname(fichierAffichage()), { recursive: true });
+    fs.writeFileSync(fichierAffichage(), JSON.stringify({ mode }));
+    app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--sans-gpu') });
+    app.exit(0);
+    return true;
+  });
 
-  fenetreConnexion = creerFenetre('connexion.html', 'REGUL15 - Connexion', { width: 520, height: 600 }, {
-    minWidth: 520, minHeight: 560, resizable: false,
+  fenetreConnexion = creerFenetre('connexion.html', 'REGUL15 - Connexion', { width: 520, height: 640 }, {
+    minWidth: 520, minHeight: 600, resizable: false,
   });
   fenetreConnexion.on('closed', () => {
     fenetreConnexion = null;
