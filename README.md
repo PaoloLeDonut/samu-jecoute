@@ -280,6 +280,14 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.4
+
+- **Renseigner / réorienter mieux cadré** : côté MR, le bloc ne se retrouve
+  plus coincé dans une petite zone à défiler (le conteneur des questions
+  réflexes, vide pour le médecin, ne prend plus de place). Les boutons
+  restent sur 4 colonnes sans déborder, et les blocs se resserrent sur les
+  écrans peu hauts (1280×720).
+
 ### Nouveautés de la version 1.2.3
 
 - **Un onglet par patient** : dès qu'il y a plusieurs victimes (saisies dans

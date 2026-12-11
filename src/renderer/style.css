@@ -1030,3 +1030,17 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .onglets-dossier .onglet.a-traiter::after { content: ' ●'; }
 .affecter-patient { margin-left: 10px; font-size: 11px; }
 .affecter-patient select { font-size: 11px; max-width: 260px; }
+
+/* « Renseigner / réorienter » : prend toute la place libre du panneau ; le
+   conteneur des questions réflexes (vide côté MR) ne prend que sa hauteur. */
+.zone-orienter #reflexes { flex: none; min-height: 0; }
+.zone-orienter #reflexes:not(:has(.bloc-reflexes:not([hidden]))) { display: none; }
+.zone-orienter #orienter { flex: 0 1 auto; }
+.questions-annexe .consignes, .questions-annexe .reflexes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.questions-annexe .btn-orienter { padding: 2px; line-height: 1.15; overflow-wrap: anywhere; }
+/* Petits écrans : boutons de réorientation, réflexes et consignes plus serrés. */
+@media (max-height: 800px) {
+  .questions-annexe .btn-orienter, .questions-annexe .btn-reflexe, .questions-annexe .btn-consigne { padding: 1px 2px; font-size: 10px; line-height: 1.1; }
+  .questions-annexe .bloc-consignes, .questions-annexe .bloc-reflexes { padding: 1px 4px 3px; }
+  .questions-annexe .consignes, .questions-annexe .reflexes { gap: 2px; }
+}
