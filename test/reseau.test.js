@@ -54,3 +54,27 @@ test('multijoueur : mot de passe exigé', async () => {
     await serveur.fermer();
   }
 });
+
+test('multijoueur : page de test dans un navigateur, erreurs compréhensibles', async () => {
+  const http = require('http');
+  const engine = new GameEngine({ premierAppelMs: 1e12 });
+  const serveur = await demarrerServeur(engine, { port: 0 });
+  try {
+    const page = await new Promise((ok, ko) => {
+      http.get(`http://127.0.0.1:${serveur.port}/`, (r) => { let t = ''; r.on('data', (d) => { t += d; }); r.on('end', () => ok(t)); }).on('error', ko);
+    });
+    assert.match(page, /joignable/);
+    // Version différente : refus explicite.
+    const ws = new (require('ws'))(`ws://127.0.0.1:${serveur.port}`);
+    const refus = await new Promise((ok) => {
+      ws.on('open', () => ws.send(JSON.stringify({ t: 'bonjour', version: '0.0.1', nom: 'X', prenom: 'Y', fonction: 'ARM' })));
+      ws.on('message', (d) => ok(JSON.parse(d)));
+    });
+    assert.strictEqual(refus.t, 'refus');
+    assert.match(refus.raison, /Versions différentes/);
+  } finally {
+    await serveur.fermer();
+  }
+  // Port fermé : « aucune partie hébergée ».
+  await assert.rejects(SessionReseau.connecter(`127.0.0.1:${serveur.port}`, { nom: 'X', prenom: 'Y', fonction: 'ARM' }), /aucune partie/);
+});

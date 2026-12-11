@@ -637,7 +637,7 @@ body.connexion { background: var(--marine); }
 .ligne-connexion input:not([type="radio"]) { flex: 1; font: inherit; padding: 2px 4px; }
 .ligne-connexion[hidden] { display: none; }
 .aide-connexion { margin: 6px 0 0; color: #444; font-style: italic; min-height: 2.4em; user-select: text; }
-.erreur-connexion { margin: 0; padding: 4px 6px; background: #ffe0e0; border: 1px solid #c41a1a; color: #900; }
+.erreur-connexion { margin: 0; padding: 4px 6px; background: #ffe0e0; border: 1px solid #c41a1a; color: #900; white-space: pre-line; user-select: text; }
 .boutons-connexion { display: flex; justify-content: flex-end; }
 .boutons-connexion .btn { min-width: 120px; }
 

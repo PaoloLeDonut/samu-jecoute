@@ -137,6 +137,20 @@ transfèrent, les MR régulent.
   ```
   Tous les joueurs choisissent alors **Rejoindre une partie**.
 
+**Un joueur n'arrive pas à se connecter ?**
+- Sur son PC, ouvrir `http://ADRESSE-DE-L-HOTE:8015` dans un navigateur. Si
+  la page « Serveur SAMU Centre 15 joignable » ne s'affiche pas, le problème
+  vient du réseau, pas du jeu :
+  - adresse : avec Hamachi, celle de l'hôte commence par `25.` ;
+  - Hamachi : l'hôte doit être en vert chez le joueur (jaune = tunnel
+    relayé ou en cours, rouge = pas de liaison : redémarrer Hamachi des deux
+    côtés) ;
+  - pare-feu Windows de l'hôte : « SAMU Centre 15 » autorisé sur les réseaux
+    **publics et privés** (Pare-feu Windows Defender → Autoriser une
+    application) ;
+  - antivirus tiers (Avast, Norton, McAfee…) chez l'hôte ou le joueur.
+- Tout le monde doit avoir la **même version** du jeu (le jeu le signale).
+
 ⚠️ Les échanges ne sont pas chiffrés et le mot de passe est la seule
 protection : ne laissez pas un port ouvert sur Internet en dehors des
 parties.
