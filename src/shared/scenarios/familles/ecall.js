@@ -1,0 +1,117 @@
+// eCall : appel d'urgence automatique d'une voiture accidentée (capteurs de
+// choc, airbags) ou bouton SOS appuyé dans l'habitacle. Le flux de données
+// donne la position GPS, le véhicule, le sens de circulation et le nombre
+// d'occupants ; mais souvent personne ne parle au bout du fil.
+const { scenario, variante: v } = require('../fabrique');
+
+module.exports = [
+  scenario({
+    id: 'ecall',
+    titre: 'eCall : appel automatique d\'un véhicule',
+    pitch: '… (bip du système eCall… un bruit de moteur… un klaxon bloqué au loin) …',
+    appelant: { nom: '… (personne ne se présente) …', qualite: 'C\'est le système d\'appel d\'urgence de la voiture.', aupres: true },
+    patient: { sexe: 'H', age: 'Je… je sais pas… la quarantaine.', nom: 'Je… je sais pas.' },
+    lieu: { type: 'route', acces: 'Sur la route, la voiture est sur le bas-côté.' },
+    ecall: true,
+    reponses: {
+      adresse: 'Je sais pas où on est… sur la route… regardez sur votre écran, la voiture vous envoie la position !',
+      commune: 'Je sais pas, on était sur la départementale…',
+      lieu: 'Sur la route, dans le fossé.',
+      gps: 'C\'est la voiture qui a appelé toute seule, elle vous envoie la position.',
+      danger: 'Je sais pas… ça sent l\'essence.',
+      cinetique: 'On roulait normalement, et d\'un coup…',
+      protection: 'Les airbags sont sortis.',
+      autres_secours: 'Non, personne n\'est arrivé.',
+      nb_victimes: 'On est deux dans la voiture.',
+    },
+    variantes: [
+      v('silence', 'Personne ne répond (occupant inconscient)', 'AVP03', 'P1', {
+        pitch: '… (bip du système eCall… le moteur tourne encore… un clignotant… personne ne parle) …',
+        ecall: { vehicule: 'Renault Clio grise, essence', passagers: 1, declenchement: 'automatique', sens: 'direction nord' },
+        bilan: 'eCall sans interlocuteur : véhicule léger seul, sortie de route contre un arbre, conducteur de 45 ans inconscient, Glasgow 8, respiration ample, plaie du cuir chevelu, TA 105/65, FC 110. Désincarcération partielle par les SP. Transport médicalisé vers un déchocage.',
+        flash: 'Conducteur inconscient, Glasgow 8, sortie de route contre un arbre. Demande SMUR.',
+        prevenir: ['SP'],
+        autres: '… (rien… le moteur tourne, un clignotant… personne ne répond) …',
+        contreAppel: '… (le système eCall ne permet pas de rappeler… la ligne sonne dans le vide) …',
+        r: {
+          quoi: '… (personne ne répond… on entend un gémissement, peut-être ?) …',
+          conscient: 'Non… (personne ne répond ; on entend juste un ronflement bruyant) …',
+          respire: '… (on entend une respiration bruyante, comme un ronflement) …',
+          nom_appelant: '… (personne ne répond) …', qualite: '… (personne ne répond) …',
+          nb_victimes: '… (personne ne répond ; le flux annonce 1 occupant) …',
+        },
+      }),
+      v('choque', 'Conducteur choqué, conscient', 'AVP03', 'P2', {
+        pitch: 'Allô ? Allô ?… C\'est la voiture qui a appelé… J\'ai… j\'ai eu un accident, je crois que je vais bien…',
+        ecall: { vehicule: 'Peugeot 308 blanche, diesel', passagers: 1, declenchement: 'automatique', sens: 'direction ouest' },
+        bilan: 'Femme de 38 ans, conductrice seule, choc frontal contre une glissière à faible vitesse, airbags déployés, ceinturée. Consciente, Glasgow 15, douleur à la ceinture thoracique, pas de déficit, constantes normales. Transport non médicalisé aux urgences pour bilan.',
+        prevenir: ['SP'],
+        r: {
+          qualite: 'C\'est moi la conductrice, c\'est pour moi.',
+          quoi: 'J\'ai tapé la glissière… les airbags sont sortis… j\'ai mal là où il y a la ceinture.',
+          conscient: 'Oui… oui, je vous entends.', respire: 'Oui, ça va, j\'ai juste mal quand je respire fort.',
+          sexe: 'Je suis une femme.', age: 'J\'ai 38 ans.', nom_patient: 'Sandrine Martinez.',
+          douleur: 'Oui, à la poitrine, là où la ceinture a serré.', douleur_ou: 'Sur le thorax, en travers.',
+          se_lever: 'Je suis toujours assise dans la voiture, j\'ose pas bouger.', pc: 'Non, je crois pas.',
+          tete: 'Non, je me suis pas cognée la tête.', nb_victimes: 'Non, je suis toute seule.',
+          danger: 'Je suis sur la bande d\'arrêt d\'urgence, les warnings sont allumés.',
+          cinetique: 'Je roulais doucement, il pleuvait, j\'ai glissé.',
+        },
+      }),
+      v('erreur', 'Bouton SOS appuyé par erreur', 'DIV07', 'P3', {
+        pitch: 'Allô ? Ah… pardon ! C\'est mon fils, il a appuyé sur le bouton SOS au plafond… On n\'a rien du tout, on est garés !',
+        ecall: { vehicule: 'Citroën C5 Aircross bleue', passagers: 3, declenchement: 'manuel', sens: 'à l\'arrêt' },
+        bilan: 'eCall déclenché manuellement par erreur (enfant), véhicule à l\'arrêt sur un parking, aucun blessé. Pas d\'intervention.',
+        contreAppel: 'Oui, c\'était une erreur, tout va bien, désolée encore !',
+        r: {
+          quoi: 'Rien du tout, c\'est le petit qui a appuyé sur le bouton rouge, on est sur le parking du supermarché.',
+          conscient: 'Oui, tout le monde va bien.', respire: 'Oui, bien sûr.', douleur: 'Non, personne n\'a mal.',
+          nb_victimes: 'Personne n\'est blessé, on n\'a pas eu d\'accident.', danger: 'Non, on est garés.',
+          sexe: 'Personne n\'est blessé.', age: 'Mon fils a 6 ans, c\'est lui qui a appuyé.',
+          cinetique: 'On ne roulait pas, on est garés.', protection: 'Non, rien ne s\'est déclenché, c\'est le bouton SOS.',
+          adresse: 'On est sur le parking du supermarché, à {commune}.',
+        },
+      }),
+      v('tonneau', 'Tonneau de nuit, occupant qui gémit', 'AVP03', 'P1', {
+        pitch: '… (bip eCall… des gémissements… une voix faible) … aidez… moi… j\'ai mal…',
+        ecall: { vehicule: 'Volkswagen Golf noire, essence', passagers: 2, declenchement: 'automatique', sens: 'direction nord-ouest' },
+        bilan: 'Véhicule sur le toit après plusieurs tonneaux, deux occupants : conducteur de 24 ans conscient, Glasgow 14, douleur thoracique et de l\'épaule, TA 100/60, FC 118, SpO2 92 % ; passager de 22 ans éjecté retrouvé à 15 m, inconscient. Deux SMUR, transport vers un déchocage.',
+        flash: 'Tonneaux, deux victimes dont une éjectée inconsciente. Demande deux SMUR.',
+        prevenir: ['SP'],
+        autres: '… (des gémissements… une respiration rapide) … j\'ai mal…',
+        victimes: [
+          { label: 'conducteur, 24 ans', grave: true },
+          { label: 'passager éjecté, 22 ans', bilan: 'Homme de 22 ans éjecté, inconscient, Glasgow 6, anisocorie, TA 90/50. Intubation, transport médicalisé vers le déchocage.', flash: 'Passager éjecté, Glasgow 6. Demande SMUR.', grave: true, motif: 'AVP03' },
+        ],
+        r: {
+          quoi: '… la voiture… elle s\'est retournée… mon copain… je le vois plus…',
+          conscient: 'Oui… je… j\'ai mal…', respire: 'J\'ai… du mal… à respirer…',
+          douleur: 'La poitrine… et l\'épaule…', douleur_ou: 'Le thorax… l\'épaule gauche…',
+          nb_victimes: 'On était deux… mon copain… il était à côté… il est plus là…',
+          se_lever: 'Je suis… à l\'envers… je peux pas sortir…', incarcere: 'Je suis coincé… la tête en bas…',
+          sexe: 'Moi c\'est… un homme…', age: 'J\'ai… 24 ans…',
+          cinetique: 'On allait… vite… je sais pas… un virage…',
+        },
+      }),
+      v('malaise-volant', 'Malaise au volant, passagère au téléphone', 'META01', 'P1', {
+        pitch: 'Allô ?! Mon mari a fait un malaise en conduisant, on est sortis de la route doucement… il répond plus bien, il transpire !',
+        ecall: { vehicule: 'Toyota Yaris rouge, hybride', passagers: 2, declenchement: 'automatique', sens: 'direction sud' },
+        bilan: 'Homme de 67 ans diabétique insuliné, malaise au volant avec sortie de route à faible vitesse, pas de traumatisme. Confus, sueurs, glycémie capillaire 0,32 g/L. Resucré par voie orale puis glucagon : récupération complète. Laissé sur place avec sa femme après avis, ou transport aux urgences si récidive.',
+        flash: 'Malaise au volant chez un diabétique, glycémie 0,32 g/L, confus. Resucrage en cours.',
+        r: {
+          quoi: 'Il conduisait, il a commencé à dire n\'importe quoi, il transpirait, et on est partis dans le fossé, tout doucement.',
+          conscient: 'Il a les yeux ouverts, mais il répond à côté.', respire: 'Oui, il respire.',
+          sueurs: 'Oui, il est trempé de sueur !', diabete: 'Oui, il est diabétique, il a de l\'insuline.',
+          sexe: 'C\'est mon mari.', age: 'Il a 67 ans.', nom_patient: 'Jean-Pierre Roux.',
+          traitement: 'De l\'insuline, matin et soir.', mange_boit: 'Il a pas mangé ce midi, on était pressés.',
+          glycemie_mesuree: 'Non, le lecteur est dans la boîte à gants… attendez… 0,32 !',
+          douleur: 'Non, il dit pas qu\'il a mal.', tete: 'Non, on s\'est pas cognés, on roulait doucement.',
+          nb_victimes: 'Non, moi j\'ai rien, c\'est lui.', danger: 'Non, on est dans le fossé, les warnings sont mis.',
+          cinetique: 'Tout doucement, on a juste glissé dans le fossé.', protection: 'Non, les airbags se sont pas ouverts.',
+          oriente: 'Non, il sait plus où on est.',
+        },
+        consignes: { resucrer: 'Il arrive à boire un peu… je lui donne du jus d\'orange qu\'on avait.' },
+      }),
+    ],
+  }),
+];

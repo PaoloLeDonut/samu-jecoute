@@ -144,6 +144,7 @@ const FAMILLES_MOTIFS = [
     m('DIV06', 'Appel destiné aux pompiers ou aux forces de l\'ordre', 'police pompiers'),
     m('DIV07', 'Erreur, appel malveillant', 'canular blague erreur'),
     m('DIV08', 'Autre motif', ''),
+    m('DIV09', 'Carence ambulancière (VSAV)', 'carence ambulance vsav garde'),
   ]],
   ['SSE', 'Situations sanitaires exceptionnelles', [
     m('SSE01', 'Afflux massif de victimes', 'nombreuses victimes amavi'),
@@ -196,6 +197,7 @@ const CONSIGNES = [
   c('medecin_traitant', 'Contacter le médecin traitant', 'Contactez votre médecin traitant pour un rendez-vous, aujourd\'hui ou demain. Rappelez le 15 si ça s\'aggrave.', 'D\'accord, j\'appelle le docteur.'),
   c('mmg', 'Maison médicale de garde', 'Rendez-vous à la maison médicale de garde la plus proche, sans rendez-vous, ce soir. Rappelez le 15 si ça s\'aggrave.', 'D\'accord, on y va.'),
   c('accueil', 'Préparer l\'accueil des secours', 'Ouvrez la porte, allumez la lumière, attachez les animaux et envoyez quelqu\'un accueillir les secours.', 'D\'accord, je m\'en occupe.'),
+  c('delai_secours', 'Donner le délai d\'arrivée des secours', 'Les secours sont en route, ils arrivent dans quelques minutes.', 'D\'accord… merci.'),
   c('raccrocher', 'Je vous laisse raccrocher', 'Bien, c\'est noté, on s\'occupe de vous. Je vous laisse raccrocher ; si quoi que ce soit change, vous rappelez le 15 tout de suite.', 'D\'accord, merci beaucoup. Au revoir.'),
   c('surveiller', 'Surveiller, rappeler si aggravation', 'Restez à côté, surveillez-la, et rappelez le 15 immédiatement si ça s\'aggrave.', 'D\'accord, je vous rappelle si besoin.'),
   c('code_tapes', 'Code oui / non (taper)', 'Si vous ne pouvez pas parler, tapez sur le téléphone : un coup pour dire oui, deux coups pour dire non. Je vais vous poser des questions simples.', 'Euh… je peux parler, vous savez.'),

@@ -17,6 +17,7 @@ const ONGLETS_DOSSIER = [
       { champ: 'circonstances.commune', label: 'Commune', type: 'commune' },
       { champ: 'circonstances.nbVictimes', label: 'Nombre de victimes', type: 'texte' },
       { champ: 'circonstances.adresse', label: 'Adresse', type: 'adresse', large: true },
+      { champ: 'regulation.carence', label: 'Carence ambulancière', type: 'liste', liste: 'CARENCES' },
       { champ: 'regulation.resume', label: 'Résumé / circonstances', type: 'zone', large: true },
     ],
   },
@@ -80,6 +81,7 @@ function dossierVide({ telephone = '' } = {}) {
   d.appelant.provenance = 'Ligne 15';
   d.patient.ageUnite = 'ans';
   d.circonstances.nbVictimes = '1';
+  d.regulation.carence = 'Non';
   return d;
 }
 

@@ -607,7 +607,7 @@ test('VSAV : une partie indisponible dans chaque caserne, au moins un disponible
 });
 
 test('rotation des moyens : ASSU et VSAV changent de disponibilité', () => {
-  let t = 0;
+  let t = new Date(2026, 11, 10, 9, 0).getTime(); // de jour : garde ambulancière complète
   let graine = 1;
   const random = () => ((graine = (graine * 16807) % 2147483647) / 2147483647);
   const engine = new GameEngine({ now: () => t, random, schedule: () => {}, premierAppelMs: 1e12 });
@@ -1685,4 +1685,253 @@ test('réglages : passer d\'ARM à médecin régulateur pendant la partie (pas p
   assert.strictEqual(op.fonction, 'ARM');
   assert.match(op.poste, /^ARM-/);
   void appel;
+});
+
+test('urgences saturées : le VSAV attend un brancard 10 à 20 min avant de repartir', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, saturation: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  const v = engine.trouverVehicule('VSAV_200');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(v.mission.arriveeA - engine.now() + 76000);
+  const flash = dossier.bilans.find((b) => b.type === 'flash');
+  engine.dispatch('local', { type: 'REFUSER_SMUR', dossierId: dossier.id, bilanId: flash.id });
+  avancer(20000);
+  engine.dispatch('local', { type: 'ORIENTER', vehiculeId: v.id, hopitalId: 'CHU_LAP' });
+  avancer(v.mission.arriveeA - engine.now() + 1000);
+  assert.strictEqual(v.statut, 'hopital');
+  assert.ok(v.mission.brancard, 'bloqué faute de brancard');
+  assert.ok(dossier.journal.some((j) => /pas de brancard/.test(j.texte)));
+  avancer(200000);
+  assert.strictEqual(v.statut, 'hopital', 'toujours bloqué après la transmission habituelle');
+  avancer(10 * 60000 * 0.5);
+  assert.strictEqual(v.statut, 'retour');
+  assert.ok(dossier.journal.some((j) => /brancard récupéré/.test(j.texte)));
+});
+
+test('urgences saturées : jamais pour une ASSU accompagnée d\'une équipe médicale, ni pour un VLM', () => {
+  const { engine } = creer({ premierAppelMs: 1e12, saturation: true });
+  const { dossier } = decrocher(engine);
+  const h = require('../src/shared/hopitaux').HOPITAUX.find((x) => x.id === 'CHU_LAP');
+  const vsav = engine.trouverVehicule('VSAV_200');
+  const vlm = engine.trouverVehicule('VLM_LUNEL');
+  for (const x of [vsav, vlm]) {
+    Object.assign(x, { statut: 'transport', dossierId: dossier.id, mission: { dossierId: dossier.id, hopitalId: 'CHU_LAP', finA: 0 } });
+    dossier.moyens.push({ vehiculeId: x.id, nom: x.nom, type: x.type, victimeId: null });
+  }
+  assert.strictEqual(engine.bloquerBrancard(vlm, dossier, h), false, 'VLM : jamais');
+  assert.strictEqual(engine.bloquerBrancard(vsav, dossier, h), false, 'le SMUR arrive avec : patient prioritaire');
+  vlm.mission.hopitalId = 'CHU_GDC';
+  assert.strictEqual(engine.bloquerBrancard(vsav, dossier, h), true);
+});
+
+const tirageCarence = () => trouverTirage((s, v) => s.lieuType === 'domicile' && v.attendu.priorite === 'P3'
+  && !s.ligne && !s.deja && !s.soignant && !s.rare && !v.prevenir && !v.tapote && !v.clinique);
+
+test('garde ambulancière de nuit : moins d\'ASSU, carence notée ou signalée à la clôture', () => {
+  const { engine } = creer({ premierAppelMs: 1e12, decalageMs: 12 * 3600000 }); // 23 h 45
+  engine.tick();
+  const assu = engine.state.vehicules.filter((v) => v.type === 'ASSU');
+  const secteurs = new Set(assu.map((v) => v.secteur));
+  for (const s of secteurs) {
+    assert.ok(assu.filter((v) => v.secteur === s && v.statut === 'disponible').length <= 1, s);
+  }
+  assert.ok(engine.state.mainCourante.some((l) => /Garde ambulancière de nuit/.test(l.texte)));
+  const { scenario, variante } = tirageCarence();
+  // Sans carence notée : signalé.
+  let { dossier } = decrocher(engine, scenario.id, variante.id);
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.ok(dossier.journal.some((j) => /⚠.*carence ambulancière non notée/.test(j.texte)));
+  // Carence notée dans le dossier.
+  ({ dossier } = decrocher(engine, scenario.id, variante.id));
+  assert.strictEqual(dossier.regulation.carence, 'Non');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.carence', valeur: 'Oui — VSAV en carence' });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.ok(dossier.journal.some((j) => /Carence ambulancière notée/.test(j.texte)));
+  assert.ok(!dossier.journal.some((j) => /⚠/.test(j.texte)));
+  const { MOTIFS } = require('../src/shared/catalog');
+  assert.ok(MOTIFS.some((m) => /^DIV09 .*Carence/.test(m)));
+});
+
+test('relance : l\'appelant rappelle quand les secours tardent ; l\'ARM donne le délai', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, relances: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_228' }); // Agde, loin de Lunel
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.ok(dossier.relance);
+  avancer(dossier.relance.a - engine.now() + 1000);
+  const rappel = engine.state.appels.find((a) => a.relance);
+  assert.ok(rappel, 'rappel de relance');
+  assert.strictEqual(rappel.type, 'rappel');
+  assert.match(rappel.pitch, /minutes/);
+  assert.ok(dossier.journal.some((j) => /Rappel de relance/.test(j.texte)));
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(2000);
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'delai_secours' });
+  const dit = rappel.dialogue.filter((l) => l.qui !== 'APPELANT' && l.qui !== 'SYSTEME').pop().texte;
+  assert.match(dit, /arrivent dans/);
+  avancer(5000);
+  assert.notStrictEqual(rappel.humeur, 'agace');
+});
+
+test('départ réflexe : le CODIS engage un VSAV sans appel au 15, le bilan arrive au CRRA', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const tirage = trouverTirage((s, v) => GameEngine.estDepartReflexe(s, v) && v.attendu.priorite === 'P2');
+  const dossier = engine.genererDepartReflexe(tirage);
+  assert.ok(dossier);
+  assert.deepStrictEqual(dossier.appelIds, []);
+  assert.ok(dossier.departReflexe);
+  assert.match(dossier.appelant.provenance, /CTA-CODIS/);
+  assert.ok(dossier.localisation);
+  const m = dossier.moyens[0];
+  assert.strictEqual(m.type, 'VSAV');
+  assert.ok(m.parPartenaire);
+  assert.ok(engine.state.notifications.some((n) => /Départ réflexe/.test(n.texte)));
+  assert.strictEqual(engine.state.appels.length, 0, 'aucun appel');
+  const v = engine.trouverVehicule(m.vehiculeId);
+  avancer(v.mission.arriveeA - engine.now() + 200000);
+  assert.ok(dossier.bilans.length, 'bilan reçu');
+  engine.dispatch('local', { type: 'ORIENTER', vehiculeId: v.id, hopitalId: 'CHU_LAP' });
+  assert.strictEqual(v.statut, 'transport');
+});
+
+test('ECG télétransmis : le VSAV envoie le tracé, le régulateur le lit (alerte cathétérisme)', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'Doc', prenom: 'Mr', fonction: 'MR' });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  const v = engine.trouverVehicule('VSAV_200');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(v.mission.arriveeA - engine.now() + 76000);
+  const b = dossier.bilans.find((x) => x.ecg);
+  assert.ok(b, 'ECG joint au premier bilan');
+  assert.strictEqual(b.ecg.trace, 'st_inf');
+  assert.doesNotMatch(b.texte, /sus-décalage/, 'les secouristes ne posent pas le diagnostic');
+  assert.match(b.texte, /télétransmis/);
+  engine.dispatch('local', { type: 'LIRE_ECG', dossierId: dossier.id, bilanId: b.id, lecture: 'st' });
+  assert.strictEqual(b.ecg.lecture, null, 'l\'ARM ne lit pas l\'ECG');
+  engine.dispatch('mr', { type: 'LIRE_ECG', dossierId: dossier.id, bilanId: b.id, lecture: 'st' });
+  assert.ok(b.ecg.juste);
+  assert.ok(dossier.alerteCathe);
+  assert.ok(dossier.journal.some((j) => /Alerte cathétérisme/.test(j.texte)));
+  assert.strictEqual(GameEngine.ecgDuBilan('ECG : BAV de haut degré'), 'bav');
+  assert.strictEqual(GameEngine.ecgDuBilan('sus-décalage ST en antérieur'), 'st_ant');
+});
+
+test('ECG : une mauvaise lecture est relevée ; pas d\'ECG quand un SMUR est engagé', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'Doc', prenom: 'Mr', fonction: 'MR' });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  const v = engine.trouverVehicule('VSAV_200');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(v.mission.arriveeA - engine.now() + 76000);
+  const b = dossier.bilans.find((x) => x.ecg);
+  engine.dispatch('mr', { type: 'LIRE_ECG', dossierId: dossier.id, bilanId: b.id, lecture: 'normal' });
+  assert.strictEqual(b.ecg.juste, false);
+  assert.ok(dossier.journal.some((j) => /⚠ ECG mal interprété.*inférieur/.test(j.texte)));
+  const r2 = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, r2.dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(600000);
+  assert.ok(r2.dossier.bilans.length);
+  assert.ok(!r2.dossier.bilans.some((x) => x.ecg), 'le SMUR fait son propre ECG');
+});
+
+test('filières : centre des brûlés, caisson hyperbare, alertes nommées', () => {
+  const lits = require('../src/shared/lits');
+  const { HOPITAUX } = require('../src/shared/hopitaux');
+  assert.strictEqual(lits.filiere({ motif: 'CIRC01 - Brûlure grave', priorite: 'P1', grave: true, age: 40 }), 'BRULES');
+  assert.strictEqual(lits.filiere({ motif: 'TOX02 - CO', priorite: 'P1', grave: true, age: 40 }), 'CAISSON');
+  assert.strictEqual(lits.filiere({ motif: 'TOX02 - CO', priorite: 'P2', grave: false, age: 40 }), null, 'CO sans critère : urgences');
+  assert.strictEqual(lits.filiere({ motif: 'DIV08', priorite: 'P3', grave: false, age: 40, force: 'CATHE' }), 'USIC');
+  assert.strictEqual(lits.verite('BRULES', { bilan: 'brûlures 25 % dont le visage' }), 'grave');
+  assert.strictEqual(lits.verite('BRULES', { bilan: 'brûlure 4 % de la main' }), 'limitee');
+  assert.strictEqual(lits.verite('CAISSON', { bilan: 'perte de connaissance initiale, HbCO 30 %' }), 'criteres');
+  assert.strictEqual(lits.verite('CAISSON', { bilan: 'céphalées, pas de perte de connaissance' }), 'aucun');
+  assert.ok(HOPITAUX.find((h) => h.id === 'CHU_LAP').services.includes('BRULES'));
+  assert.ok(HOPITAUX.filter((h) => h.services.includes('CAISSON')).length >= 2);
+  for (const f of Object.values(lits.FILIERES).filter((x) => ['USIC', 'UNV', 'DECHOC', 'BRULES', 'CAISSON'].includes(x.service))) {
+    assert.ok(f.alerte && f.criteres, f.service);
+  }
+});
+
+const decrocherTirage = (engine, scenarioId, varianteId) => {
+  engine.genererAppel(trouverTirage((s, v) => s.id === scenarioId && v.id === varianteId));
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('local');
+  return { appel, dossier: engine.trouverDossier(appel.dossierId) };
+};
+
+test('eCall : données du véhicule, position GPS précise, souvent personne au bout du fil', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel, dossier } = decrocherTirage(engine, 'ecall', 'silence');
+  assert.strictEqual(appel.telephone, 'eCall 112');
+  const sys = appel.dialogue.find((l) => l.qui === 'SYSTEME');
+  assert.match(sys.texte, /FLUX eCALL.*automatique/);
+  assert.match(sys.texte, /Position GPS : \d+\.\d{5}, \d+\.\d{5}/);
+  assert.match(sys.texte, /Occupants.*1/);
+  assert.strictEqual(dossier.localisation.precision, 'adresse');
+  assert.strictEqual(dossier.appelant.provenance, 'Flux data eCall');
+  avancer(2000);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'age' });
+  avancer(3000);
+  assert.match(appel.dialogue.filter((l) => l.qui === 'APPELANT').pop().texte, /personne ne répond/);
+});
+
+test('conférence à trois : le centre antipoison parle à l\'appelant et donne son avis', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel, dossier } = decrocherTirage(engine, 'intox-cap', 'produit-menager');
+  avancer(2000);
+  engine.dispatch('local', { type: 'CONFERENCE', partenaire: 'CAP' });
+  assert.strictEqual(appel.conference, 'CAP');
+  assert.ok(appel.dialogue.some((l) => l.qui === 'SYSTEME' && /Conférence à trois/.test(l.texte)));
+  engine.dispatch('local', { type: 'CONFERENCE', partenaire: 'SP' });
+  assert.match(engine.state.operateurs.local.message.texte, /déjà en cours/);
+  avancer(40000);
+  const partenaire = appel.dialogue.filter((l) => l.qui === 'PARTENAIRE');
+  assert.ok(partenaire.length >= 2);
+  assert.strictEqual(partenaire[0].nom, 'CENTRE ANTIPOISON');
+  assert.match(partenaire.pop().texte, /pas vomir/);
+  assert.strictEqual(appel.conference, null);
+  assert.match(dossier.avisCap, /faible toxicité/);
+  assert.ok(dossier.journal.some((j) => /Avis du centre antipoison/.test(j.texte)));
+});
+
+test('conférence à trois : les pompiers engagent leurs moyens ; oubli relevé à la clôture', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  let { dossier } = decrocherTirage(engine, 'conference-secours', 'fumee-escalier');
+  avancer(2000);
+  engine.dispatch('local', { type: 'CONFERENCE', partenaire: 'SP' });
+  avancer(40000);
+  assert.ok(dossier.prevenus && dossier.prevenus.SP, 'SP prévenus par la conférence');
+  avancer(10000);
+  assert.ok(dossier.prevenus.SP.repondu);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  ({ dossier } = decrocherTirage(engine, 'intox-cap', 'champignons'));
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.ok(dossier.journal.some((j) => /⚠.*conférence à trois avec le centre antipoison/.test(j.texte)));
+});
+
+test('grands événements : le lieu de la variante est imposé (Feria, Mosson)', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocherTirage(engine, 'dps-bilan', 'mosson-douleur-thoracique');
+  assert.strictEqual(appel.lieu.commune, 'Montpellier');
+  assert.match(appel.lieu.adresse, /Mosson/);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  const r = decrocherTirage(engine, 'feria-public', 'ami-ivre');
+  assert.strictEqual(r.appel.lieu.commune, 'Béziers');
 });

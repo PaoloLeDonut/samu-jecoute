@@ -5,7 +5,7 @@
 // REA (réanimation).
 
 const HOPITAUX = [
-  { id: 'CHU_LAP', nom: 'CHU Montpellier — Lapeyronie', court: 'CHU Lapeyronie', commune: 'Montpellier', lat: 43.6317, lon: 3.8519, type: 'CHU', services: ['SAU', 'DECHOC', 'REA', 'USIC'] },
+  { id: 'CHU_LAP', nom: 'CHU Montpellier — Lapeyronie', court: 'CHU Lapeyronie', commune: 'Montpellier', lat: 43.6317, lon: 3.8519, type: 'CHU', services: ['SAU', 'DECHOC', 'REA', 'USIC', 'BRULES'] },
   { id: 'CHU_GDC', nom: 'CHU Montpellier — Gui de Chauliac', court: 'CHU Gui de Chauliac', commune: 'Montpellier', lat: 43.6302, lon: 3.8568, type: 'CHU', services: ['UNV', 'REA'] },
   { id: 'CHU_ADV', nom: 'CHU Montpellier — Arnaud de Villeneuve', court: 'CHU A. de Villeneuve', commune: 'Montpellier', lat: 43.6374, lon: 3.8478, type: 'CHU', services: ['SAU_PED', 'MATER', 'USIC', 'REA'] },
   { id: 'CH_BEZ', nom: 'CH Béziers', court: 'CH Béziers', commune: 'Béziers', lat: 43.3530, lon: 3.2343, type: 'CH', services: ['SAU', 'SAU_PED', 'DECHOC', 'REA', 'USIC', 'UNV', 'MATER'] },
@@ -23,12 +23,17 @@ const HOPITAUX = [
   { id: 'CL_BSO', nom: 'Clinique Beau Soleil', court: 'Cl. Beau Soleil', commune: 'Montpellier', lat: 43.6049, lon: 3.8606, type: 'Clinique', services: [] },
   { id: 'CL_CHA', nom: 'Polyclinique Champeau', court: 'Pcl. Champeau', commune: 'Béziers', lat: 43.3423, lon: 3.2231, type: 'Clinique', services: ['SAU', 'MATER'] },
   { id: 'CL_CAU', nom: 'Clinique Causse', court: 'Cl. Causse', commune: 'Colombiers', lat: 43.3150, lon: 3.1370, type: 'Clinique', services: [] },
+  // Hors département : pas de caisson hyperbare dans l'Hérault, le Gard ou
+  // l'Aveyron ; les plus proches sont à Avignon et à Perpignan (positions
+  // approximatives).
+  { id: 'CL_UV5', nom: 'Polyclinique Urbain V — Avignon (caisson hyperbare)', court: 'Pcl. Urbain V Avignon', commune: 'Avignon', lat: 43.9339, lon: 4.8401, type: 'Clinique', services: ['CAISSON'] },
+  { id: 'CH_PER', nom: 'CH de Perpignan (caisson hyperbare)', court: 'CH Perpignan', commune: 'Perpignan', lat: 42.7086, lon: 2.8822, type: 'CH', services: ['SAU', 'CAISSON'] },
   { id: 'CL_STH', nom: 'Clinique Sainte-Thérèse', court: 'Cl. Sainte-Thérèse', commune: 'Sète', lat: 43.3986, lon: 3.6752, type: 'Clinique', services: ['SAU'] },
 ];
 
 const LIBELLES_SERVICES = {
   SAU: 'Urgences', SAU_PED: 'Urg. pédiatriques', DECHOC: 'Déchocage', USIC: 'USIC',
-  UNV: 'UNV', MATER: 'Maternité', REA: 'Réanimation',
+  UNV: 'UNV', MATER: 'Maternité', REA: 'Réanimation', BRULES: 'Centre des brûlés', CAISSON: 'Caisson hyperbare',
 };
 
 module.exports = { HOPITAUX, LIBELLES_SERVICES };

@@ -1,5 +1,5 @@
 // Fenêtre 1 : prise d'appel (dialogue, dossier, interrogatoire, moyens).
-/* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
@@ -131,7 +131,7 @@ function rendu(nouvelEtat, evenement) {
   if (evenement && evenement.type === 'INTERRUPTION' && appel && evenement.appelId === appel.id) alarme();
 
   renduBarre(appel);
-  majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel));
+  majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel, appel || null));
   $('decisions').hidden = !estMR(etat);
   majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
   renduDialogue(appel);
@@ -295,7 +295,7 @@ function renduMoyens(dossier) {
 
   majHTML(ui.moyens, lignes.slice(0, 150).map(({ v, ici, engageable, delai, km }) => {
     let action = '';
-    let statut = LIBELLES_STATUT_VEHICULE[v.statut];
+    let statut = libelleStatutVehicule(v);
     if (v.raison && v.statut === 'indisponible') statut += ` (${v.raison.split(' :')[0].split(',')[0].toUpperCase()})`;
     let arrivee = delai != null ? `${Math.round(delai / 60000)} min` : '';
     if (ici) {

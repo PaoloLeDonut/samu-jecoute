@@ -1,5 +1,5 @@
 // Fenêtre 2 : tableau de suivi (dossiers par onglet, moyens, fil des appels).
-/* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    creerCarte, htmlBilans, majHTMLOrientation, gererClicBilan, familleMoyen,
    LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE, estMR, libelleStatutAppel */
 
@@ -146,7 +146,7 @@ function rendu(etat) {
         .filter((m) => !m.libereA)
         .map((m) => {
           const v = vehiculesParId.get(m.vehiculeId);
-          return `${echapper(m.nom)}${v ? ` <i>(${LIBELLES_STATUT_VEHICULE[v.statut].toLowerCase()})</i>` : ''}`;
+          return `${echapper(m.nom)}${v ? ` <i>(${libelleStatutVehicule(v).toLowerCase()})</i>` : ''}`;
         }).join(', ');
 
       let specifiques;
@@ -200,7 +200,7 @@ function rendu(etat) {
       <td>${echapper(v.nom)}</td>
       <td>${echapper(v.type)}</td>
       <td>${echapper(v.base)}</td>
-      <td><span class="statut-vehicule ${v.statut}" title="${echapper(v.raison || '')}">${LIBELLES_STATUT_VEHICULE[v.statut]}${v.raison && v.statut === 'indisponible' ? ` — ${echapper(v.raison)}` : ''}</span></td>
+      <td><span class="statut-vehicule ${v.statut}" title="${echapper(v.raison || '')}">${libelleStatutVehicule(v)}${v.raison && v.statut === 'indisponible' ? ` — ${echapper(v.raison)}` : ''}</span></td>
       <td class="mono">${!libre && v.depuisA ? formatDuree(now - v.depuisA) : '—'}</td>
       <td class="mono">${dossier ? echapper(dossier.numero) : '—'}</td>
       <td class="cellule-action">${libre ? '' : `<button class="btn btn-petit" data-radio="${v.id}" title="Appel radio : « Où en êtes-vous ? »">📻</button> <button class="btn btn-petit" data-liberer="${v.id}" title="Désengager : le moyen rentre à sa base">Libérer</button>`}</td>
@@ -270,7 +270,7 @@ function renduRadio(etat) {
   const valeur = select.value;
   if (document.activeElement !== select) {
     majHTML(select, engages.length
-      ? engages.map((v) => `<option value="${v.id}">${echapper(v.nom)} — ${LIBELLES_STATUT_VEHICULE[v.statut]}</option>`).join('')
+      ? engages.map((v) => `<option value="${v.id}">${echapper(v.nom)} — ${libelleStatutVehicule(v)}</option>`).join('')
       : '<option value="">Aucun moyen en mission</option>');
     if (engages.some((v) => v.id === valeur)) select.value = valeur;
   }

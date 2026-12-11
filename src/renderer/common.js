@@ -52,6 +52,9 @@ const LIBELLES_STATUT_VEHICULE = {
   hopital: 'À L\'HÔPITAL',
   retour: 'RETOUR BASE',
 };
+// Libellé du statut d'un moyen (équipage bloqué faute de brancard aux urgences).
+const libelleStatutVehicule = (v) => (v.statut === 'hopital' && v.mission && v.mission.brancard
+  ? 'BLOQUÉ — BRANCARD' : LIBELLES_STATUT_VEHICULE[v.statut]);
 const STATUTS_ENGAGEABLES = ['disponible', 'retour'];
 const STATUTS_EN_MOUVEMENT = ['en_route', 'transport', 'retour'];
 
@@ -480,6 +483,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
           ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
         <div class="texte-bilan">${echapper(b.texte)}</div>
+        ${b.ecg ? htmlEcg(d, b) : ''}
         ${flash && !b.traite ? '<div class="consigne-bilan"><b>Demande de renfort SMUR :</b> engagez un VLM, une AR ou un VLSM (le bilan disparaîtra et c\'est l\'équipe médicale qui demandera l\'orientation), ou refusez le renfort.</div>' : ''}
         ${b.suite ? `<div class="suite-bilan">→ ${echapper(b.suite)}</div>` : ''}
         ${orientations.get(b.id) || ''}
@@ -487,6 +491,93 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
     }
   }
   return blocs.join('') || '<div class="vide-bilans">Aucun bilan en attente.</div>';
+}
+
+// ---- ECG télétransmis -------------------------------------------------------
+
+/** Petit générateur pseudo-aléatoire reproductible (même tracé à chaque rendu). */
+function aleaEcg(graine) {
+  let x = 0;
+  for (const c of String(graine)) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
+  return () => ((x = (x * 16807) % 2147483647) / 2147483647);
+}
+
+/**
+ * Tracé ECG en SVG : 4 dérivations (DII, aVF, V2, V4) sur 5 secondes.
+ * @param {string} trace normal | st_ant | st_inf | bav | fa | tv
+ */
+function svgEcg(trace, graine = 'ecg') {
+  const alea = aleaEcg(`${graine}${trace}`);
+  const L = 520; const HT = 62; const PX_S = 100; const PX_MV = 22; const duree = L / PX_S;
+  const g = (t, c, sd, a) => a * Math.exp(-((t - c) ** 2) / (2 * sd * sd));
+  // Profil de chaque dérivation : amplitudes P, R, S, T et décalage ST (mV).
+  const ST = {
+    st_inf: { DII: 0.38, aVF: 0.45, V2: -0.2, V4: -0.05 },
+    st_ant: { DII: 0, aVF: -0.12, V2: 0.5, V4: 0.42 },
+  }[trace] || {};
+  const DERIV = {
+    DII: { r: 1.1, s: 0.2, t: 0.3, p: 0.15 }, aVF: { r: 0.8, s: 0.15, t: 0.22, p: 0.12 },
+    V2: { r: 0.45, s: 1.1, t: 0.35, p: 0.08 }, V4: { r: 1.3, s: 0.35, t: 0.4, p: 0.1 },
+  };
+  // Instants des QRS et des ondes P selon le rythme.
+  const qrs = []; const ondesP = [];
+  if (trace === 'fa') {
+    for (let t = 0.1; t < duree; t += 0.38 + alea() * 0.42) qrs.push(t);
+  } else if (trace === 'tv') {
+    for (let t = 0.05; t < duree; t += 0.32) qrs.push(t);
+  } else if (trace === 'bav') {
+    for (let t = 0.05; t < duree; t += 0.72) ondesP.push(t);
+    for (let t = 0.5; t < duree; t += 1.55) qrs.push(t);
+  } else {
+    for (let t = 0.05; t < duree; t += 0.8) { ondesP.push(t); qrs.push(t + 0.16); }
+  }
+  const large = trace === 'tv' || trace === 'bav';
+  const valeur = (d, t) => {
+    const k = DERIV[d];
+    let y = 0;
+    for (const p of ondesP) y += g(t, p + 0.04, 0.022, k.p);
+    for (const q of qrs) {
+      const dt = t - q;
+      if (dt < -0.1 || dt > 0.6) continue;
+      if (trace === 'tv') {
+        y += g(dt, 0.06, 0.035, k.r * 1.3) - g(dt, 0.16, 0.04, k.s * 1.2) - g(dt, 0.24, 0.05, k.t * 1.2);
+        continue;
+      }
+      const l = large ? 1.8 : 1;
+      y += g(dt, 0.01, 0.007 * l, -0.08) + g(dt, 0.03, 0.011 * l, k.r) + g(dt, 0.055 * l, 0.011 * l, -k.s);
+      const st = ST[d] || 0;
+      // Segment ST (plateau) puis onde T, d'autant plus ample que le ST est sus-décalé.
+      if (dt > 0.062 * l && dt < 0.3) y += st * Math.min(1, (dt - 0.062 * l) / 0.015);
+      y += g(dt, 0.3, 0.05, k.t + Math.max(0, st) * 0.8) + (dt >= 0.3 ? st * Math.exp(-((dt - 0.3) ** 2) / 0.004) : 0);
+    }
+    if (trace === 'fa') y += 0.05 * Math.sin(t * 2 * Math.PI * 6.3) + 0.03 * Math.sin(t * 2 * Math.PI * 8.9);
+    return y;
+  };
+  const lignes = Object.keys(DERIV).map((d, i) => {
+    const base = i * HT + HT * 0.62;
+    const pts = [];
+    for (let x = 0; x <= L; x += 1.5) pts.push(`${x.toFixed(1)},${(base - valeur(d, x / PX_S) * PX_MV).toFixed(1)}`);
+    return `<text x="4" y="${i * HT + 12}" class="ecg-label">${d}</text><polyline points="${pts.join(' ')}" class="ecg-trace"/>`;
+  }).join('');
+  const H = HT * 4;
+  // Identifiants propres à chaque tracé (un motif d'un autre tracé masqué ne s'afficherait pas).
+  const id = `ecg-${String(graine).replace(/[^\w-]/g, '')}-${trace}`;
+  return `<svg class="ecg-svg" viewBox="0 0 ${L} ${H}" width="${L}" height="${H}" role="img" aria-label="ECG télétransmis">
+    <defs><pattern id="${id}-p" width="4.4" height="4.4" patternUnits="userSpaceOnUse"><path d="M4.4 0V4.4H0" fill="none" class="ecg-grille-fine"/></pattern>
+    <pattern id="${id}-g" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="url(#${id}-p)"/><path d="M22 0V22H0" fill="none" class="ecg-grille"/></pattern></defs>
+    <rect width="${L}" height="${H}" fill="#fff8f8"/><rect width="${L}" height="${H}" fill="url(#${id}-g)" class="ecg-fond"/>${lignes}</svg>`;
+}
+
+/** ECG joint à un bilan : tracé, et lecture par le médecin régulateur. */
+function htmlEcg(d, b) {
+  const e = b.ecg;
+  const LIB = { normal: 'ECG sans anomalie aiguë', st: 'Sus-décalage ST', rythme: 'Trouble du rythme / de la conduction' };
+  const lecture = e.lecture
+    ? `<div class="ecg-lecture ${e.juste ? 'juste' : 'fausse'}">Lu par ${echapper(e.luPar || '')} : <b>${LIB[e.lecture]}</b></div>`
+    : `<div class="ecg-boutons">Lecture du régulateur :
+        ${['normal', 'st', 'rythme'].map((l) => `<button type="button" class="btn btn-petit" data-lire-ecg="${l}" data-ecg-bilan="${b.id}" data-ecg-dossier="${d.id}">${LIB[l]}</button>`).join('')}</div>`;
+  return `<details class="ecg" ${e.lecture ? '' : 'open'}><summary>📈 ECG télétransmis (12 dérivations, 25 mm/s, 10 mm/mV)</summary>
+    ${svgEcg(e.trace, b.id)}${lecture}</details>`;
 }
 
 /** Comme majHTML, mais conserve les hôpitaux déjà sélectionnés dans les listes. */
@@ -513,6 +604,10 @@ function majHTMLOrientation(el, html) {
 
 /** Traite les clics sur les boutons d'orientation et de bilan. Renvoie true si traité. */
 function gererClicBilan(b) {
+  if (b.dataset.lireEcg) {
+    window.samu.dispatch({ type: 'LIRE_ECG', dossierId: b.dataset.ecgDossier, bilanId: b.dataset.ecgBilan, lecture: b.dataset.lireEcg });
+    return true;
+  }
   if (b.dataset.orienter) {
     const bloc = b.closest('[data-orientation]');
     const option = bloc.querySelector('[data-smur-transporte]');
@@ -691,7 +786,7 @@ const ETATS_CITOYENS = {
  * @param {object|null} d dossier (null : boutons inactifs)
  * @param {boolean} [actif] boutons utilisables
  */
-function htmlPartenaires(d, actif = true) {
+function htmlPartenaires(d, actif = true, appel = null) {
   const p = (d && d.prevenus) || {};
   const ok = !!d && actif && d.statut !== 'termine';
   const bouton = (service, libelle, fait) => `<button type="button" class="btn btn-partenaire ${fait ? 'fait' : ''}"
@@ -702,10 +797,27 @@ function htmlPartenaires(d, actif = true) {
     <button type="button" class="btn btn-partenaire btn-citoyens ${c ? `fait ${c.statut}` : ''}" data-citoyens ${d ? `data-dossier-cible="${d.id}"` : ''}
       ${ok && !c ? '' : 'disabled'} title="Alerter les citoyens sauveteurs proches (application SAUV Life / Staying Alive) : utile en cas d'arrêt cardiaque">${c ? ETATS_CITOYENS[c.statut] : 'Alerter SAUV Life'}</button>
     <button type="button" class="btn btn-partenaire btn-novi ${d && d.noviDeclareA ? 'fait' : ''}" data-novi ${d ? `data-dossier-cible="${d.id}"` : ''}
-      ${ok && !(d && d.noviDeclareA) ? '' : 'disabled'} title="Déclencher le plan NOVI (nombreuses victimes) : DSM, PMA, alerte des hôpitaux">${d && d.noviDeclareA ? 'NOVI ✔' : 'Plan NOVI'}</button>`;
+      ${ok && !(d && d.noviDeclareA) ? '' : 'disabled'} title="Déclencher le plan NOVI (nombreuses victimes) : DSM, PMA, alerte des hôpitaux">${d && d.noviDeclareA ? 'NOVI ✔' : 'Plan NOVI'}</button>
+    ${appel ? htmlConference(d, appel) : ''}`;
+}
+
+/** Conférence à trois : mettre l'appelant en ligne avec le CAP, les SP ou la police. */
+function htmlConference(d, appel) {
+  const faites = (d && d.conferences) || [];
+  const enCours = appel.conference;
+  const bouton = (p, libelle, titre) => `<button type="button" class="btn btn-partenaire btn-conference ${faites.includes(p) ? 'fait' : ''} ${enCours === p ? 'en-cours' : ''}"
+    data-conference="${p}" ${enCours || faites.includes(p) || appel.statut !== 'prise_en_charge' ? 'disabled' : ''} title="${titre}">${libelle}${faites.includes(p) && enCours !== p ? ' ✔' : ''}</button>`;
+  return `<span class="groupe-conference" title="Conférence à trois : l'appelant reste en ligne">☎ Conf. à 3 :
+    ${bouton('CAP', 'CAP', 'Mettre l\'appelant en relation avec le centre antipoison')}
+    ${bouton('SP', 'SP', 'Mettre l\'appelant en relation avec le CTA-CODIS (pompiers)')}
+    ${bouton('FDO', 'PN/GN', 'Mettre l\'appelant en relation avec la police ou la gendarmerie')}</span>`;
 }
 
 function gererClicPartenaires(b) {
+  if (b.dataset.conference) {
+    window.samu.dispatch({ type: 'CONFERENCE', partenaire: b.dataset.conference });
+    return true;
+  }
   if (b.dataset.prevenir) {
     window.samu.dispatch({ type: 'PREVENIR', service: b.dataset.prevenir, dossierId: b.dataset.dossierCible });
     return true;

@@ -1,6 +1,6 @@
 // Carte de l'Hérault (fond IGN Plan, Géoplateforme) avec les hôpitaux, les
 // moyens et les lieux d'intervention. Utilise Leaflet (vendor/leaflet).
-/* global L, ITINERAIRE, REF, echapper, formatHeure, positionVehicule, familleMoyen, LIBELLES_STATUT_VEHICULE */
+/* global libelleStatutVehicule, L, ITINERAIRE, REF, echapper, formatHeure, positionVehicule, familleMoyen, LIBELLES_STATUT_VEHICULE */
 
 const URL_TUILES_IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
   + '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png'
@@ -106,7 +106,7 @@ function creerCarte(el, { onVehicule = null, onDossier = null, disponibles = tru
         m._cle = cle;
       }
       const arrivee = v.mission && v.mission.arriveeA ? ` — arrivée ${formatHeure(v.mission.arriveeA)}` : '';
-      const infos = `<b>${echapper(v.nom)}</b> (${echapper(v.type)})<br>${echapper(v.base)}<br>${LIBELLES_STATUT_VEHICULE[v.statut]}${arrivee}`;
+      const infos = `<b>${echapper(v.nom)}</b> (${echapper(v.type)})<br>${echapper(v.base)}<br>${libelleStatutVehicule(v)}${arrivee}`;
       if (m._infos !== infos) {
         m.unbindTooltip().bindTooltip(infos);
         m._infos = infos;
