@@ -111,7 +111,7 @@ function initialiser() {
     },
   });
   $('formulaire').addEventListener('submit', (e) => e.preventDefault());
-  ongletPatient = brancherOngletPatient($('formulaire'));
+  ongletPatient = brancherOngletPatient($('formulaire'), formulaire);
 
   questions = creerQuestions(
     $('questions'),

@@ -119,8 +119,7 @@ function creerFormulaire(conteneur, catalog, {
       <div class="motif-liste enfonce" hidden></div>
     </div>`;
 
-  const champHTML = (c) => {
-    const attrs = `data-champ="${c.champ}"`;
+  const champHTML = (c, attrs = `data-champ="${c.champ}"`) => {
     let entree;
     switch (c.type) {
       case 'zone':
@@ -167,7 +166,7 @@ function creerFormulaire(conteneur, catalog, {
       ${catalog.ONGLETS_DOSSIER.map((o) => `
         <div class="page-onglet" data-page="${o.id}">
           ${o.id === 'recap' ? '<div class="synthese"></div>' : ''}
-          ${o.id === 'patient' ? '<div class="barre-patient"></div>' : ''}
+          ${o.id === 'patient' ? '<div class="barre-patient" data-victime="V1"></div>' : ''}
           <div class="grille-champs">${o.champs.map(champHTML).join('')}</div>
         </div>`).join('')}
     </div>`;
@@ -318,6 +317,7 @@ function creerFormulaire(conteneur, catalog, {
       actif = oui;
       conteneur.classList.toggle('inactif', !oui);
       champs().forEach((el) => { el.disabled = !oui; });
+      conteneur.querySelectorAll('[data-champ-patient]').forEach((el) => { el.disabled = !oui; });
     },
     /** Valeurs actuelles de tous les champs. */
     valeurs() {
@@ -337,6 +337,63 @@ function creerFormulaire(conteneur, catalog, {
       if (el && el._html !== html) { el.innerHTML = html; el._html = html; }
     },
     afficherOnglet,
+    /**
+     * Plusieurs patients : un onglet « Patient N » par victime, à côté de
+     * Récapitulatif, Lieu, Appelant. Le patient 1 garde l'onglet Patient.
+     * @param {Array<{id: string, label?: string}>} victimes
+     */
+    majPatients(victimes) {
+      const n = victimes.length;
+      const ongletP = conteneur.querySelector('.onglets-dossier [data-onglet="patient"]');
+      const pageP = conteneur.querySelector('.page-onglet[data-page="patient"]');
+      if (!ongletP || !pageP) return;
+      ongletP.textContent = n > 1 ? 'Patient 1' : 'Patient';
+      ongletP.title = n > 1 && victimes[0].label ? victimes[0].label : '';
+      const champsPatient = (catalog.ONGLETS_DOSSIER.find((o) => o.id === 'patient') || { champs: [] }).champs;
+      let precedentOnglet = ongletP;
+      let precedentePage = pageP;
+      const voulus = new Set(victimes.slice(1).map((x) => x.id));
+      conteneur.querySelectorAll('[data-onglet^="patient-"], [data-page^="patient-"]').forEach((el) => {
+        const vid = (el.dataset.onglet || el.dataset.page).slice(8);
+        if (!voulus.has(vid)) el.remove();
+      });
+      if (ongletActif.startsWith('patient-') && !voulus.has(ongletActif.slice(8))) afficherOnglet('patient');
+      for (const x of victimes.slice(1)) {
+        let onglet = conteneur.querySelector(`[data-onglet="patient-${x.id}"]`);
+        let page = conteneur.querySelector(`[data-page="patient-${x.id}"]`);
+        if (!onglet) {
+          onglet = document.createElement('button');
+          onglet.type = 'button';
+          onglet.className = 'onglet onglet-victime';
+          onglet.dataset.onglet = `patient-${x.id}`;
+          onglet.textContent = `Patient ${x.id.slice(1)}`;
+          page = document.createElement('div');
+          page.className = 'page-onglet';
+          page.dataset.page = `patient-${x.id}`;
+          page.hidden = true;
+          page.innerHTML = `<div class="barre-patient" data-victime="${x.id}"></div>
+            <div class="grille-champs">${champsPatient.map((c) => champHTML(c,
+    `data-champ-patient="${c.champ.split('.')[1]}" data-victime="${x.id}"`)).join('')}</div>`;
+          page.querySelectorAll('[data-champ-patient]').forEach((el) => {
+            el.disabled = !actif;
+            if (el.dataset.champPatient === 'ageUnite') el.value = 'ans';
+          });
+        }
+        onglet.title = x.label || '';
+        precedentOnglet.after(onglet);
+        precedentePage.after(page);
+        precedentOnglet = onglet;
+        precedentePage = page;
+      }
+    },
+    /** Identité des patients 2, 3… (dossier.patients). */
+    remplirPatients(dossier) {
+      conteneur.querySelectorAll('[data-champ-patient]').forEach((el) => {
+        const p = (dossier && dossier.patients && dossier.patients[el.dataset.victime]) || {};
+        const valeur = p[el.dataset.champPatient] ?? (el.dataset.champPatient === 'ageUnite' ? 'ans' : '');
+        if (document.activeElement !== el && el.value !== valeur) el.value = valeur;
+      });
+    },
     estActif: () => actif,
     ongletActif: () => ongletActif,
   };

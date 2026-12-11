@@ -704,6 +704,8 @@ class GameEngine extends EventEmitter {
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       IGNORER_DEMANDE: () => this.ignorerDemande(operateurId, action.dossierId, action.demandeId),
       SAISIR_FICHE: () => this.saisirFiche(operateurId, action.dossierId, action.victimeId || null, action.champs),
+      SAISIR_PATIENT: () => this.saisirPatient(action.dossierId, action.victimeId, action.champs),
+      AFFECTER_PATIENT: () => this.affecterPatient(operateurId, action.dossierId, action.vehiculeId, action.victimeId),
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
       CONFERENCE: () => this.conference(operateurId, action.partenaire),
       LIRE_ECG: () => this.lireEcg(operateurId, action.dossierId, action.bilanId, action.lecture),
@@ -2940,6 +2942,63 @@ class GameEngine extends EventEmitter {
     fiche.a = this.now();
     dossier.fiches[vid] = fiche;
     this.journal(dossier, `Fiche bilan ${vid === 'V1' ? 'du patient' : `de la victime ${vid.slice(1)}`} complétée (${fiche.par})`);
+    this.changed();
+  }
+
+  /**
+   * Identité d'un patient du dossier : le patient 1 est la section
+   * « patient » du dossier, les suivants sont rangés dans `patients`.
+   */
+  saisirPatient(dossierId, victimeId, champs) {
+    const dossier = this.trouverDossier(dossierId);
+    if (!dossier || !champs || typeof champs !== 'object') return;
+    const vid = /^V\d{1,2}$/.test(String(victimeId || '')) ? victimeId : null;
+    if (!vid) return;
+    if (vid === 'V1') {
+      const prefixes = Object.fromEntries(Object.entries(champs).map(([k, v]) => [`patient.${k}`, v]));
+      this.majDossier(dossierId, prefixes);
+      return;
+    }
+    dossier.patients = dossier.patients || {};
+    const fiche = dossier.patients[vid] || { ageUnite: 'ans' };
+    let modifies = 0;
+    for (const [k, val] of Object.entries(champs)) {
+      if (!CHAMPS_DOSSIER.has(`patient.${k}`)) continue;
+      const texte = String(val ?? '').slice(0, 2000);
+      if (fiche[k] !== texte) { fiche[k] = texte; modifies += 1; }
+    }
+    if (!modifies) return;
+    dossier.patients[vid] = fiche;
+    dossier.modifieA = this.now();
+    this.changed();
+  }
+
+  /**
+   * Rattache un moyen du dossier à l'un de ses patients (onglet « Patient N »).
+   * Sur un dossier à plusieurs victimes simulées, le moyen part s'occuper de
+   * cette victime tant qu'il n'est pas encore sur place auprès d'une autre.
+   */
+  affecterPatient(operateurId, dossierId, vehiculeId, victimeId) {
+    const dossier = this.trouverDossier(dossierId);
+    const v = this.state.vehicules.find((x) => x.id === vehiculeId);
+    if (!dossier || !v || v.dossierId !== dossier.id || !/^V\d{1,2}$/.test(String(victimeId || ''))) return;
+    if (dossier.victimes) {
+      if (!dossier.victimes.some((x) => x.id === victimeId) || !v.mission) return;
+      if (this.victimeDe(v) === victimeId) return;
+      if (![STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE].includes(v.statut)) {
+        this.journal(dossier, `${v.nom} déjà auprès de la victime ${this.victimeDe(v).slice(1)} : affectation refusée`);
+        this.changed();
+        return;
+      }
+      v.mission.victimeId = victimeId;
+      const eng = this.engagement(dossier, v.id);
+      if (eng) eng.victimeId = victimeId;
+    } else {
+      dossier.affectations = dossier.affectations || {};
+      if ((dossier.affectations[v.id] || 'V1') === victimeId) return;
+      dossier.affectations[v.id] = victimeId;
+    }
+    this.journal(dossier, `${v.nom} affecté au patient ${victimeId.slice(1)} (${this.nomOperateur(operateurId)})`);
     this.changed();
   }
 

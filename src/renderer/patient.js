@@ -50,30 +50,32 @@ function victimesDuDossier(d) {
   return Array.from({ length: n }, (_, i) => ({ id: `V${i + 1}`, label: i ? '' : 'patient principal', statut: null, orientation: i ? null : d.orientation, moteur: i === 0 }));
 }
 
+/** Patient auquel un moyen du dossier est rattaché ('V1' par défaut). */
+function patientDuMoyen(d, vehiculeId, etat) {
+  if (d.victimes && d.victimes.length) {
+    const v = etat && etat.vehicules.find((x) => x.id === vehiculeId);
+    return (v && v.mission && v.mission.victimeId) || 'V1';
+  }
+  return (d.affectations && d.affectations[vehiculeId]) || 'V1';
+}
+
 /** Moyens auprès d'une victime (tous les moyens actifs s'il n'y en a qu'une). */
 function moyensDeLaVictime(d, etat, vid) {
-  const actifs = etat.vehicules.filter((v) => v.dossierId === d.id);
-  if (!d.victimes || !d.victimes.length) return vid === 'V1' ? actifs : [];
-  return actifs.filter((v) => (v.mission && v.mission.victimeId) === vid);
+  return etat.vehicules.filter((v) => v.dossierId === d.id && patientDuMoyen(d, v.id, etat) === vid);
 }
 
 /** Bilans reçus pour une victime (les bilans dictés au téléphone et pas encore transmis restent cachés). */
 function bilansDeLaVictime(d, vid, tous = true) {
   const avecVictimes = d.victimes && d.victimes.length;
   return d.bilans.filter((b) => !b.masque && (tous || !b.traite)
-    && (avecVictimes ? (b.victimeId || 'V1') === vid : vid === 'V1'));
+    && (avecVictimes ? (b.victimeId || 'V1') === vid
+      : ((d.affectations && b.vehiculeId && d.affectations[b.vehiculeId]) || 'V1') === vid));
 }
 
 /** Barre de l'onglet Patient : sous-onglets par victime, BILAN, DÉCISION MÉDICALE, moyens auprès d'elle. */
 function htmlBarrePatient(d, etat, vid) {
   if (!d) return '';
   const victimes = victimesDuDossier(d);
-  const onglets = victimes.map((x) => {
-    const aTraiter = bilansDeLaVictime(d, x.id, false).length;
-    const fait = x.statut && x.statut !== 'attente';
-    return `<button type="button" class="onglet-patient ${x.id === vid ? 'actif' : ''} ${aTraiter ? 'a-traiter' : ''} ${fait ? 'fait' : ''}"
-      data-onglet-patient="${x.id}" title="${echapper(x.label || '')}">Patient ${x.id.slice(1)}${aTraiter ? ' ●' : ''}</button>`;
-  }).join('');
   const victime = victimes.find((x) => x.id === vid) || victimes[0];
   const moyens = moyensDeLaVictime(d, etat, victime.id);
   const bilans = bilansDeLaVictime(d, victime.id);
@@ -81,11 +83,18 @@ function htmlBarrePatient(d, etat, vid) {
   const fiche = (d.fiches || {})[victime.id];
   const orientation = victime.orientation || (victime.id === 'V1' && !d.victimes ? d.orientation : null);
   const decision = peutDeciderIci(etat);
-  return `<div class="onglets-patients">${onglets}</div>
-    <div class="resume-patient">
+  // Affecter à ce patient un moyen du dossier rattaché à un autre patient.
+  const autres = victimes.length > 1 ? etat.vehicules.filter((v) => v.dossierId === d.id
+    && patientDuMoyen(d, v.id, etat) !== victime.id) : [];
+  const affecter = autres.length ? `<label class="affecter-patient">Affecter à ce patient :
+      <select data-affecter-patient="${victime.id}"><option value="">— moyen du dossier —</option>
+        ${autres.map((v) => `<option value="${v.id}">${echapper(v.nom)} (patient ${patientDuMoyen(d, v.id, etat).slice(1)}, ${echapper(libelleStatutVehicule(v))})</option>`).join('')}
+      </select></label>` : '';
+  return `<div class="resume-patient">
       <div><b>${echapper(victime.label ? `Patient ${victime.id.slice(1)} — ${victime.label}` : `Patient ${victime.id.slice(1)}`)}</b>
         ${orientation ? ` — <span class="orientation-faite">${echapper(orientation)}</span>` : ''}</div>
-      <div>Moyens : ${moyens.length ? moyens.map((v) => `${echapper(v.nom)} <i>(${echapper(libelleStatutVehicule(v))})</i>`).join(', ') : '<i>aucun moyen auprès de ce patient</i>'}</div>
+      <div>Moyens : ${moyens.length ? moyens.map((v) => `${echapper(v.nom)} <i>(${echapper(libelleStatutVehicule(v))})</i>`).join(', ') : '<i>aucun moyen auprès de ce patient</i>'}
+        ${affecter}</div>
       <div>Bilans : ${bilans.length ? `${bilans.length} reçu${bilans.length > 1 ? 's' : ''}${bilans.some((b) => !b.traite) ? ' — <b class="alerte">à traiter</b>' : ''}` : '<i>aucun</i>'}
         ${enDictee ? ' — <b>bilan dicté au téléphone en cours</b>' : ''}${fiche ? ` — fiche remplie par ${echapper(fiche.par || '?')}` : ''}</div>
       <div class="boutons-patient">
@@ -261,28 +270,56 @@ modalePatient.addEventListener('keydown', (e) => { if (e.key === 'Escape') ferme
 modalePatient.querySelector('.modale').classList.add('redimensionnable');
 
 /**
- * Branche l'onglet Patient d'un formulaire de dossier : barre des victimes
- * et boutons BILAN / DÉCISION MÉDICALE.
+ * Branche les onglets Patient d'un formulaire de dossier : un onglet
+ * « Patient N » par victime (identité, moyens rattachés, bilans, boutons
+ * BILAN / DÉCISION MÉDICALE).
  * @returns {{ maj(dossier, etat): void }}
  */
-function brancherOngletPatient(conteneur) {
-  let victimeActive = 'V1';
+function brancherOngletPatient(conteneur, formulaire) {
   let dossierId = null;
+  const minuteries = new Map();
   conteneur.addEventListener('click', (e) => {
-    const o = e.target.closest('[data-onglet-patient]');
-    if (o) { victimeActive = o.dataset.ongletPatient; if (window.__etatPatient) maj(); return; }
     const f = e.target.closest('[data-fiche-patient]');
     if (f && !f.disabled && dossierId) ouvrirFichePatient(dossierId, f.dataset.fichePatient, f.dataset.vueFiche);
   });
-  let dernier = { d: null, etat: null };
-  function maj(d = dernier.d, etat = dernier.etat || window.__etatPatient) {
-    dernier = { d, etat };
-    const barre = conteneur.querySelector('.barre-patient');
-    if (!barre) return;
-    if (!d) { dossierId = null; majHTML(barre, ''); return; }
-    if (d.id !== dossierId) { dossierId = d.id; victimeActive = 'V1'; }
-    if (!victimesDuDossier(d).some((x) => x.id === victimeActive)) victimeActive = 'V1';
-    majHTML(barre, htmlBarrePatient(d, etat, victimeActive));
+  conteneur.addEventListener('change', (e) => {
+    const s = e.target.closest('[data-affecter-patient]');
+    if (s && s.value && dossierId) {
+      window.samu.dispatch({ type: 'AFFECTER_PATIENT', dossierId, vehiculeId: s.value, victimeId: s.dataset.affecterPatient });
+      s.value = '';
+    }
+  });
+  // Identité des patients 2, 3… : envoyée au moteur au fil de la saisie.
+  conteneur.addEventListener('input', (e) => {
+    const el = e.target.closest('[data-champ-patient]');
+    if (!el || !dossierId) return;
+    const cle = `${el.dataset.victime}.${el.dataset.champPatient}`;
+    const id = dossierId;
+    clearTimeout(minuteries.get(cle));
+    const envoi = () => window.samu.dispatch({
+      type: 'SAISIR_PATIENT', dossierId: id, victimeId: el.dataset.victime, champs: { [el.dataset.champPatient]: el.value },
+    });
+    if (el.tagName === 'SELECT') envoi(); else minuteries.set(cle, setTimeout(envoi, 250));
+  });
+  function maj(d, etat = window.__etatPatient) {
+    if (!d) {
+      dossierId = null;
+      if (formulaire) formulaire.majPatients([{ id: 'V1' }]);
+      conteneur.querySelectorAll('.barre-patient').forEach((b) => majHTML(b, ''));
+      return;
+    }
+    dossierId = d.id;
+    const victimes = victimesDuDossier(d);
+    if (formulaire) {
+      formulaire.majPatients(victimes);
+      formulaire.remplirPatients(d);
+    }
+    // Pastille sur les onglets des patients qui ont un bilan à traiter.
+    for (const x of victimes) {
+      const onglet = conteneur.querySelector(`.onglets-dossier [data-onglet="${x.id === 'V1' ? 'patient' : `patient-${x.id}`}"]`);
+      if (onglet) onglet.classList.toggle('a-traiter', bilansDeLaVictime(d, x.id, false).length > 0);
+    }
+    conteneur.querySelectorAll('.barre-patient[data-victime]').forEach((b) => majHTML(b, htmlBarrePatient(d, etat, b.dataset.victime)));
   }
   return { maj: (d, etat) => maj(d, etat) };
 }
