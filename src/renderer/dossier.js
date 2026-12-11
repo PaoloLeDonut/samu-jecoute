@@ -176,8 +176,8 @@ function renduSuivi(dossier) {
   const t = dossier.transmission;
   const db = dossier.debrief;
   const blocs = [
-    t ? `<div class="bloc-transmission"><b>Transmission ARM → MR</b> (${echapper(t.par)}, ${formatHeure(t.a, true)}) — <i>${echapper(t.appreciation)} ${t.score}/${t.total}</i>
-      <div>« ${echapper(t.texte)} »</div>${t.manquants.length ? `<div class="manquants">Manquait : ${echapper(t.manquants.join(', '))}</div>` : ''}</div>` : '',
+    t ? `<div class="bloc-transmission"><b>Transmission ARM → MR</b> (${echapper(t.par)}, ${formatHeure(t.a, true)})
+      <div>« ${echapper(t.texte)} »</div></div>` : '',
     db ? `<div class="bloc-debrief ${db.dejoue ? 'ok' : 'rate'}"><b>Débriefing — cas piège ${db.dejoue ? 'déjoué ✔' : 'non déjoué ✘'} (${db.score}/${db.total})</b>
       <div>C'était : <b>${echapper(db.cache)}</b></div>
       <ul>${db.criteres.map((c) => `<li class="${c.ok ? 'ok' : 'rate'}">${c.ok ? '✔' : '✘'} ${echapper(c.label)}</li>`).join('')}</ul>

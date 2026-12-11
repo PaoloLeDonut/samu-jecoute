@@ -3,7 +3,7 @@
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
-   POSTE, apresRendu */
+   POSTE, apresRendu, htmlBilans, majHTMLOrientation, gererClicBilan */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -49,6 +49,11 @@ $('partenaires').addEventListener('pointerdown', (e) => {
 $('decisions').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
   if (b) gererClicPartenaires(b);
+});
+// Bilan reçu pendant l'appel (VSAV du CODIS, SMUR…) : orientation sans quitter l'appel.
+$('bilans-appel').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button:not(:disabled)');
+  if (b) gererClicBilan(b);
 });
 
 // F8 : simule un appel entrant immédiatement (pratique pour tester).
@@ -134,6 +139,9 @@ function rendu(nouvelEtat, evenement) {
   majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel, appel || null));
   $('decisions').hidden = !estMR(etat);
   majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
+  const bilansAppel = dossier && dossier.bilans.some((b) => !b.traite) ? htmlBilans([dossier], etat) : '';
+  $('bilans-appel').hidden = !bilansAppel;
+  majHTMLOrientation($('bilans-appel'), bilansAppel);
   renduDialogue(appel);
   renduFormulaire(dossier);
   renduMoyens(dossier);
@@ -213,7 +221,7 @@ function htmlFileRegulation() {
       <td>${formatDuree(now - (a.transfereRmA || a.recuA))}</td>
       <td>${echapper(d.regulation.motif || '—')}</td>
       <td>${echapper(d.circonstances.commune || '—')}</td>
-      <td class="resume-arm">${d.transmission ? `${echapper(d.transmission.texte)} <i class="note-transmission">(${echapper(d.transmission.appreciation)}, ${d.transmission.score}/${d.transmission.total})</i>` : echapper(d.regulation.resume || '')}</td>
+      <td class="resume-arm">${d.transmission ? echapper(d.transmission.texte) : echapper(d.regulation.resume || '')}</td>
       <td><button type="button" class="btn btn-petit btn-vert" data-prendre="${a.id}">Prendre</button></td>
     </tr>`).join('')}</tbody></table>`;
 }

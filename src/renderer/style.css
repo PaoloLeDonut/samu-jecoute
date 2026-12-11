@@ -605,6 +605,8 @@ body {
 .engager-renfort { display: flex; gap: 4px; align-items: center; padding: 4px; background: #e6ebf5; border-top: 1px solid #7f8fb0; }
 .engager-renfort select { flex: 1; min-width: 0; }
 .bilans-dossier { padding: 2px; }
+.bilans-appel { max-height: 40%; overflow-y: auto; flex: none; border-top: 1px solid var(--ombre); }
+.bilans-appel[hidden] { display: none; }
 .lien-dossier { color: #0000ee; text-decoration: underline; cursor: pointer; font-weight: normal; }
 
 .zone-moyens .table { table-layout: fixed; width: 100%; }
@@ -743,7 +745,7 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 /* ---- Lignes partenaires ---- */
 .compteur.ligne-partenaire { color: #ffb000; }
 .badge-ligne { font-size: 9px; font-weight: bold; padding: 0 3px; background: #7a2ca8; color: #fff; }
-.statut-appel.perdu { color: #c00000; font-weight: bold; }
+.statut-appel.perdu { color: var(--ombre); }
 
 /* ---- Décision médicale (MR) ---- */
 .decisions { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding: 3px 4px; margin: 2px 0;

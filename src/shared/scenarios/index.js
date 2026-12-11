@@ -81,7 +81,16 @@ function poidsScenario(s, nuit) {
  * scénarios tirés récemment (`recents` : liste d'ids) ; la nuit, les
  * appels de nuit sortent plus souvent.
  */
+const PART_ACR = 0.06; // part d'arrêts cardiaques tirés en plus du tirage normal
+const estAcr = (v) => /^ACR0[1-4]/.test(v.attendu.motif);
+
 function tirerScenario(random = Math.random, recents = [], { nuit = false } = {}) {
+  // Un appel sur ~16 : un arrêt cardio-respiratoire (tous scénarios confondus).
+  if (random() >= 1 - PART_ACR) {
+    const acr = SCENARIOS.filter((s) => !s.rare && !recents.includes(s.id) && poidsScenario(s, nuit) > 0)
+      .flatMap((scenario) => scenario.variantes.filter(estAcr).map((variante) => ({ scenario, variante })));
+    if (acr.length) return acr[Math.floor(random() * acr.length)];
+  }
   const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsScenario(s, nuit) > 0);
   const liste = candidats.length ? candidats : SCENARIOS.filter((s) => !s.rare);
   const total = liste.reduce((t, s) => t + poidsScenario(s, nuit), 0);

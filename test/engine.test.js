@@ -842,8 +842,8 @@ test('session : seul l\'hôte règle le rythme des appels et la pause', () => {
   t += 60000;
   engine.tick();
   assert.strictEqual(engine.state.appels.length, 1);
-  // Rythme ×4 : le prochain appel arrive 4 fois plus vite (65 s / 4).
-  assert.ok(engine.prochainAppelA - t <= 17000);
+  // Rythme ×4 : le prochain appel arrive 4 fois plus vite (160 s / 4).
+  assert.ok(engine.prochainAppelA - t <= 41000);
   assert.strictEqual(engine.getState().reglages.rythmeAppels, 4);
 });
 
@@ -880,12 +880,12 @@ const tirageGraveConscient = () => trouverTirage((s, v) => !v.clinique && !s.soi
   && v.attendu.priorite === 'P1' && sc.profilVictime(s, v, null).conscience === 'normale'
   && sc.profilVictime(s, v, null).respiration === 'normale');
 
-test('saturation : une urgence raccroche après 5 min de sonnerie, sans notification, et rappelle énervée', () => {
+test('saturation : une urgence raccroche vers 10 min de sonnerie, sans notification, et rappelle énervée', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const appel = engine.genererAppel(tirageGraveConscient());
-  avancer(280000);
-  assert.strictEqual(appel.statut, 'entrant', 'toujours en train de sonner à 4 min 40');
-  avancer(36000);
+  avancer(530000);
+  assert.strictEqual(appel.statut, 'entrant', 'toujours en train de sonner à 8 min 50');
+  avancer(90000);
   assert.strictEqual(appel.statut, 'termine');
   assert.ok(appel.perdu);
   assert.ok(!engine.state.notifications.some((n) => n.type === 'perdu'), 'pas de notification');
@@ -972,6 +972,54 @@ test('conseil médical : le MR règle sans moyen ; un patient grave rappelle', (
   assert.strictEqual(rappel.statut, 'regulation');
   assert.strictEqual(dossier.statut, 'attente_rm');
   assert.match(rappel.pitch, /plus mal/);
+});
+
+test('conseils du MR adaptés au motif et au sexe du patient', () => {
+  const conseils = require('../src/shared/conseils');
+  assert.match(conseils.conseil('RESP03 - Crise d\'asthme'), /Ventoline/);
+  assert.match(conseils.conseil('DOUL05'), /penchée en avant/);
+  assert.match(conseils.conseil('TRAU04', true), /Surveillez-la/);
+  assert.match(conseils.conseil('TRAU04', false), /Surveillez-le/);
+  assert.match(conseils.conseil('NEUR99', false), /parole/, 'repli sur la famille de motifs');
+  assert.match(conseils.conseil(''), /paracétamol/, 'conseil générique sans motif');
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  const appel = engine.genererAppelRegulation(trouverTirage((s, v) => /^RESP03/.test(v.attendu.motif) && !s.ligne && !s.soignant));
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  avancer(2000);
+  engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'conseil' });
+  assert.ok(appel.dialogue.some((l) => l.qui === 'MR' && /Ventoline/.test(l.texte)));
+});
+
+test('procédure mort apparente : pas de RCP, médecin traitant, pompes funèbres ; ⚠ si le patient n\'est pas mort', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  const deces = trouverTirage((s, v) => v.id === 'deces-ancien');
+  const appel = engine.genererAppelRegulation(deces);
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  avancer(2000);
+  engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'mort_apparente' });
+  const dossier = engine.trouverDossier(appel.dossierId);
+  assert.strictEqual(dossier.decision.type, 'mort_apparente');
+  const dit = appel.dialogue.filter((l) => l.qui === 'MR').map((l) => l.texte).join(' ');
+  assert.match(dit, /ne faut pas masser/);
+  assert.match(dit, /médecin traitant/);
+  assert.match(dit, /pompes funèbres/);
+  assert.match(dit, /police/, 'vivait seul : forces de l\'ordre');
+  assert.ok(dossier.mortApparente.justifiee);
+  assert.ok(!dossier.suivi);
+  assert.match(engine.state.operateurs.mr.message.texte, /forces de l'ordre/);
+  engine.dispatch('mr', { type: 'RACCROCHER' });
+  assert.strictEqual(dossier.statut, 'termine');
+  assert.match(dossier.fin, /mort apparente/i);
+  // Sur un patient vivant : alerte et rappel.
+  const vivant = engine.genererAppelRegulation(tirageGraveConscient());
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: vivant.id });
+  engine.dispatch('mr', { type: 'DECISION_MEDICALE', decision: 'mort_apparente' });
+  const d2 = engine.trouverDossier(vivant.dossierId);
+  assert.ok(!d2.mortApparente.justifiee);
+  assert.ok(d2.journal.some((j) => /⚠ Procédure mort apparente/.test(j.texte)));
+  assert.ok(d2.suivi && d2.suivi.grave);
 });
 
 test('effecteurs : horaires (médecin de garde le soir), visite de SOS Médecins', () => {
@@ -1367,7 +1415,7 @@ test('massage cardiaque : l\'appelant s\'épuise, il faut le relancer ou passer 
   assert.strictEqual(dossier.clinique.etat, 'acr_prolonge');
 });
 
-test('transmission ARM → MR : éléments essentiels évalués', () => {
+test('transmission ARM → MR : texte transmis au médecin, sans note', () => {
   const transmission = require('../src/shared/transmission');
   const complet = transmission.evaluer('Homme de 65 ans à Lunel, douleur thoracique depuis 30 min, conscient, respire normalement, antécédents d\'infarctus, il a pris son aspirine.', { motif: 'CARD01 - Douleur thoracique', commune: 'Lunel' });
   const vague = transmission.evaluer('Monsieur pas bien.', { motif: 'CARD01 - Douleur thoracique', commune: 'Lunel' });
@@ -1377,7 +1425,8 @@ test('transmission ARM → MR : éléments essentiels évalués', () => {
   const { dossier } = decrocher(engine);
   engine.dispatch('local', { type: 'TRANSFERER_RM', transmission: 'Femme de 70 ans, ne bouge plus le bras droit.' });
   assert.ok(dossier.transmission);
-  assert.ok(dossier.transmission.manquants.length > 0);
+  assert.strictEqual(dossier.transmission.texte, 'Femme de 70 ans, ne bouge plus le bras droit.');
+  assert.ok(!('score' in dossier.transmission), 'plus d\'évaluation de la transmission');
   assert.ok(dossier.journal.some((j) => /Transmission/.test(j.texte)));
 });
 

@@ -27,6 +27,7 @@
     dentiste: { label: 'Dentiste de garde', court: 'Dentiste', visite: null },
     infirmier: { label: 'Infirmier à domicile / HAD', court: 'Infirmier', visite: null },
     specialiste: { label: 'Consultation spécialisée (ORL, ophtalmo, gynéco, CMP…)', court: 'Spécialiste', visite: null },
+    mort_apparente: { label: 'Procédure mort apparente (pas de RCP, médecin traitant, pompes funèbres)', court: 'Mort apparente', visite: null },
   };
 
   /**
