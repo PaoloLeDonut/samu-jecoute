@@ -43,6 +43,8 @@ document.addEventListener('pointerdown', (e) => {
   }
   const lien = e.target.closest('.lien-dossier');
   if (lien) { api.ouvrirDossier(lien.dataset.dossier); return; }
+  const resume = e.target.closest('.bilan-resume[data-dossier]');
+  if (resume && !e.target.closest('button')) { api.ouvrirDossier(resume.dataset.dossier); return; }
   const ligneVehicule = e.target.closest('tr[data-vehicule]');
   if (ligneVehicule && carte && !e.target.closest('button')) carte.centrerVehicule(ligneVehicule.dataset.vehicule, dernierEtat);
   const b = e.target.closest('button:not(:disabled)');
@@ -174,7 +176,7 @@ function rendu(etat) {
 
   // ---- Bilans ----
   const ouverts = etat.dossiers.filter((d) => d.statut !== 'termine').sort((a, b) => a.creeA - b.creeA);
-  majHTMLOrientation($('bilans'), htmlBilans(ouverts, etat, { avecDossier: true }));
+  majHTMLOrientation($('bilans'), htmlBilans(ouverts, etat, { avecDossier: true, resume: true }));
 
   // ---- Moyens ----
   const vehicules = etat.vehicules.filter((v) => {

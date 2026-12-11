@@ -1053,3 +1053,8 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 }
 /* Fenêtre dossier : les blocs gardent leur hauteur, c'est la zone entière qui défile. */
 .zone-consignes-dossier #orienter, .zone-consignes-dossier #reflexes { flex: none; overflow: visible; }
+/* Fenêtre 2 : bilans résumés (une ligne, le détail est dans le dossier) */
+.bilan.bilan-resume { cursor: pointer; }
+.bilan.bilan-resume:hover { background: #eef3fb; }
+.bilan.bilan-resume.flash:hover { background: #ffe2e2; }
+.bilan.bilan-resume .lien-dossier { margin-left: auto; }
