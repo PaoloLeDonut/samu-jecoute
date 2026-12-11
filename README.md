@@ -280,6 +280,16 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.1.13
+
+- **Bilans beaucoup plus détaillés**, rédigés comme sur le terrain, pour jouer le médecin régulateur (ou l'infirmier régulateur) :
+  - **VSAV / ASSU (bilan secouriste)** : circonstances, conscience (Glasgow détaillé Y/V/M, orientation, perte de connaissance initiale, pupilles), ventilation (FR, SpO2 en air ambiant, signes de lutte), circulation (FC, qualité du pouls, TA, TRC, coloration de la peau), température, glycémie capillaire, EVA, lésions, antécédents, traitement, allergies et gestes effectués. Toujours sans diagnostic.
+  - **VLSM (bilan infirmier)** : le même bilan vital, plus le scope, une réévaluation à 10 minutes et les soins sur protocole (VVP, remplissage, O2 titré, antalgie).
+  - **SMUR, AR, hélico, Dragon (bilan médical)** : histoire, examen par appareil (neurologique, cardio-vasculaire avec auscultation, respiratoire, abdomen), ECG, paramètres, hypothèse, thérapeutique et décision. En cas d'arrêt cardiaque : rythme initial, no-flow et low-flow.
+- Les constantes écrites dans le scénario sont reprises telles quelles. Celles qui manquent sont complétées selon l'âge (nourrisson, enfant, personne âgée) et les signes décrits (détresse respiratoire, choc, fièvre, hypothermie, douleur…). Elles restent identiques d'un bilan à l'autre sur la même intervention.
+- Les antécédents et traitements sont traduits en termes médicaux : « de la tension et du cholestérol » devient « HTA, dyslipidémie », « du Kardégic » devient « Kardégic — sous antithrombotique ». L'observance médiocre est signalée.
+- Dans les fenêtres, les intitulés des rubriques du bilan sont en gras.
+
 ### Nouveautés de la version 1.1.12
 
 - **Fenêtre 2** : l'onglet **Radio** est maintenant à côté de « État des moyens », et non plus à côté de « Fil des appels ». On passe ainsi d'un clic du statut des moyens à leurs messages radio. Le compteur de nouveaux messages reste affiché sur l'onglet.

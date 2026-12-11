@@ -2710,7 +2710,7 @@ class GameEngine extends EventEmitter {
       const def = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId).victimes[Number(vid.slice(1)) - 1];
       texte = flash ? (def.flash || def.bilan) : composerBilan({
         texte: def.bilan, niveau: niveauBilan(v.type), grave: !!def.grave,
-        motif: def.motif || '', hypothese: def.label, reponse: () => '',
+        motif: def.motif || '', hypothese: def.label, reponse: () => '', graine: `${dossier.id}|${vid}`,
       });
     }
     if (victime) texte = `[${cap(this.libelleVictime(dossier, vid))}] ${texte}`;
@@ -2820,6 +2820,9 @@ class GameEngine extends EventEmitter {
       motif: variante ? variante.attendu.motif : '',
       hypothese: variante ? variante.titre : 'non précisée',
       reponse: (q) => scenarios.reponse(scenarioId, varianteId, q, etat),
+      // Constantes complétées de la même façon d'un bilan à l'autre.
+      graine: `${dossier.id}|${etat || ''}`,
+      ecg: variante && variante.ecg ? variante.ecg : null,
     });
   }
 

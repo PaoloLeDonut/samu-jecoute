@@ -2198,3 +2198,41 @@ test('hélico et Dragon font SMUR + transport, comme une AR', () => {
     assert.ok(dossier.journal.some((l) => /Transport médicalisé/.test(l.texte || l)), 'transport médicalisé');
   }
 });
+
+test('bilans détaillés : bilan vital complet, constantes cohérentes et stables, antécédents rédigés', () => {
+  const { composerBilan } = require('../src/shared/scenarios/bilans');
+  const sc = require('../src/shared/scenarios');
+  const o = (s, v, niveau, graine = 'D1') => composerBilan({
+    texte: sc.bilan(s, v, null, 'complet'), niveau, grave: sc.estGrave(s, v, null), graine,
+    motif: sc.trouverVariante(sc.trouverScenario(s), v).attendu.motif, hypothese: 'x', reponse: (q) => sc.reponse(s, v, q, null),
+  });
+  for (const s of sc.SCENARIOS) {
+    for (const v of s.variantes) {
+      const b = o(s.id, v.id, 'secouriste');
+      assert.doesNotMatch(b, /undefined|null|NaN/, `${s.id}/${v.id}`);
+      for (const rubrique of ['Conscience :', 'Ventilation :', 'Circulation :', 'ATCD :', 'Gestes :']) assert.ok(b.includes(rubrique), `${s.id}/${v.id} : ${rubrique}`);
+    }
+  }
+  // Les constantes écrites dans la variante sont reprises telles quelles.
+  const infarctus = o('douleur-thoracique', 'infarctus', 'infirmier');
+  assert.match(infarctus, /TA 150\/90/);
+  assert.match(infarctus, /FC 95/);
+  assert.match(infarctus, /Réévaluation à 10 min/);
+  // Antécédents en termes médicaux, pas cités entre guillemets.
+  assert.match(infarctus, /ATCD : HTA, dyslipidémie/);
+  assert.doesNotMatch(infarctus, /«/);
+  // Constantes complétées : identiques pour une même intervention, plausibles.
+  assert.strictEqual(o('animaux', 'vipere', 'medical'), o('animaux', 'vipere', 'medical'));
+  const fc = Number(o('animaux', 'vipere', 'medical').match(/FC (\d+)/)[1]);
+  assert.ok(fc >= 50 && fc <= 130, `FC ${fc}`);
+  // Nourrisson : pas de TA au brassard adulte, FC de nourrisson.
+  const bebe = o('bebe-fievre', 'bronchiolite', 'secouriste');
+  assert.match(bebe, /TA non prise/);
+  assert.ok(Number(bebe.match(/FC (\d+)/)[1]) >= 110);
+  // Choc hémorragique : pouls filant, TRC allongé.
+  assert.match(o('mal-au-ventre', 'hemorragie-digestive', 'secouriste'), /filant.*TRC > 3 s/);
+  // Arrêt cardiaque : pas de constantes inventées.
+  const acr = o('chute-rue', 'acr', 'medical');
+  assert.match(acr, /pas de pouls carotidien/);
+  assert.doesNotMatch(acr, /FC \d/);
+});

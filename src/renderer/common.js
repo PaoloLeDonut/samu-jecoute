@@ -409,6 +409,15 @@ function htmlAvis(d) {
     ${lignes}${choix}${accord}</div>`;
 }
 
+/** Texte d'un bilan : titre et intitulés de rubrique (« Conscience : ») en gras. */
+function texteBilanHTML(texte) {
+  return String(texte).split('\n').map((ligne) => {
+    const t = echapper(ligne);
+    if (/^BILAN [A-ZÉ ()]+$/.test(ligne)) return `<b>${t}</b>`;
+    return t.replace(/^([A-ZÉÀ][\wÀ-ÿ'’ /°-]{1,40}) : /, '<b>$1 :</b> ');
+  }).join('\n');
+}
+
 function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
   const options = hopitauxProches(positionVehicule(vehicules[0])).map(({ h, km }) => {
     const services = h.services.map((s) => REF.services[s]).join(', ') || 'sans urgences vitales';
@@ -482,7 +491,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
           ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort ${/infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR'}</button>` : ''}
           ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
-        <div class="texte-bilan">${echapper(b.texte)}</div>
+        <div class="texte-bilan">${texteBilanHTML(b.texte)}</div>
         ${b.ecg ? htmlEcg(d, b) : ''}
         ${flash && !b.traite ? (/infirmier/.test(b.demande || '')
     ? '<div class="consigne-bilan"><b>Demande de renfort infirmier :</b> engagez une VLSM (ou un SMUR si vous le jugez nécessaire) : c\'est l\'équipe qui demandera l\'orientation. Ou refusez le renfort.</div>'
