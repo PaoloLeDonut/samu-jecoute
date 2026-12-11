@@ -227,6 +227,9 @@ const CATEGORIES_QUESTIONS = [
       q('lieu', 'Type de lieu ?', 'Vous êtes où : dans la rue, dans une maison, un appartement ?'),
       q('etage', 'Étage / digicode ?', 'À quel étage ? Il y a un digicode ?'),
       q('acces', 'Point de repère ?', 'Y a-t-il un point de repère pour vous trouver ?'),
+      q('reperes', 'Que voyez-vous ?', 'Qu\'est-ce que vous voyez autour de vous ? Un magasin, un monument, un carrefour ?', 'Je suis au {adresse}, à {commune}, je sais où je suis.'),
+      q('panneau', 'Panneau, nom de rue ?', 'Vous voyez un panneau, une plaque avec un nom de rue, un numéro ?', 'Oui, c\'est bien le {adresse}.'),
+      q('gps', 'Position sur le téléphone ?', 'Pouvez-vous regarder votre position sur l\'application de plans de votre téléphone ?', 'Pas besoin, je sais où je suis : {adresse}, à {commune}.'),
     ],
   },
   {

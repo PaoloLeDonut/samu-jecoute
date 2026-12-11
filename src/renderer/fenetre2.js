@@ -1,7 +1,7 @@
 // Fenêtre 2 : tableau de suivi (dossiers par onglet, moyens, fil des appels).
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    creerCarte, htmlBilans, majHTMLOrientation, gererClicBilan, familleMoyen,
-   LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE, estMR */
+   LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE, estMR, libelleStatutAppel */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -151,7 +151,7 @@ function rendu(etat) {
       <td>${echapper(v.nom)}</td>
       <td>${echapper(v.type)}</td>
       <td>${echapper(v.base)}</td>
-      <td><span class="statut-vehicule ${v.statut}">${LIBELLES_STATUT_VEHICULE[v.statut]}</span></td>
+      <td><span class="statut-vehicule ${v.statut}" title="${echapper(v.raison || '')}">${LIBELLES_STATUT_VEHICULE[v.statut]}${v.raison && v.statut === 'indisponible' ? ` — ${echapper(v.raison)}` : ''}</span></td>
       <td class="mono">${!libre && v.depuisA ? formatDuree(now - v.depuisA) : '—'}</td>
       <td class="mono">${dossier ? echapper(dossier.numero) : '—'}</td>
       <td class="cellule-action">${libre ? '' : `<button class="btn btn-petit" data-liberer="${v.id}" title="Désengager : le moyen rentre à sa base">Libérer</button>`}</td>
@@ -178,7 +178,7 @@ function rendu(etat) {
         <td class="mono">${formatHeure(a.recuA, true)}</td>
         <td class="mono">${echapper(a.telephone)}</td>
         <td>${LIBELLES_TYPE_APPEL[a.type]}</td>
-        <td><span class="statut-appel ${a.statut}">${LIBELLES_STATUT_APPEL[a.statut]}</span></td>
+        <td><span class="statut-appel ${a.statut} ${a.perdu ? 'perdu' : ''}">${libelleStatutAppel(a)}</span>${a.ligne ? ` <span class="badge-ligne">${echapper(a.ligne)}</span>` : ''}</td>
         <td class="mono">${formatDuree(fin - debut)}</td>
         <td class="mono">${dossier ? echapper(dossier.numero) : '—'}</td>
         <td class="cellule-action">${action}</td>

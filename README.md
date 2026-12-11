@@ -42,7 +42,7 @@ votre **fonction** :
   90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
   tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
   département (les communes peuplées sortent plus souvent).
-- **65 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+- **71 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
   intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun,
   dont des appels de professionnels : téléassistance, pompiers ou police sur
   place, accidents agricoles, appels erronés, et **transferts secondaires**
@@ -53,7 +53,7 @@ votre **fonction** :
   agacé, dur d'oreille) et un même scénario ne revient pas tout de suite.
 - **Cohérence** : les réponses suivent l'état réel de la victime (une victime
   inconsciente ne « parle » pas, un randonneur blessé a mal là où il est
-  blessé…) ; un contrôle automatique vérifie les 65 scénarios.
+  blessé…) ; un contrôle automatique vérifie tous les scénarios.
 - **Lieu** : la commune propose les 341 communes du département ; l'adresse
   propose les adresses de tout l'Hérault (géocodage IGN, **Internet
   nécessaire**) — une même rue apparaît dans chaque commune où elle existe.
@@ -62,7 +62,7 @@ votre **fonction** :
   dans la nouvelle commune).
 - **Motif** : liste unique codifiée (ACR01, CARD01, RESP05…), recherche par
   code, libellé ou mots du langage courant.
-- **Questions** : 114 questions, dont des questions ciblées par pathologie
+- **Questions** : 117 questions, dont des questions ciblées par pathologie
   (cœur/AVC, grossesse, enfant, intoxication, accident, psy, diabète/fièvre/
   allergie). Quand la situation le demande, un onglet **★ SITUATION PRÉCISE**
   clignote avec des questions propres à l'appel (ex. ingestion de liquide
@@ -109,7 +109,7 @@ votre **fonction** :
   personne n'est en ligne.
 - **Saisie** : tout ce qui est tapé passe en majuscules, avec les accents
   « cassés » d'un vieux logiciel (BÃ‰ZIERS) ; chaque touche fait un bruit de
-  clavier. La recherche des communes et adresses comprend quand même.
+  clavier (frappe et relâche, barre d'espace et Entrée plus graves). La recherche des communes et adresses comprend quand même.
 - **Barre du haut** : nombre d'ARM et de MR connectés (détail au survol) ;
   barre d'état : votre poste (ARM-01, ARM-02, MR-01…).
 - **Transférer RM** : l'appel part en file d'attente du médecin régulateur.
@@ -118,9 +118,48 @@ votre **fonction** :
 - **Notifications** : arrivées SMUR, bilans, appels à réguler (MR),
   arrivées à l'hôpital, réponses des partenaires… s'affichent en bas à droite
   avec un son (clic : ouvre le dossier).
+- **Horloge de jeu, nuit et jour** : l'heure affichée est celle de la partie
+  (réglable par l'hôte : heure réelle ou début à 8 h, 12 h, 22 h, 3 h…). La
+  nuit (21 h – 7 h), les appels changent : sorties de boîte (alcool, rixe,
+  GHB), personnes âgées seules, crises psychiatriques. Le bandeau en haut
+  indique ☾ NUIT / ☀ JOUR et la météo.
+- **Saturation** : un appel qui sonne trop longtemps (ou un appelant laissé
+  trop longtemps en attente) est **perdu** : l'appelant raccroche… et rappelle
+  énervé un peu plus tard. Des SMUR deviennent parfois indisponibles (AR en
+  désinfection, équipage en pause…). Les **hélicoptères restent au sol la
+  nuit** et par mauvais temps (orage, brouillard, vent violent : météo
+  aléatoire ou réglée par l'hôte).
+- **Décision médicale sans moyen** (MR) : sous l'interrogatoire, le médecin
+  régulateur peut conclure par un **conseil médical**, la pharmacie, le
+  **médecin traitant**, la **maison médicale de garde**, les urgences par ses
+  propres moyens, **SOS Médecins** ou le **médecin de garde (PDSA)**. Chaque
+  option dépend de l'heure (médecin traitant en journée, garde le soir et le
+  week-end) et du lieu (SOS Médecins seulement dans les villes couvertes).
+  SOS Médecins / le médecin de garde passent dans les 5 à 20 min et font leur
+  bilan (ils demandent un SMUR ou une ambulance si c'était grave). Un patient
+  grave laissé avec un simple conseil **rappelle** quand ça s'aggrave.
+- **Aggravation en direct** : parfois, en plein appel, l'appelant coupe
+  la conversation (« Attendez… il ne respire plus ! ») : la question en
+  cours reste sans réponse, il faut basculer tout de suite vers la RCP.
+- **Appelants particuliers** : quelqu'un qui ne sait pas où il est (à guider
+  avec les questions *Repères*, *Panneau*, *Position GPS*), un **enfant seul**
+  auprès de son parent, un appelant qui **parle mal français**.
+- **Lignes partenaires** : le **CODIS** appelle (« on a un VSAV sur un AVP,
+  vous envoyez un SMUR ? ») — l'adresse est transmise et le VSAV est déjà sur
+  place ; la **police** demande un médecin (garde à vue, décès à domicile,
+  blessé lors d'une interpellation…). La sonnerie est différente.
+- **Plan NOVI** (rare, ou déclenché par l'hôte) : accident de car, incendie
+  d'immeuble, intoxication au CO, carambolage, intoxication alimentaire
+  collective. Plusieurs témoins appellent. Le bouton **Plan NOVI** prévient
+  pompiers et police ; le premier moyen sur place fait le bilan des victimes,
+  un PMA se monte. Pour chaque victime : **tri** (UA, UR, impliqué, décédé),
+  puis **évacuation** (véhicule, SMUR accompagnant, hôpital — attention à la
+  capacité des hôpitaux). Une UA laissée trop longtemps sans évacuation
+  décède. Bilan final : tri correct, décès évitables, délai de déclenchement.
 - **Session hôte** (menu en haut à droite, en solo ou pour l'hôte) : vitesse
   d'arrivée des appels (très calme → afflux massif), pause des appels,
-  « faire sonner un appel maintenant ».
+  « faire sonner un appel maintenant », heure de jeu, météo, déclencher un
+  afflux de victimes (NOVI).
 - **F8** (fenêtre 1) : simule un appel immédiatement (test).
 
 Fond de carte : IGN Plan (Géoplateforme, données ouvertes), via Leaflet.
@@ -165,6 +204,12 @@ transfèrent, les MR régulent.
   ```
   Tous les joueurs choisissent alors **Rejoindre une partie**.
 
+**Coupure réseau** : un joueur qui perd la connexion est reconnecté
+automatiquement (bandeau « Connexion à l'hôte perdue — reconnexion en cours… »). Pendant
+90 s, l'hôte lui garde son poste, son appel en cours et ses dossiers ; il
+revient au même poste. Au-delà, il est déconnecté et ses appels repassent
+dans la file. « Quitter » libère le poste tout de suite.
+
 **Un joueur n'arrive pas à se connecter ?**
 - Sur son PC, ouvrir `http://ADRESSE-DE-L-HOTE:8015` dans un navigateur. Si
   la page « Serveur SAMU Centre 15 joignable » ne s'affiche pas, le problème
@@ -193,6 +238,10 @@ parties.
 - `src/shared/scenarios/` : scénarios d'appel, leurs variantes, bilans et
   évolution du patient (`clinique`). `familles/` regroupe les scénarios écrits
   avec `fabrique.js`, qui complète les réponses banales de l'appelant.
+- `src/shared/horaires.js` : nuit/jour, effecteurs libéraux (médecin
+  traitant, MMG, SOS Médecins, médecin de garde) et leurs horaires.
+- `src/shared/scenarios/appelants.js` (appelant perdu, enfant, étranger) et
+  `degradation.js` (aggravation brutale en direct).
 - `src/shared/geo/` : communes et adresses réelles de l'Hérault, distances.
 - `src/shared/moyens.js` / `hopitaux.js` : flotte et établissements.
 - `src/server/` : serveur multijoueur (WebSocket) et serveur dédié

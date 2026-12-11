@@ -24,6 +24,12 @@ contextBridge.exposeInMainWorld('samu', {
   chercherAdresses: (texte, options) => ipcRenderer.invoke('geo:adresses', texte, options),
   /** Ouvre (ou met au premier plan) la fenêtre d'un dossier. */
   ouvrirDossier: (dossierId) => ipcRenderer.send('fenetre:dossier', dossierId),
+  /** Appelle cb({ etat: 'perdu' | 'retabli' }) quand la connexion à l'hôte change. */
+  onReseau: (cb) => {
+    const h = (_e, r) => cb(r);
+    ipcRenderer.on('jeu:reseau', h);
+    return () => ipcRenderer.removeListener('jeu:reseau', h);
+  },
   /** Appelle cb(etat, evenement) à chaque changement de l'état. */
   onEtat: (cb) => {
     const h = (_e, etat, evenement) => cb(etat, evenement);
