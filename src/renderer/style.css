@@ -85,15 +85,16 @@ body {
 
 /* ---- Barre d'outils ---- */
 .barre-outils {
-  display: grid;
-  grid-template-columns: auto auto auto auto 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
   padding: 4px 5px;
   border-bottom: 1px solid var(--ombre);
   box-shadow: 0 1px 0 var(--blanc);
 }
-.compteur-cadre { display: flex; justify-content: center; }
+.barre-outils > * { flex-shrink: 0; }
+.compteur-cadre { display: flex; justify-content: center; flex: 1 1 auto; }
 .compteur {
   min-width: 260px;
   text-align: center;
@@ -492,7 +493,7 @@ body {
 /* =====================================================================
    Fenêtre dossier
    ===================================================================== */
-.barre-dossier { grid-template-columns: none; display: flex; flex-wrap: wrap; }
+.barre-dossier { flex-wrap: wrap; }
 .separateur { width: 2px; align-self: stretch; margin: 0 4px; border-left: 1px solid var(--ombre); border-right: 1px solid var(--blanc); }
 .statut-dossier { margin-left: auto; font-weight: bold; padding: 3px 8px; border: 1px solid var(--ombre); background: var(--blanc); }
 .statut-dossier.actif { color: #006400; }
@@ -909,7 +910,7 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .ecg-lecture.fausse b { color: #a00000; }
 
 /* ---- Interphone entre postes ---- */
-.btn-interphone { font-weight: bold; padding: 5px 10px; background: #e8e2c8; }
+.btn-interphone { font-weight: bold; padding: 5px 10px; background: #e8e2c8; flex: 0 0 auto; }
 .btn-interphone[hidden] { display: none; }
 .interphone-panneau { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 2100; width: 420px;
   background: var(--fond, #d4d0c8); border: 2px outset #fff; box-shadow: 2px 2px 8px rgba(0,0,0,0.35); font-size: 12px; }
