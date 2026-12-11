@@ -85,6 +85,7 @@ function initialiser() {
     catalog,
     (questionId) => envoyer({ type: 'POSER_QUESTION', questionId }),
     (consigneId) => envoyer({ type: 'DONNER_CONSIGNE', consigneId }),
+    { consignesDans: $('consignes'), orienterDans: $('orienter') },
   );
   carte = creerCarte($('carte'));
   passerEnEdition(false);

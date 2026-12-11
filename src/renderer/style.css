@@ -187,12 +187,16 @@ body {
   gap: 3px;
   padding: 3px;
   grid-template-columns: 1fr 1.05fr 1fr;
-  grid-template-rows: 0.62fr 1.33fr 1.05fr;
+  /* Dialogue plus haut (questions réflexes rangées dans les catégories) ;
+     renseigner / réorienter sous le dossier, carte sous les moyens. */
+  grid-template-rows: 0.95fr 1.05fr 1fr;
   grid-template-areas:
     "dialogue  formulaire moyens"
     "questions formulaire moyens"
-    "questions carto      carto";
+    "questions orienter   carto";
 }
+.zone-orienter { grid-area: orienter; }
+#orienter { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .zone-dialogue { grid-area: dialogue; }
 .zone-carto { grid-area: carto; }
 .zone-formulaire { grid-area: formulaire; }
@@ -253,13 +257,15 @@ body {
   padding: 3px;
   grid-template-columns: 1.15fr 1fr;
   /* Bilans plus hauts, état des moyens plus bas ; carte et fil inchangés à droite. */
+  /* À droite : carte, fil des appels, puis fil radio. */
   grid-template-rows: 1fr 0.55fr 0.45fr 0.55fr;
   grid-template-areas:
     "dossiers  carte"
     "bilans    carte"
     "bilans    fil"
-    "vehicules fil";
+    "vehicules radio";
 }
+.zone-radio { grid-area: radio; }
 .zone-dossiers { grid-area: dossiers; }
 .zone-vehicules { grid-area: vehicules; }
 .zone-fil { grid-area: fil; }
@@ -508,11 +514,15 @@ body {
   gap: 3px;
   padding: 3px;
   grid-template-columns: 1fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-rows: 1fr 0.55fr 0.45fr;
   grid-template-areas:
-    "fiche     appels carte"
-    "questions suivi  suivi";
+    "fiche     appels    carte"
+    "questions consignes suivi"
+    "questions consignes suivi";
 }
+.zone-consignes-dossier { grid-area: consignes; }
+.zone-consignes-dossier { overflow-y: auto; }
+#consignes, .zone-consignes-dossier #orienter { display: flex; flex-direction: column; }
 .zone-fiche { grid-area: fiche; }
 .zone-appels { grid-area: appels; }
 .zone-questions-dossier { grid-area: questions; }
@@ -929,3 +939,11 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .interphone-bandeau.sonne { background: #ffe2a0; border-color: #c06000; animation: interphone-clignote 0.9s steps(2) infinite; }
 .interphone-bandeau.en-ligne { background: #daf3d6; border-color: #2a8a2a; }
 @keyframes interphone-clignote { 50% { border-color: #ffb000; } }
+
+/* Questions réflexes : première catégorie, en rouge */
+.btn-categorie.categorie-reflexes { color: #a00000; border-color: #a00000; }
+.btn-categorie.categorie-reflexes.actif { color: #fff; background: #a00000; }
+.questions-annexe { gap: 3px; }
+.bloc-orienter legend { color: #1f5f8b; }
+.questions.inactif .bloc-orienter legend { color: var(--ombre); }
+.zone-orienter .decisions, .zone-consignes-dossier .decisions { flex-shrink: 0; }

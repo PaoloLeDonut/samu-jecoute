@@ -115,6 +115,7 @@ function initialiser() {
     catalog,
     (questionId) => envoyer({ type: 'POSER_QUESTION', questionId }),
     (consigneId) => envoyer({ type: 'DONNER_CONSIGNE', consigneId }),
+    { orienterDans: $('orienter') },
   );
 
   carte = creerCarte($('carte'), { onDossier: (id) => api.ouvrirDossier(id) });
