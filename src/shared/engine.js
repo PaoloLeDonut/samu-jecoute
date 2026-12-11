@@ -834,7 +834,7 @@ class GameEngine extends EventEmitter {
     }
     if (!t) return null;
     const { scenario, variante } = t;
-    const lieu = this.lieuScenario(scenario);
+    const lieu = this.lieuScenario(scenario, variante);
     const vsav = this.state.vehicules
       .filter((x) => x.type === 'VSAV' && x.statut === STATUT_VEHICULE.DISPONIBLE && !x.dossierId)
       .sort((a, b) => geo.distanceKm(a.position, lieu) - geo.distanceKm(b.position, lieu))[0];
@@ -864,7 +864,7 @@ class GameEngine extends EventEmitter {
 
   /** Lieu, humeur, ligne et profil particulier de l'appelant d'un nouvel appel. */
   preparerAppel(appel, scenario, variante) {
-    appel.lieu = this.lieuScenario(scenario);
+    appel.lieu = this.lieuScenario(scenario, variante);
     appel.humeur = this.tirerHumeur(scenario);
     if (scenario.ligne) appel.ligne = scenario.ligne;
     if (scenario.ecall) {
@@ -1105,7 +1105,8 @@ class GameEngine extends EventEmitter {
   }
 
   /** Lieu de l'appel : un établissement pour les transferts, sinon une adresse au hasard. */
-  lieuScenario(scenario) {
+  lieuScenario(scenario, variante = null) {
+    if (variante && variante.lieux && variante.lieux.length) return { ...this.choisir(variante.lieux) };
     const origines = (scenario.origines || []).map((id) => HOPITAUX.find((h) => h.id === id)).filter(Boolean);
     if (!origines.length) return this.tirerLieu();
     const h = origines[Math.floor(this.random() * origines.length)];

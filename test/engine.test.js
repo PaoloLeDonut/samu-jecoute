@@ -1867,3 +1867,71 @@ test('filières : centre des brûlés, caisson hyperbare, alertes nommées', () 
     assert.ok(f.alerte && f.criteres, f.service);
   }
 });
+
+const decrocherTirage = (engine, scenarioId, varianteId) => {
+  engine.genererAppel(trouverTirage((s, v) => s.id === scenarioId && v.id === varianteId));
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('local');
+  return { appel, dossier: engine.trouverDossier(appel.dossierId) };
+};
+
+test('eCall : données du véhicule, position GPS précise, souvent personne au bout du fil', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel, dossier } = decrocherTirage(engine, 'ecall', 'silence');
+  assert.strictEqual(appel.telephone, 'eCall 112');
+  const sys = appel.dialogue.find((l) => l.qui === 'SYSTEME');
+  assert.match(sys.texte, /FLUX eCALL.*automatique/);
+  assert.match(sys.texte, /Position GPS : \d+\.\d{5}, \d+\.\d{5}/);
+  assert.match(sys.texte, /Occupants.*1/);
+  assert.strictEqual(dossier.localisation.precision, 'adresse');
+  assert.strictEqual(dossier.appelant.provenance, 'Flux data eCall');
+  avancer(2000);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'age' });
+  avancer(3000);
+  assert.match(appel.dialogue.filter((l) => l.qui === 'APPELANT').pop().texte, /personne ne répond/);
+});
+
+test('conférence à trois : le centre antipoison parle à l\'appelant et donne son avis', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel, dossier } = decrocherTirage(engine, 'intox-cap', 'produit-menager');
+  avancer(2000);
+  engine.dispatch('local', { type: 'CONFERENCE', partenaire: 'CAP' });
+  assert.strictEqual(appel.conference, 'CAP');
+  assert.ok(appel.dialogue.some((l) => l.qui === 'SYSTEME' && /Conférence à trois/.test(l.texte)));
+  engine.dispatch('local', { type: 'CONFERENCE', partenaire: 'SP' });
+  assert.match(engine.state.operateurs.local.message.texte, /déjà en cours/);
+  avancer(40000);
+  const partenaire = appel.dialogue.filter((l) => l.qui === 'PARTENAIRE');
+  assert.ok(partenaire.length >= 2);
+  assert.strictEqual(partenaire[0].nom, 'CENTRE ANTIPOISON');
+  assert.match(partenaire.pop().texte, /pas vomir/);
+  assert.strictEqual(appel.conference, null);
+  assert.match(dossier.avisCap, /faible toxicité/);
+  assert.ok(dossier.journal.some((j) => /Avis du centre antipoison/.test(j.texte)));
+});
+
+test('conférence à trois : les pompiers engagent leurs moyens ; oubli relevé à la clôture', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  let { dossier } = decrocherTirage(engine, 'conference-secours', 'fumee-escalier');
+  avancer(2000);
+  engine.dispatch('local', { type: 'CONFERENCE', partenaire: 'SP' });
+  avancer(40000);
+  assert.ok(dossier.prevenus && dossier.prevenus.SP, 'SP prévenus par la conférence');
+  avancer(10000);
+  assert.ok(dossier.prevenus.SP.repondu);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  ({ dossier } = decrocherTirage(engine, 'intox-cap', 'champignons'));
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.ok(dossier.journal.some((j) => /⚠.*conférence à trois avec le centre antipoison/.test(j.texte)));
+});
+
+test('grands événements : le lieu de la variante est imposé (Feria, Mosson)', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocherTirage(engine, 'dps-bilan', 'mosson-douleur-thoracique');
+  assert.strictEqual(appel.lieu.commune, 'Montpellier');
+  assert.match(appel.lieu.adresse, /Mosson/);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  const r = decrocherTirage(engine, 'feria-public', 'ami-ivre');
+  assert.strictEqual(r.appel.lieu.commune, 'Béziers');
+});

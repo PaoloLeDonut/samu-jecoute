@@ -229,6 +229,8 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.tapote ? { tapote: o.tapote } : {}),
     // eCall : données transmises par le véhicule { vehicule, passagers, declenchement, sens }.
     ...(o.ecall ? { ecall: o.ecall } : {}),
+    // Lieux précis de la variante (grand événement) : [{ adresse, commune, lat, lon }].
+    ...(o.lieux ? { lieux: o.lieux } : {}),
     // Partenaire à mettre en conférence ('CAP', 'SP', 'FDO') et sa réponse.
     ...(o.conference ? { conference: o.conference } : {}),
     // Tracé ECG transmis par l'équipe (sans SMUR) : 'st_ant', 'st_inf', 'bav', 'fa', 'tv', 'normal'.

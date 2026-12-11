@@ -42,7 +42,7 @@ votre **fonction** :
   90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
   tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
   département (les communes peuplées sortent plus souvent).
-- **103 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+- **112 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
   intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun :
   vraies urgences (pendaison, électrisation, plaie par arme, ensevelissement,
   hémorragie digestive…), urgences relatives (syncope, tension, vertiges,
@@ -279,6 +279,55 @@ votre **fonction** :
 - **Changer de fonction** en cours de partie : menu *Réglages*, bouton
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
+
+### Nouveautés de la version 1.1
+
+- **Conférence à trois** (fenêtre 1, à côté des boutons *Prévenir*) : *Conf. à
+  3 : CAP / SP / PN/GN* met l'appelant en relation avec le centre antipoison,
+  le CTA-CODIS ou la police, sans raccrocher. Le partenaire pose ses questions
+  à l'appelant et donne ses consignes ; l'avis du centre antipoison est noté
+  au dossier, pompiers et police engagent leurs moyens. Une situation qui
+  demandait une conférence (champignons, produit avalé, fumée dans
+  l'escalier, agresseur présent…) est relevée si on l'a oubliée.
+- **Départ réflexe des pompiers** : le CTA-CODIS engage parfois un VSAV sans
+  appeler le 15 (dossier créé sans appel, provenance *CTA-CODIS*). Le
+  régulateur reçoit le bilan d'une intervention qu'il n'a pas régulée.
+- **eCall** : appel automatique d'une voiture accidentée. Le flux de données
+  donne le véhicule, la position GPS (le lieu est localisé tout de suite), le
+  sens de circulation et le nombre d'occupants ; souvent personne ne parle.
+- **ECG télétransmis** : sans SMUR sur place, le VSAV, l'ASSU ou le VLSM
+  envoie l'ECG d'un patient cardiaque. Le médecin régulateur lit le tracé
+  (normal, sus-décalage ST, trouble du rythme ou de la conduction). Un ST+
+  bien lu déclenche l'alerte cathétérisme : avec l'accord du cardiologue, le
+  patient va directement en salle de cathétérisme, sans passer par les
+  urgences. Une mauvaise lecture est relevée au journal.
+- **Filières** : alerte cathétérisme (USIC), alerte thrombolyse (UNV), centre
+  de traumatologie (déchocage), centre des brûlés (CHU Lapeyronie) et caisson
+  hyperbare pour le monoxyde de carbone (hors département : Avignon,
+  Perpignan). Chacune a ses critères et le spécialiste à appeler.
+- **Rappels de relance** : quand les secours tardent, l'appelant rappelle,
+  énervé (« Ils arrivent quand ? Ça fait 20 minutes ! »). Parfois l'état
+  s'est aggravé et la priorité change. Consigne *Donner le délai d'arrivée
+  des secours* : l'ARM annonce le temps restant.
+- **Professionnels** : infirmière d'EHPAD seule la nuit (sans médecin sur
+  place), infirmière libérale, médecin généraliste au cabinet ou en visite,
+  avec un bilan technique déjà fait.
+- **Plus d'arrêts cardiaques** : supermarché, salle de sport, piscine, gare,
+  terrasse ; à domicile : sujet jeune, arrêt pendant l'appel, surdosage,
+  décès ancien.
+- **Grands événements** : Feria de Béziers, matchs au stade de la Mosson,
+  festival à Sète, concerts à la Sud de France Arena. Le poste de secours
+  (DPS) passe des bilans, parfois un bilan flash pour demander un médecin ;
+  le public appelle aussi, souvent pour l'alcool.
+- **Urgences saturées** : à l'arrivée aux urgences, un VSAV ou une ASSU attend
+  parfois 10 à 20 minutes qu'un brancard se libère (*BLOQUÉ — BRANCARD*).
+  Jamais quand une équipe médicale arrive avec lui (le patient passe en
+  priorité), ni pour une admission directe en filière.
+- **Carence ambulancière** : la nuit, une ambulance de garde par secteur au
+  plus, et certains secteurs n'en ont aucune. Faute d'ASSU, on demande un VSAV
+  « en carence » : champ *Carence ambulancière* du récapitulatif et motif
+  DIV09. Un VSAV engagé pour un patient non grave à domicile sans carence
+  notée est relevé à la clôture.
 
 Fond de carte : IGN Plan (Géoplateforme, données ouvertes), via Leaflet.
 

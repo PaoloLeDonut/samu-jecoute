@@ -31,6 +31,11 @@ const SCENARIOS = [
   ...require('./familles/relatives'),
   ...require('./familles/pieges'),
   ...require('./familles/novi'),
+  ...require('./familles/ecall'),
+  ...require('./familles/conference'),
+  ...require('./familles/pros-nuit'),
+  ...require('./familles/acr-plus'),
+  ...require('./familles/dps'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.

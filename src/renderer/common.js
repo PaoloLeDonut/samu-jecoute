@@ -512,8 +512,8 @@ function svgEcg(trace, graine = 'ecg') {
   const g = (t, c, sd, a) => a * Math.exp(-((t - c) ** 2) / (2 * sd * sd));
   // Profil de chaque dérivation : amplitudes P, R, S, T et décalage ST (mV).
   const ST = {
-    st_inf: { DII: 0.22, aVF: 0.28, V2: -0.12, V4: 0 },
-    st_ant: { DII: 0, aVF: -0.08, V2: 0.32, V4: 0.26 },
+    st_inf: { DII: 0.38, aVF: 0.45, V2: -0.2, V4: -0.05 },
+    st_ant: { DII: 0, aVF: -0.12, V2: 0.5, V4: 0.42 },
   }[trace] || {};
   const DERIV = {
     DII: { r: 1.1, s: 0.2, t: 0.3, p: 0.15 }, aVF: { r: 0.8, s: 0.15, t: 0.22, p: 0.12 },
@@ -547,7 +547,7 @@ function svgEcg(trace, graine = 'ecg') {
       y += g(dt, 0.01, 0.007 * l, -0.08) + g(dt, 0.03, 0.011 * l, k.r) + g(dt, 0.055 * l, 0.011 * l, -k.s);
       const st = ST[d] || 0;
       // Segment ST (plateau) puis onde T, d'autant plus ample que le ST est sus-décalé.
-      if (dt > 0.07 * l && dt < 0.3) y += st * Math.min(1, (dt - 0.07 * l) / 0.03);
+      if (dt > 0.062 * l && dt < 0.3) y += st * Math.min(1, (dt - 0.062 * l) / 0.015);
       y += g(dt, 0.3, 0.05, k.t + Math.max(0, st) * 0.8) + (dt >= 0.3 ? st * Math.exp(-((dt - 0.3) ** 2) / 0.004) : 0);
     }
     if (trace === 'fa') y += 0.05 * Math.sin(t * 2 * Math.PI * 6.3) + 0.03 * Math.sin(t * 2 * Math.PI * 8.9);
@@ -560,10 +560,12 @@ function svgEcg(trace, graine = 'ecg') {
     return `<text x="4" y="${i * HT + 12}" class="ecg-label">${d}</text><polyline points="${pts.join(' ')}" class="ecg-trace"/>`;
   }).join('');
   const H = HT * 4;
+  // Identifiants propres à chaque tracé (un motif d'un autre tracé masqué ne s'afficherait pas).
+  const id = `ecg-${String(graine).replace(/[^\w-]/g, '')}-${trace}`;
   return `<svg class="ecg-svg" viewBox="0 0 ${L} ${H}" width="${L}" height="${H}" role="img" aria-label="ECG télétransmis">
-    <defs><pattern id="ecg-petit" width="4.4" height="4.4" patternUnits="userSpaceOnUse"><path d="M4.4 0V4.4H0" fill="none" class="ecg-grille-fine"/></pattern>
-    <pattern id="ecg-grand" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="url(#ecg-petit)"/><path d="M22 0V22H0" fill="none" class="ecg-grille"/></pattern></defs>
-    <rect width="${L}" height="${H}" fill="url(#ecg-grand)" class="ecg-fond"/>${lignes}</svg>`;
+    <defs><pattern id="${id}-p" width="4.4" height="4.4" patternUnits="userSpaceOnUse"><path d="M4.4 0V4.4H0" fill="none" class="ecg-grille-fine"/></pattern>
+    <pattern id="${id}-g" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="url(#${id}-p)"/><path d="M22 0V22H0" fill="none" class="ecg-grille"/></pattern></defs>
+    <rect width="${L}" height="${H}" fill="#fff8f8"/><rect width="${L}" height="${H}" fill="url(#${id}-g)" class="ecg-fond"/>${lignes}</svg>`;
 }
 
 /** ECG joint à un bilan : tracé, et lecture par le médecin régulateur. */
