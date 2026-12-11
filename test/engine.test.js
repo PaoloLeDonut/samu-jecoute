@@ -2322,3 +2322,32 @@ test('fiche dossier : ARM qui a pris l\'appel et MR qui l\'a régulé', () => {
   assert.match(dossier.regulePar, /^Dr .*House/);
   assert.match(dossier.priseParARM, /Martin/);
 });
+
+test('plusieurs patients : identité par patient et moyens rattachés à un patient', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine);
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'circonstances.nbVictimes', valeur: '2' });
+  engine.dispatch('local', { type: 'SAISIR_PATIENT', dossierId: dossier.id, victimeId: 'V2', champs: { nom: 'Durand', age: '34', pirate: 'x' } });
+  engine.dispatch('local', { type: 'SAISIR_PATIENT', dossierId: dossier.id, victimeId: 'V1', champs: { nom: 'Martin' } });
+  assert.deepStrictEqual(dossier.patients.V2, { ageUnite: 'ans', nom: 'Durand', age: '34' });
+  assert.strictEqual(dossier.patient.nom, 'Martin');
+  const [a, b] = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: a.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: b.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'AFFECTER_PATIENT', dossierId: dossier.id, vehiculeId: b.id, victimeId: 'V2' });
+  assert.deepStrictEqual(dossier.affectations, { [b.id]: 'V2' });
+  assert.ok(dossier.journal.some((l) => /affecté au patient 2/.test(l.texte || l)));
+});
+
+test('plusieurs victimes simulées : réaffecter un moyen en route vers une autre victime', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'avp-voiture', 'incarcere');
+  localiser(engine, dossier);
+  const [v1, v2] = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible');
+  for (const v of [v1, v2]) engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
+  const autre = v1.mission.victimeId === 'V1' ? 'V2' : 'V1';
+  engine.dispatch('local', { type: 'AFFECTER_PATIENT', dossierId: dossier.id, vehiculeId: v1.id, victimeId: autre });
+  assert.strictEqual(v1.mission.victimeId, autre);
+  assert.strictEqual(engine.engagement(dossier, v1.id).victimeId, autre);
+});

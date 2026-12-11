@@ -1024,3 +1024,9 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .modale-patient-fond { background: transparent; pointer-events: none; }
 .modale-patient-fond .modale { pointer-events: auto; }
 .modale.redimensionnable { resize: both; overflow: hidden; min-width: 520px; min-height: 260px; }
+
+/* Un onglet par patient (Patient 1, Patient 2…) */
+.onglets-dossier .onglet.a-traiter { color: #c00000; }
+.onglets-dossier .onglet.a-traiter::after { content: ' ●'; }
+.affecter-patient { margin-left: 10px; font-size: 11px; }
+.affecter-patient select { font-size: 11px; max-width: 260px; }

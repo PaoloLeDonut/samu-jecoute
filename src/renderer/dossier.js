@@ -81,7 +81,7 @@ function initialiser() {
     onLocaliser(lieu) { envoyer({ type: 'LOCALISER', dossierId, ...lieu }); },
   });
   $('formulaire').addEventListener('submit', (e) => e.preventDefault());
-  ongletPatient = brancherOngletPatient($('formulaire'));
+  ongletPatient = brancherOngletPatient($('formulaire'), formulaire);
   questions = creerQuestions(
     $('questions'),
     catalog,

@@ -280,6 +280,19 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.3
+
+- **Un onglet par patient** : dès qu'il y a plusieurs victimes (saisies dans
+  « Nombre de victimes » ou décrites par l'appel), le dossier affiche des
+  onglets « Patient 1 », « Patient 2 »… à côté de Récapitulatif, Lieu et
+  Appelant. Chaque onglet a sa propre identité (nom, âge, antécédents…),
+  ses moyens, ses bilans et ses boutons BILAN / DÉCISION MÉDICALE. Une
+  pastille ● signale un patient dont le bilan est à traiter.
+- **Moyens affiliés à un patient** : chaque moyen engagé est rattaché à
+  l'un des patients ; la liste « Affecter à ce patient » permet de le
+  changer (sur un accident à plusieurs victimes, un moyen en route est
+  alors redirigé vers ce patient).
+
 ### Nouveautés de la version 1.2.2
 
 - **Fiche du dossier** : la synthèse indique quel ARM a pris l'appel
