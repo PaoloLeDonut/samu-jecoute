@@ -868,3 +868,7 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .note-transmission { color: #555; }
 [data-saisie-libre], [data-saisie-libre]::placeholder { text-transform: none; }
 .orientation .avis { flex-basis: 100%; }
+.btn-geoloc.approx { color: #8a4b00; }
+.btn-geoloc.precise { color: #0a5a1a; font-weight: bold; animation: clignote-vert 1s steps(2) 3; }
+@keyframes clignote-vert { 50% { background: #c8f0c8; } }
+.geoloc-attente { color: #8a4b00; font-weight: normal; }

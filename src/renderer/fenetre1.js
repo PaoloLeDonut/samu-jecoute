@@ -56,6 +56,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'F8') envoyer({ type: 'SIMULER_APPEL' });
 });
 
+ui.infoLieu.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-geoloc]');
+  if (b) envoyer({ type: 'LOCALISER_GEOLOC', dossierId: b.dataset.geoloc });
+});
+
 ui.moyens.addEventListener('pointerdown', (e) => {
   const engager = e.target.closest('[data-engager]');
   const liberer = e.target.closest('[data-liberer]');
@@ -150,9 +155,13 @@ function rendu(nouvelEtat, evenement) {
 function renduCarte(dossier) {
   carte.maj(etat, { dossier });
   const loc = dossier && dossier.localisation;
-  const cle = loc ? `${dossier.id}|${loc.lat}|${loc.lon}` : null;
+  // Pas encore localisé : on centre sur la géolocalisation de l'appelant.
+  const g = dossier && !loc && dossier.geoloc;
+  const cible = loc || g;
+  const cle = cible ? `${dossier.id}|${cible.lat}|${cible.lon}` : null;
   if (cle && cle !== lieuCentre) {
-    carte.centrer(loc, loc.precision === 'adresse' ? 14 : 12);
+    if (loc) carte.centrer(loc, loc.precision === 'adresse' ? 14 : 12);
+    else carte.centrer(g, g.etat === 'precise' ? 16 : 14);
     lieuCentre = cle;
   }
 }
@@ -254,9 +263,18 @@ function renduMoyens(dossier) {
   const now = Date.now();
 
   ui.infoLieu.classList.toggle('alerte', !!dossier && !lieu);
-  ui.infoLieu.textContent = !dossier ? 'Aucun dossier en cours.'
-    : lieu ? `Lieu : ${lieu.libelle} (${lieu.precision === 'adresse' ? 'adresse précise' : 'centre commune'}) — moyens classés par délai d'arrivée`
+  const precisionLieu = (l) => (l.geoloc === 'approx' ? 'zone approximative'
+    : l.geoloc === 'precise' ? 'géolocalisation précise' : l.precision === 'adresse' ? 'adresse précise' : 'centre commune');
+  const texteLieu = !dossier ? 'Aucun dossier en cours.'
+    : lieu ? `Lieu : ${lieu.libelle} (${precisionLieu(lieu)}) — moyens classés par délai d'arrivée`
       : 'Lieu non localisé : choisissez une adresse ou une commune proposée pour classer et engager les moyens.';
+  // Géolocalisation de l'appelant : utilisable pour localiser le dossier.
+  const g = dossier && dossier.geoloc;
+  const dejaGeoloc = lieu && g && lieu.lat === g.lat && lieu.lon === g.lon;
+  const boutonGeoloc = g && !dejaGeoloc
+    ? ` <button type="button" class="btn btn-petit btn-geoloc ${g.etat}" data-geoloc="${dossier.id}" title="Localiser l'intervention sur la position du téléphone de l'appelant">📍 ${g.etat === 'precise' ? `Géoloc. précise ± ${g.rayon} m` : `Géoloc. approx. ± ${g.rayon} m (affinage en cours…)`} — Utiliser</button>`
+    : g && g.etat === 'approx' ? ' <span class="geoloc-attente">📍 affinage de la géolocalisation en cours…</span>' : '';
+  majHTML(ui.infoLieu, `${echapper(texteLieu)}${boutonGeoloc}`);
 
   const lignes = etat.vehicules
     .filter((v) => v.statut !== 'hors_garde')

@@ -179,6 +179,7 @@ class GameEngine extends EventEmitter {
     if (this.parolesSpontanees()) change = true;
     if (this.massagesEnCours()) change = true;
     if (this.realismeAppels()) change = true;
+    if (this.geolocs()) change = true;
     for (const v of this.state.vehicules) if (v.mission && this.avancerVehicule(v)) change = true;
     for (const d of this.state.dossiers) if (d.clinique && this.evolutionClinique(d)) change = true;
     for (const d of this.state.dossiers) {
@@ -441,6 +442,106 @@ class GameEngine extends EventEmitter {
     return this.state.vehicules.filter((v) => v.dossierId === dossierId);
   }
 
+  /** Victime prise en charge par un moyen (dossier à plusieurs victimes), sinon null. */
+  victimeDe(v) {
+    return (v && v.mission && v.mission.victimeId) || null;
+  }
+
+  /**
+   * Équipe d'un moyen : les moyens du dossier qui s'occupent de la même
+   * victime (tous les moyens du dossier s'il n'y a qu'une victime).
+   */
+  equipe(dossier, victimeId) {
+    const tous = this.moyensDuDossier(dossier.id);
+    if (!dossier.victimes) return tous;
+    return tous.filter((x) => this.victimeDe(x) === victimeId);
+  }
+
+  /** Bilans concernant une victime (tous s'il n'y a qu'une victime). */
+  bilansVictime(dossier, victimeId) {
+    if (!dossier.victimes) return dossier.bilans;
+    return dossier.bilans.filter((b) => (b.victimeId || null) === victimeId);
+  }
+
+  /**
+   * Plusieurs victimes (AVP…) : les moyens se les répartissent dès
+   * l'engagement. Moyens de transport d'un côté, équipes médicales et
+   * infirmières de l'autre, chacun vers la victime qui en a le moins (la plus
+   * grave d'abord).
+   */
+  affecterVictime(dossier, v) {
+    const sc = scenarios.trouverScenario(dossier.scenarioId);
+    const va = sc && scenarios.trouverVariante(sc, dossier.varianteId);
+    if (!va || !va.victimes || dossier.novi) return null;
+    if (!dossier.victimes) {
+      dossier.victimes = va.victimes.map((x, i) => ({
+        id: `V${i + 1}`, label: x.label, grave: !!x.grave, principale: i === 0, statut: 'attente', orientation: null,
+      }));
+    }
+    const ouvertes = dossier.victimes.filter((x) => x.statut === 'attente');
+    const candidates = ouvertes.length ? ouvertes : dossier.victimes;
+    const medicale = (t) => TYPES_MOYENS[t].medicalise || t === 'VLSM';
+    const transporte = (t) => TYPES_MOYENS[t].transporte;
+    const compte = (vid, pred) => this.moyensDuDossier(dossier.id).filter((x) => x !== v && this.victimeDe(x) === vid && pred(x.type)).length;
+    const pred = medicale(v.type) && !transporte(v.type) ? medicale : transporte(v.type) ? transporte : () => true;
+    let choix = candidates.slice().sort((a, b) => compte(a.id, pred) - compte(b.id, pred) || (b.grave - a.grave))[0];
+    // Un médecin (VLM, AR…) va d'abord à la victime grave qui n'en a pas ; si
+    // une VLSM y était envoyée et n'est pas encore arrivée, elle est redirigée
+    // vers une victime sans équipe.
+    if (TYPES_MOYENS[v.type].medicalise && !transporte(v.type)) {
+      const docteur = (t) => TYPES_MOYENS[t].medicalise;
+      const grave = candidates.filter((x) => x.grave && !compte(x.id, docteur)).sort((a, b) => compte(a.id, medicale) - compte(b.id, medicale))[0];
+      if (grave && grave !== choix) {
+        const infirmier = this.moyensDuDossier(dossier.id).find((x) => x !== v && this.victimeDe(x) === grave.id && x.type === 'VLSM'
+          && [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE].includes(x.statut));
+        if (infirmier && choix && !compte(choix.id, medicale)) {
+          infirmier.mission.victimeId = choix.id;
+          const eng = this.engagement(dossier, infirmier.id);
+          if (eng) eng.victimeId = choix.id;
+          this.journal(dossier, `${infirmier.nom} redirigé vers la victime ${choix.id.slice(1)} (${choix.label})`);
+        }
+        choix = grave;
+      }
+    }
+    v.mission.victimeId = choix.id;
+    this.journal(dossier, `${v.nom} → victime ${choix.id.slice(1)} (${choix.label})`);
+    return choix.id;
+  }
+
+  /** Libellé d'une victime (« victime 2 — passagère, 35 ans »). */
+  libelleVictime(dossier, victimeId) {
+    const x = dossier.victimes && dossier.victimes.find((y) => y.id === victimeId);
+    return x ? `victime ${x.id.slice(1)} (${x.label})` : '';
+  }
+
+  /**
+   * Arrivé sur place sur un dossier à plusieurs victimes : l'équipe demande
+   * des renforts s'il manque des moyens de transport ou une équipe médicale
+   * pour une victime grave.
+   */
+  demanderRenforts(v, dossier) {
+    if (!dossier.victimes) return;
+    const actifs = dossier.victimes.filter((x) => x.statut === 'attente');
+    const moyensTransport = this.moyensDuDossier(dossier.id).filter((x) => TYPES_MOYENS[x.type].transporte).length;
+    const manque = actifs.length - moyensTransport;
+    dossier.renforts = dossier.renforts || {};
+    if (manque > 0 && !dossier.renforts.transport) {
+      dossier.renforts.transport = this.now();
+      const texte = `${v.nom} : ${dossier.victimes.length} victimes sur place pour ${moyensTransport} moyen${moyensTransport > 1 ? 's' : ''} de transport, demande ${manque} VSAV supplémentaire${manque > 1 ? 's' : ''}`;
+      this.journal(dossier, texte);
+      this.radio(v, texte, dossier, { urgent: true });
+    }
+    const gravesSansMedical = actifs.filter((x) => x.grave
+      && !this.equipe(dossier, x.id).some((y) => TYPES_MOYENS[y.type].medicalise || y.type === 'VLSM'));
+    if (gravesSansMedical.length && !dossier.renforts.medical && this.moyensDuDossier(dossier.id).some((y) => BILANTEURS.includes(y.type))) {
+      // Une équipe médicale est déjà engagée, mais sur une autre victime.
+      dossier.renforts.medical = this.now();
+      const texte = `${v.nom} : une deuxième victime grave sans équipe médicale, demande un renfort SMUR`;
+      this.journal(dossier, texte);
+      this.radio(v, texte, dossier, { urgent: true });
+    }
+  }
+
   // ---- Actions ----------------------------------------------------------
 
   /** Point d'entrée unique pour toutes les actions des joueurs. */
@@ -467,6 +568,7 @@ class GameEngine extends EventEmitter {
       APPELER_SERVICE: () => this.appelerService(operateurId, action.dossierId, action.hopitalId),
       REPONDRE_AVIS: () => this.repondreAvis(operateurId, action.dossierId, action.choixId),
       RADIO_APPELER: () => this.radioAppeler(operateurId, action.vehiculeId),
+      LOCALISER_GEOLOC: () => this.localiserGeoloc(operateurId, action.dossierId),
       ACQUITTER_BILAN: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
@@ -917,6 +1019,7 @@ class GameEngine extends EventEmitter {
     this.prendreEnCharge(operateurId, appel);
     appel.decrocheA = this.now();
     if (!appel.dossierId) appel.dossierId = this.creerDossier(appel, operateurId).id;
+    this.demarrerGeoloc(appel);
     this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
     this.changed();
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
@@ -1284,7 +1387,9 @@ class GameEngine extends EventEmitter {
       finA: null,
     };
     this.demanderTrace(v);
+    const victimeId = this.affecterVictime(dossier, v);
     dossier.moyens.push({
+      victimeId,
       vehiculeId: v.id,
       nom: v.nom,
       type: v.type,
@@ -1302,6 +1407,7 @@ class GameEngine extends EventEmitter {
     this.changed();
   }
 
+
   /**
    * Un SMUR (VLM, AR, VLSM…) est engagé : la demande de renfort est
    * satisfaite et le bilan des secouristes ne sert plus à décider. C'est le
@@ -1309,7 +1415,8 @@ class GameEngine extends EventEmitter {
    */
   suspendreBilansSecouristes(dossier, smur) {
     let suspendus = 0;
-    for (const b of dossier.bilans) {
+    const vid = this.victimeDe(smur);
+    for (const b of this.bilansVictime(dossier, vid)) {
       if (b.traite) continue;
       const auteur = this.trouverVehicule(b.vehiculeId);
       if (b.type === 'flash' || (auteur && !BILANTEURS.includes(auteur.type))) {
@@ -1318,7 +1425,7 @@ class GameEngine extends EventEmitter {
         suspendus += 1;
       }
     }
-    for (const x of this.moyensDuDossier(dossier.id)) {
+    for (const x of this.equipe(dossier, vid)) {
       if (BILANTEURS.includes(x.type) || ![STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(x.statut)) continue;
       x.statut = STATUT_VEHICULE.SUR_PLACE;
       x.mission.bilanA = null;
@@ -1339,24 +1446,32 @@ class GameEngine extends EventEmitter {
    * retour base et seul le VSAV / l'ASSU transporte. Sans hôpital : laissé
    * sur place, tout le monde rentre.
    */
-  orienter(operateurId, { dossierId, vehiculeId, smurTransporte = true }, hopitalId) {
+  orienter(operateurId, { dossierId, vehiculeId, victimeId = null, smurTransporte = true }, hopitalId) {
     const v0 = vehiculeId && this.trouverVehicule(vehiculeId);
     const dossier = this.trouverDossier(dossierId || (v0 && v0.dossierId));
     if (!dossier) return;
+    // Plusieurs victimes : on oriente une victime à la fois (son équipe).
+    let vid = null;
+    if (dossier.victimes) {
+      vid = victimeId || (v0 && this.victimeDe(v0))
+        || (dossier.victimes.find((x) => x.statut === 'attente' && this.equipe(dossier, x.id).some((y) => y.statut === STATUT_VEHICULE.BILAN)) || {}).id || null;
+      if (!vid) return;
+    }
+    const victime = vid ? dossier.victimes.find((x) => x.id === vid) : null;
     if (dossier.novi && !dossier.novi.termineA) {
       this.message(operateurId, 'Plan NOVI : triez et évacuez les victimes une par une dans le tableau des victimes.');
       return;
     }
-    const surPlace = this.moyensDuDossier(dossier.id)
+    const surPlace = this.equipe(dossier, vid)
       .filter((v) => [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
     if (!surPlace.length) return;
     // Pas d'orientation tant que la demande de SMUR n'est pas tranchée ou
     // que l'équipe médicale engagée n'a pas passé son bilan.
-    if (dossier.bilans.some((b) => b.type === 'flash' && !b.traite)) {
+    if (this.bilansVictime(dossier, vid).some((b) => b.type === 'flash' && !b.traite)) {
       this.message(operateurId, 'Demande de renfort SMUR en attente : engagez un moyen médicalisé ou refusez le renfort.');
       return;
     }
-    const smur = this.moyensDuDossier(dossier.id).find((v) => BILANTEURS.includes(v.type)
+    const smur = this.equipe(dossier, vid).find((v) => BILANTEURS.includes(v.type)
       && [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE, STATUT_VEHICULE.SUR_PLACE].includes(v.statut));
     if (smur) {
       this.message(operateurId, `En attente du bilan de ${smur.nom} : c'est l'équipe médicale qui demandera l'orientation.`);
@@ -1368,7 +1483,8 @@ class GameEngine extends EventEmitter {
       if (!h) return;
       // Patient d'une filière (USIC, UNV, déchocage…) : il faut l'accord du
       // service, obtenu en appelant le spécialiste de garde.
-      const f = this.accords ? this.filiereDossier(dossier) : null;
+      // (Plusieurs victimes : seule la victime principale passe par l'avis.)
+      const f = this.accords && (!victime || victime.principale) ? this.filiereDossier(dossier) : null;
       if (f && !(dossier.accord && dossier.accord.hopitalId === h.id)) {
         const fil = lits.FILIERES[f];
         this.message(operateurId, h.services.includes(fil.service)
@@ -1386,7 +1502,8 @@ class GameEngine extends EventEmitter {
       const vecteur = smurTransporte
         ? transports.find((v) => TYPES_MOYENS[v.type].medicalise) || transports[0]
         : transports.find((v) => !equipeMedicale(v)) || transports[0];
-      dossier.orientation = h.nom;
+      dossier.orientation = victime ? [dossier.orientation, `V${vid.slice(1)} → ${h.court}`].filter(Boolean).join(' ; ') : h.nom;
+      if (victime) Object.assign(victime, { statut: 'evacuee', orientation: h.court });
       for (const v of surPlace) {
         const suit = v === vecteur
           || (v.type !== 'HELI' && (smurTransporte || !equipeMedicale(v)));
@@ -1397,17 +1514,20 @@ class GameEngine extends EventEmitter {
           this.rentrer(v);
         }
       }
-      this.journal(dossier, `Transport ${smurTransporte && surPlace.some(equipeMedicale) ? 'médicalisé' : 'non médicalisé'} par ${vecteur.nom} vers ${h.court}`);
+      this.journal(dossier, `Transport ${smurTransporte && surPlace.some(equipeMedicale) ? 'médicalisé' : 'non médicalisé'} par ${vecteur.nom} vers ${h.court}${victime ? ` — ${this.libelleVictime(dossier, vid)}` : ''}`);
     } else {
       if (dossier.deces && !(dossier.prevenus && dossier.prevenus.FDO)) {
         this.message(operateurId, `Décès sur place : prévenez d'abord ${this.zonePolice(dossier) ? 'la police' : 'la gendarmerie'} (bouton PN/GN) avant de libérer l'équipe.`);
         return;
       }
-      this.journal(dossier, 'Patient laissé sur place, fin d\'intervention');
-      if (!dossier.orientation) dossier.orientation = 'Laissé sur place';
+      this.journal(dossier, victime ? `${cap(this.libelleVictime(dossier, vid))} laissée sur place` : 'Patient laissé sur place, fin d\'intervention');
+      if (victime) {
+        Object.assign(victime, { statut: 'laissee', orientation: 'Laissée sur place' });
+        dossier.orientation = [dossier.orientation, `V${vid.slice(1)} laissée sur place`].filter(Boolean).join(' ; ');
+      } else if (!dossier.orientation) dossier.orientation = 'Laissé sur place';
       surPlace.forEach((v) => this.rentrer(v));
     }
-    dossier.bilans.forEach((b) => { b.traite = true; });
+    this.bilansVictime(dossier, vid).forEach((b) => { b.traite = true; });
     this.changed();
     this.terminerSiFini(dossier);
   }
@@ -1439,6 +1559,7 @@ class GameEngine extends EventEmitter {
     if (!v || !v.dossierId) return;
     const dossier = this.trouverDossier(v.dossierId);
     this.journal(dossier, `${v.nom} libéré`);
+    const vid = this.victimeDe(v);
     this.marquerBilansTraites(dossier, v.id);
     if (v.statut === STATUT_VEHICULE.ALERTE) {
       // Pas encore parti : il redevient disponible tout de suite.
@@ -1448,7 +1569,7 @@ class GameEngine extends EventEmitter {
     } else {
       this.rentrer(v);
     }
-    this.debloquerBilan(dossier);
+    this.debloquerBilan(dossier, vid);
     this.changed();
   }
 
@@ -1929,28 +2050,28 @@ class GameEngine extends EventEmitter {
           m.flashA = null;
           // Une seule demande de SMUR par dossier ; une VLSM engagée la fait
           // elle-même (pas de doublon avec le VSAV).
-          if (dossier && (dossier.bilans.some((b) => b.type === 'flash') || this.vlsmPrendLaMain(v, dossier))) return true;
+          if (dossier && (this.bilansVictime(dossier, this.victimeDe(v)).some((b) => b.type === 'flash') || this.vlsmPrendLaMain(v, dossier))) return true;
           this.emettreBilan(v, dossier, 'flash');
           return true;
         }
         if (m.bilanA && now >= m.bilanA) {
           // Demande de SMUR pas encore tranchée : le bilan attend la décision.
-          if (!BILANTEURS.includes(v.type) && dossier && dossier.bilans.some((b) => b.type === 'flash' && !b.traite)) {
+          if (!BILANTEURS.includes(v.type) && dossier && this.bilansVictime(dossier, this.victimeDe(v)).some((b) => b.type === 'flash' && !b.traite)) {
             m.bilanA = now + REPORT_BILAN_MS;
             return false;
           }
           m.bilanA = null;
           // Un VLM, VLSM ou AR est engagé : c'est lui qui passera le bilan.
           if (!BILANTEURS.includes(v.type) && dossier
-            && this.moyensDuDossier(dossier.id).some((x) => BILANTEURS.includes(x.type))) {
+            && this.equipe(dossier, this.victimeDe(v)).some((x) => BILANTEURS.includes(x.type))) {
             m.attendBilan = true;
             return true;
           }
           // Un bilan complet a déjà été passé (arrivée tardive) : pas de doublon.
-          const dejaPasse = dossier && dossier.bilans.some((b) => b.type === 'complet' && !b.traite);
+          const dejaPasse = dossier && this.bilansVictime(dossier, this.victimeDe(v)).some((b) => b.type === 'complet' && !b.traite);
           if (!dejaPasse) this.emettreBilan(v, dossier, 'complet');
           // Tous les moyens sur place attendent désormais l'orientation.
-          const surPlace = dossier ? this.moyensDuDossier(dossier.id) : [v];
+          const surPlace = dossier ? this.equipe(dossier, this.victimeDe(v)) : [v];
           for (const x of surPlace) {
             if (x.statut === STATUT_VEHICULE.SUR_PLACE || x === v) {
               x.statut = STATUT_VEHICULE.BILAN;
@@ -2020,9 +2141,13 @@ class GameEngine extends EventEmitter {
     const tirer = ([min, max]) => now + min + this.random() * (max - min);
     // Victime grave sans équipe médicale : bilan flash avec demande de SMUR.
     const etat = this.etatPatient(dossier);
-    const medicalEngage = this.moyensDuDossier(dossier.id).some((x) => TYPES_MOYENS[x.type].medicalise);
-    if (!TYPES_MOYENS[v.type].medicalise && !medicalEngage && !dossier.bilans.some((b) => b.type === 'flash')
-      && !this.vlsmPrendLaMain(v, dossier) && scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat)) {
+    const vid = this.victimeDe(v);
+    const victime = vid && dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
+    const grave = victime && !victime.principale ? victime.grave : scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat);
+    const medicalEngage = this.equipe(dossier, vid).some((x) => TYPES_MOYENS[x.type].medicalise);
+    this.demanderRenforts(v, dossier);
+    if (!TYPES_MOYENS[v.type].medicalise && !medicalEngage && !this.bilansVictime(dossier, vid).some((b) => b.type === 'flash')
+      && !this.vlsmPrendLaMain(v, dossier) && grave) {
       m.flashA = tirer(BILAN_FLASH_MS);
     }
     m.bilanA = tirer(BILAN_COMPLET_MS);
@@ -2034,7 +2159,7 @@ class GameEngine extends EventEmitter {
    */
   vlsmPrendLaMain(v, dossier) {
     if (v.type === 'VLSM') return false;
-    return this.moyensDuDossier(dossier.id).some((x) => x.type === 'VLSM' && x !== v);
+    return this.equipe(dossier, this.victimeDe(v)).some((x) => x.type === 'VLSM' && x !== v);
   }
 
   /** Premier moyen sur un afflux : bilan de reconnaissance (nombre de victimes). */
@@ -2108,22 +2233,35 @@ class GameEngine extends EventEmitter {
     if (!dossier) return;
     const etat = this.etatPatient(dossier);
     const flash = type === 'flash';
+    const vid = this.victimeDe(v);
+    const victime = vid && dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
+    let texte = flash
+      ? scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, type)
+      : this.texteBilanComplet(v, dossier, etat);
+    if (victime && !victime.principale) {
+      // Autre victime : son propre bilan (décrit dans la variante).
+      const def = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId).victimes[Number(vid.slice(1)) - 1];
+      texte = flash ? (def.flash || def.bilan) : composerBilan({
+        texte: def.bilan, niveau: niveauBilan(v.type), grave: !!def.grave,
+        motif: def.motif || '', hypothese: def.label, reponse: () => '',
+      });
+    }
+    if (victime) texte = `[${cap(this.libelleVictime(dossier, vid))}] ${texte}`;
     const bilan = {
       id: `B${++this.state.seq.bilan}`,
       a: this.now(),
       vehiculeId: v.id,
       vehicule: v.nom,
+      victimeId: vid,
       type,
-      texte: flash
-        ? scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, type)
-        : this.texteBilanComplet(v, dossier, etat),
+      texte,
       niveau: flash ? null : niveauBilan(v.type),
       demande: flash ? 'Renfort SMUR' : 'Orientation',
       traite: false,
     };
     dossier.bilans.push(bilan);
     this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}`);
-    if (!flash) this.constaterDeces(v, dossier, etat, bilan);
+    if (!flash && (!victime || victime.principale)) this.constaterDeces(v, dossier, etat, bilan);
     this.notifier(flash ? 'bilan_flash' : 'bilan', flash
       ? `${v.nom} : bilan flash, demande de renfort SMUR — dossier ${dossier.numero}`
       : `${v.nom} : bilan ${bilan.niveau === 'medical' ? 'médical' : bilan.niveau === 'infirmier' ? 'infirmier' : 'secouriste'} — dossier ${dossier.numero}`, { dossierId: dossier.id });
@@ -2264,6 +2402,79 @@ class GameEngine extends EventEmitter {
     dossier.appelIds.push(rappel.id);
     this.journal(dossier, 'L\'appelant rappelle');
     this.changed({ type: 'APPEL_ENTRANT', appelId: rappel.id });
+  }
+
+  // ---- Géolocalisation de l'appelant (AML) --------------------------------------
+  //
+  // À l'appel d'un portable, une première position arrive dans un cercle
+  // d'environ 500 m, puis, au bout d'un moment, une position précise à
+  // quelques mètres près.
+
+  demarrerGeoloc(appel) {
+    if (appel.geoloc || !appel.lieu || !Number.isFinite(appel.lieu.lat) || appel.type === TYPE_APPEL.CONTRE_APPEL) return;
+    const s = scenarios.trouverScenario(appel.scenarioId);
+    if (!s || s.ligne || s.origines) return; // lignes partenaires, établissements : pas de géolocalisation
+    const dossier = this.trouverDossier(appel.dossierId);
+    if (dossier && dossier.geoloc) { appel.geoloc = dossier.geoloc; return; }
+    const now = this.now();
+    const rayon = appel.ligneQualite === 'zone_blanche' ? 1500 : 500;
+    // Centre du cercle : pas exactement sur le lieu (le lieu est quelque part dedans).
+    const decalage = this.aleas ? (0.2 + this.random() * 0.5) * rayon : 0.6 * rayon;
+    const centre = geo.decaler(appel.lieu, `${appel.id}-${Math.floor(this.random() * 1e6)}`, decalage / 1000);
+    const delai = this.aleas ? 30000 + this.random() * 60000 : 45000;
+    appel.geoloc = {
+      lat: centre.lat, lon: centre.lon, rayon, etat: 'approx', a: now,
+      preciseA: now + delai * (rayon > 500 ? 2 : 1),
+    };
+    if (dossier) {
+      dossier.geoloc = appel.geoloc;
+      this.journal(dossier, `Géolocalisation de l'appelant : position approximative (± ${rayon} m)`);
+    }
+  }
+
+  /** La position précise arrive (le téléphone a trouvé son GPS). */
+  geolocs() {
+    let change = false;
+    const now = this.now();
+    for (const d of this.state.dossiers) {
+      const g = d.geoloc;
+      if (!g || g.etat !== 'approx' || now < g.preciseA || d.statut === STATUT_DOSSIER.TERMINE) continue;
+      const appel = this.state.appels.find((a) => a.geoloc === g || (a.dossierId === d.id && a.geoloc));
+      const lieu = (appel && appel.lieu) || d.lieuReel;
+      if (!lieu) continue;
+      const rayon = this.aleas ? 5 + Math.round(this.random() * 20) : 10;
+      const p = geo.decaler(lieu, `${d.id}-precis`, (rayon * 0.6) / 1000);
+      Object.assign(g, { lat: p.lat, lon: p.lon, rayon, etat: 'precise', precisA: now });
+      this.journal(d, `Géolocalisation affinée : ± ${rayon} m`);
+      change = true;
+    }
+    return change;
+  }
+
+  /** Localise le dossier sur la position de géolocalisation (approximative ou précise). */
+  localiserGeoloc(operateurId, dossierId) {
+    const appel = this.appelActif(operateurId);
+    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId));
+    const g = dossier && dossier.geoloc;
+    if (!g) return;
+    const commune = geo.COMMUNES.slice().sort((a, b) => geo.distanceKm(a, g) - geo.distanceKm(b, g))[0];
+    const nom = dossier.circonstances.commune || (commune && commune.nom) || '';
+    const precise = g.etat === 'precise';
+    // Une adresse déjà localisée précisément n'est pas remplacée par une zone approximative.
+    if (!precise && dossier.localisation && dossier.localisation.precision === 'adresse') {
+      this.message(operateurId, 'Le lieu est déjà localisé à l\'adresse : la géolocalisation approximative ne le remplace pas.');
+      return;
+    }
+    dossier.circonstances.commune = nom;
+    dossier.localisation = {
+      lat: g.lat, lon: g.lon, commune: nom,
+      precision: precise ? 'adresse' : 'commune',
+      geoloc: precise ? 'precise' : 'approx',
+      libelle: `${precise ? `Géolocalisation ± ${g.rayon} m` : `Zone géolocalisée ± ${g.rayon} m`}${nom ? `, ${nom}` : ''}`,
+    };
+    dossier.modifieA = this.now();
+    this.journal(dossier, `Lieu localisé : ${dossier.localisation.libelle}`);
+    this.changed();
   }
 
   // ---- Canal radio ---------------------------------------------------------------
@@ -3097,9 +3308,9 @@ class GameEngine extends EventEmitter {
    * Un moyen en attente du bilan d'un VLM/VLSM/AR qui a été désengagé :
    * il passe son propre bilan.
    */
-  debloquerBilan(dossier) {
-    if (!dossier || this.moyensDuDossier(dossier.id).some((x) => BILANTEURS.includes(x.type))) return;
-    for (const v of this.moyensDuDossier(dossier.id)) {
+  debloquerBilan(dossier, victimeId = null) {
+    if (!dossier || this.equipe(dossier, victimeId).some((x) => BILANTEURS.includes(x.type))) return;
+    for (const v of this.equipe(dossier, victimeId)) {
       if (v.mission && v.mission.attendBilan) {
         v.mission.attendBilan = false;
         v.mission.bilanA = this.now();

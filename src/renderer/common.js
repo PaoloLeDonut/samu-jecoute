@@ -394,7 +394,7 @@ function htmlAvis(d) {
     ${lignes}${choix}${accord}</div>`;
 }
 
-function htmlOrientation(d, vehicules, etat = null) {
+function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
   const options = hopitauxProches(positionVehicule(vehicules[0])).map(({ h, km }) => {
     const services = h.services.map((s) => REF.services[s]).join(', ') || 'sans urgences vitales';
     const lits = texteLits(h, etat);
@@ -403,15 +403,17 @@ function htmlOrientation(d, vehicules, etat = null) {
   }).join('');
   // Une équipe médicale sur place : accompagne-t-elle le transport ?
   const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'VLSM'].includes(v.type));
-  return `<div class="orientation" data-orientation="${d.id}">
-    <b>${echapper(vehicules.map((v) => v.nom).join(' + '))} :</b>
+  const victime = victimeId && d.victimes ? d.victimes.find((x) => x.id === victimeId) : null;
+  const dv = victimeId ? ` data-victime="${victimeId}"` : '';
+  return `<div class="orientation" data-orientation="${d.id}|${victimeId || ''}">
+    <b>${victime ? `Victime ${victimeId.slice(1)} (${echapper(victime.label)}) — ` : ''}${echapper(vehicules.map((v) => v.nom).join(' + '))} :</b>
     <select>${options}</select>
-    <button type="button" class="btn btn-petit" data-appeler-service="${d.id}" title="Appeler le service / le spécialiste de garde de l'établissement choisi pour obtenir son accord">☎ Appeler le service</button>
-    <button type="button" class="btn btn-petit" data-orienter="${d.id}">Transporter</button>
-    <button type="button" class="btn btn-petit" data-laisser="${d.id}">Laisser sur place</button>
+    ${!victime || victime.principale ? `<button type="button" class="btn btn-petit" data-appeler-service="${d.id}" title="Appeler le service / le spécialiste de garde de l'établissement choisi pour obtenir son accord">☎ Appeler le service</button>` : ''}
+    <button type="button" class="btn btn-petit" data-orienter="${d.id}"${dv}>Transporter</button>
+    <button type="button" class="btn btn-petit" data-laisser="${d.id}"${dv}>Laisser sur place</button>
     ${medicale ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
       <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
-    ${htmlAvis(d)}
+    ${!victime || victime.principale ? htmlAvis(d) : ''}
   </div>`;
 }
 
@@ -431,21 +433,29 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         <div class="entete-bilan"><span>${echapper(e.nom)} — ${e.statut === 'en_route' ? `visite à domicile, arrivée vers ${formatHeure(e.arriveeA)}` : 'sur place, examen en cours'}</span>
         ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div></div>`);
     }
-    const aOrienter = etat.vehicules.filter((v) => v.dossierId === d.id && ['bilan', 'sur_place'].includes(v.statut));
     const bilans = d.bilans.filter((b) => tous || !b.traite).slice().reverse();
-    // Une seule décision d'orientation par dossier, sous le dernier bilan
-    // complet, et seulement quand aucun SMUR engagé n'est attendu.
-    const smurAttendu = etat.vehicules.find((v) => v.dossierId === d.id && BILANTEURS.includes(v.type)
-      && ['alerte', 'en_route', 'sur_place'].includes(v.statut));
-    const flashEnAttente = d.bilans.some((b) => b.type === 'flash' && !b.traite);
-    const aDecider = !smurAttendu && !flashEnAttente && bilans.find((b) => b.type === 'complet' && !b.traite);
-    // Secouristes sur place qui attendent l'équipe médicale.
-    const attendent = aOrienter.filter((v) => !BILANTEURS.includes(v.type));
-    if (!tous && smurAttendu && attendent.length && !flashEnAttente) {
-      blocs.push(`<div class="bilan attente-smur">
-        <div class="entete-bilan"><span>${echapper(attendent.map((v) => v.nom).join(' + '))} sur place — en attente du bilan de ${echapper(smurAttendu.nom)}</span>
-        ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div>
-      </div>`);
+    // Une décision d'orientation par victime (une seule s'il n'y a qu'une
+    // victime), sous son dernier bilan complet, et seulement quand aucun SMUR
+    // engagé auprès d'elle n'est attendu.
+    const orientations = new Map();
+    for (const vid of d.victimes ? d.victimes.map((x) => x.id) : [null]) {
+      const deLaVictime = (v) => v.dossierId === d.id && (!d.victimes || (v.mission && v.mission.victimeId) === vid);
+      const sesBilans = d.victimes ? bilans.filter((b) => (b.victimeId || null) === vid) : bilans;
+      const aOrienter = etat.vehicules.filter((v) => deLaVictime(v) && ['bilan', 'sur_place'].includes(v.statut));
+      const smurAttendu = etat.vehicules.find((v) => deLaVictime(v) && BILANTEURS.includes(v.type)
+        && ['alerte', 'en_route', 'sur_place'].includes(v.statut));
+      const flashEnAttente = d.bilans.some((b) => b.type === 'flash' && !b.traite && (!d.victimes || (b.victimeId || null) === vid));
+      const aDecider = !smurAttendu && !flashEnAttente && sesBilans.find((b) => b.type === 'complet' && !b.traite);
+      if (aDecider && aOrienter.some((v) => v.statut === 'bilan')) orientations.set(aDecider.id, htmlOrientation(d, aOrienter, etat, vid));
+      // Secouristes sur place qui attendent l'équipe médicale.
+      const attendent = aOrienter.filter((v) => !BILANTEURS.includes(v.type));
+      if (!tous && smurAttendu && attendent.length && !flashEnAttente) {
+        const victime = vid ? ` (victime ${vid.slice(1)})` : '';
+        blocs.push(`<div class="bilan attente-smur">
+          <div class="entete-bilan"><span>${echapper(attendent.map((v) => v.nom).join(' + '))} sur place${victime} — en attente du bilan de ${echapper(smurAttendu.nom)}</span>
+          ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div>
+        </div>`);
+      }
     }
     for (const b of bilans) {
       const flash = b.type === 'flash';
@@ -460,7 +470,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         <div class="texte-bilan">${echapper(b.texte)}</div>
         ${flash && !b.traite ? '<div class="consigne-bilan"><b>Demande de renfort SMUR :</b> engagez un VLM, une AR ou un VLSM (le bilan disparaîtra et c\'est l\'équipe médicale qui demandera l\'orientation), ou refusez le renfort.</div>' : ''}
         ${b.suite ? `<div class="suite-bilan">→ ${echapper(b.suite)}</div>` : ''}
-        ${b === aDecider && aOrienter.some((v) => v.statut === 'bilan') ? htmlOrientation(d, aOrienter, etat) : ''}
+        ${orientations.get(b.id) || ''}
       </div>`);
     }
   }
@@ -497,13 +507,14 @@ function gererClicBilan(b) {
     window.samu.dispatch({
       type: 'ORIENTER',
       dossierId: b.dataset.orienter,
+      victimeId: b.dataset.victime || null,
       hopitalId: bloc.querySelector('select').value,
       smurTransporte: option ? option.checked : true,
     });
     return true;
   }
   if (b.dataset.laisser) {
-    window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.laisser, hopitalId: null });
+    window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.laisser, victimeId: b.dataset.victime || null, hopitalId: null });
     return true;
   }
   if (b.dataset.appelerService) {

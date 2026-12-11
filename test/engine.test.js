@@ -1509,3 +1509,66 @@ test('cas pièges : lancés à la demande, débriefing à la clôture', () => {
   assert.ok(dossier.debrief.criteres.find((c) => /Transpire/.test(c.label)).ok);
   assert.ok(engine.getState().notifications.some((n) => /Cas piège/.test(n.texte)));
 });
+
+test('plusieurs victimes (AVP) : les moyens se répartissent, un bilan et une orientation par victime', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'avp-voiture', 'incarcere');
+  localiser(engine, dossier);
+  const libres = (type) => engine.state.vehicules.filter((x) => x.type === type && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL));
+  const [vsav1, vsav2] = libres('VSAV');
+  const vlsm = libres('VLSM')[0];
+  const vlm = libres('VLM')[0];
+  for (const v of [vsav1, vsav2, vlsm, vlm]) engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.strictEqual(dossier.victimes.length, 2);
+  // Un VSAV par victime ; le médecin pour la victime grave, la VLSM pour l'autre.
+  assert.notStrictEqual(vsav1.mission.victimeId, vsav2.mission.victimeId);
+  assert.strictEqual(vlm.mission.victimeId, 'V1');
+  assert.strictEqual(vlsm.mission.victimeId, 'V2');
+  avancer(Math.max(...[vsav1, vsav2, vlsm, vlm].map((v) => v.mission.arriveeA)) - engine.now() + 400000);
+  const b1 = dossier.bilans.find((b) => b.victimeId === 'V1' && b.type === 'complet');
+  const b2 = dossier.bilans.find((b) => b.victimeId === 'V2' && b.type === 'complet');
+  assert.ok(b1 && b2, 'un bilan par victime');
+  assert.strictEqual(b1.vehicule, vlm.nom);
+  assert.strictEqual(b2.vehicule, vlsm.nom);
+  assert.match(b2.texte, /Passagère/);
+  // Orientation de la victime 2 seulement : son équipe part, l'autre reste.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, victimeId: 'V2', hopitalId: 'CHU_LAP' });
+  const v2vsav = [vsav1, vsav2].find((v) => v.mission && v.mission.victimeId === 'V2');
+  assert.strictEqual(v2vsav.statut, 'transport');
+  assert.strictEqual(vlm.statut, 'bilan');
+  assert.strictEqual(dossier.victimes[1].statut, 'evacuee');
+  assert.ok(!b1.traite);
+});
+
+test('plusieurs victimes : un seul VSAV sur place demande un renfort', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'avp-voiture', 'accrochage');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  const v = engine.trouverVehicule('VSAV_200');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(v.mission.arriveeA - engine.now() + 1000);
+  assert.ok(engine.state.radio.some((r) => /2 victimes sur place pour 1 moyen de transport, demande 1 VSAV supplémentaire/.test(r.texte)));
+});
+
+test('géolocalisation : cercle de 500 m, puis position précise à quelques mètres', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel, dossier } = decrocher(engine, 'chute-rue', 'avc');
+  const geo = require('../src/shared/geo');
+  const g = dossier.geoloc;
+  assert.ok(g && g.etat === 'approx' && g.rayon === 500);
+  const ecart = geo.distanceKm(g, appel.lieu) * 1000;
+  assert.ok(ecart > 50 && ecart <= 500, `centre à ${ecart} m du lieu`);
+  engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
+  assert.strictEqual(dossier.localisation.precision, 'commune');
+  assert.match(dossier.localisation.libelle, /Zone géolocalisée ± 500 m/);
+  avancer(50000);
+  assert.strictEqual(g.etat, 'precise');
+  assert.ok(geo.distanceKm(g, appel.lieu) * 1000 < 30);
+  engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
+  assert.strictEqual(dossier.localisation.precision, 'adresse');
+  assert.match(dossier.localisation.libelle, /Géolocalisation ± 10 m/);
+  assert.ok(dossier.circonstances.commune);
+});

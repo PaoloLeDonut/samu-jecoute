@@ -127,6 +127,20 @@ function creerCarte(el, { onVehicule = null, onDossier = null, disponibles = tru
 
     // Lieux d'intervention des dossiers ouverts.
     coucheDossiers.clearLayers();
+    // Géolocalisation de l'appelant : cercle de précision (le dossier en
+    // cours, ou tous les dossiers ouverts sur la carte de suivi).
+    for (const d of etat.dossiers) {
+      const g = d.geoloc;
+      if (!g || d.statut === 'termine' || (dossier && d.id !== dossier.id)) continue;
+      const precise = g.etat === 'precise';
+      L.circle([g.lat, g.lon], {
+        radius: g.rayon, interactive: false,
+        color: precise ? '#0a7a2a' : '#d07000', weight: 2, dashArray: precise ? null : '6 4',
+        fillColor: precise ? '#30c060' : '#ffb040', fillOpacity: precise ? 0.35 : 0.12,
+      }).addTo(coucheDossiers);
+      L.circleMarker([g.lat, g.lon], { radius: 3, color: precise ? '#0a7a2a' : '#d07000', fillOpacity: 1, interactive: false })
+        .addTo(coucheDossiers);
+    }
     for (const d of etat.dossiers) {
       if (d.statut === 'termine' || !d.localisation) continue;
       const enAvant = dossier && d.id === dossier.id;

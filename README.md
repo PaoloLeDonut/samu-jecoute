@@ -229,6 +229,19 @@ votre **fonction** :
   repères, accès, étage…), **porte fermée** (prévenez ou engagez les
   sapeurs-pompiers), **décès sur place** (prévenez la police / gendarmerie
   avant de libérer l'équipe).
+- **Géolocalisation de l'appel** : dès le décroché, un cercle orange de
+  ± 500 m (plus large en zone blanche) apparaît sur la carte ; au bout de 30 à
+  90 s la position s'affine à quelques mètres (cercle vert). Le bouton
+  « 📍 Utiliser » (au-dessus des moyens) localise le dossier sur la zone puis
+  sur la position précise, sans écraser une adresse déjà saisie.
+- **Plusieurs victimes** (certains AVP : accrochage, conducteur incarcéré,
+  tonneaux) : les moyens engagés se **répartissent les victimes** (par ex.
+  2 victimes, 2 VSAV + VLM + VLSM → un VSAV et la VLM sur la plus grave, un
+  VSAV et la VLSM sur l'autre). Chaque équipe fait le bilan de **sa**
+  victime ; vous orientez chaque victime séparément (Transporter / Laisser
+  sur place). S'il n'y a pas assez de moyens, l'équipe sur place **demande
+  du renfort** par radio (VSAV supplémentaire, SMUR pour une 2ᵉ victime
+  grave).
 - **Cas pièges** : 10 appels où le danger est caché (« gastro » qui est un
   infarctus, « migraine » qui est une méningite, « lumbago » qui est une
   dissection, « ivresse » qui est une hypoglycémie…). Débriefing à la
