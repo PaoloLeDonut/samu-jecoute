@@ -6,6 +6,7 @@
 // Les fenêtres parlent toujours au processus principal par IPC ; elles ne
 // savent pas si la partie est locale ou en réseau.
 const { app, BrowserWindow, ipcMain, screen, net, dialog } = require('electron');
+const dictee = require('./dictee');
 const path = require('path');
 const { GameEngine } = require('../shared/engine');
 const { creerServiceIGN } = require('../shared/itineraire');
@@ -174,6 +175,14 @@ app.whenReady().then(() => {
   ipcMain.handle('geo:adresses', (_e, texte, options) => chercherAdresses(texte, net.fetch.bind(net), options || {}));
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
+  // Dictée vocale hors ligne (reconnaissance vocale de Windows).
+  ipcMain.handle('dictee:ecouter', (e, autres) => {
+    const { QUESTIONS } = require('../shared/catalog');
+    const extra = Array.isArray(autres) ? autres.filter((x) => x && typeof x === 'object').slice(0, 40) : [];
+    const phrases = dictee.phrasesQuestions([...QUESTIONS, ...extra]);
+    return dictee.ecouter(phrases, (etat) => { if (!e.sender.isDestroyed()) e.sender.send('dictee:etat', etat); });
+  });
+  ipcMain.on('dictee:annuler', () => dictee.annuler());
   ipcMain.handle('connexion:demarrer', (_e, choix) => demarrer(choix || {}));
   ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales() }));
 

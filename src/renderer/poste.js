@@ -347,54 +347,54 @@ function questionProche(phrase, appel) {
   return meilleure && meilleure.score >= 0.3 ? meilleure.q : null;
 }
 
-const zoneLibre = document.createElement('div');
-zoneLibre.className = 'question-libre';
-zoneLibre.innerHTML = `<input type="text" id="question-libre" data-saisie-libre placeholder="Question libre : tapez-la (ou 🎤 dictez-la) puis Entrée…" autocomplete="off">
-  <button type="button" class="btn btn-petit" id="dicter" title="Dicter la question (reconnaissance vocale)">🎤</button>`;
-const zoneQuestions = document.querySelector('.zone-questions');
-zoneQuestions.insertBefore(zoneLibre, $('questions'));
+// Bouton de dictée dans le bandeau « Interrogatoire » (plus de zone de saisie).
+const boutonDicter = document.createElement('button');
+boutonDicter.type = 'button';
+boutonDicter.id = 'dicter';
+boutonDicter.className = 'btn btn-petit btn-dicter';
+boutonDicter.textContent = '🎤 Dicter';
+boutonDicter.title = 'Dicter une question au micro (reconnaissance vocale de Windows, hors ligne)';
+document.querySelector('.zone-questions > h2').appendChild(boutonDicter);
 
-function poserLibre() {
-  const input = $('question-libre');
+/** Pose la question du catalogue la plus proche du texte dicté. */
+function poserLibre(texte) {
   const appel = appelEnCours();
   if (!appel) return messagePoste('Aucun appel en cours.');
-  const q = questionProche(input.value, appel);
-  if (!q) return messagePoste(`Question non reconnue : « ${input.value} ». Reformulez ou choisissez dans la liste.`);
+  const q = questionProche(texte, appel);
+  if (!q) return messagePoste(`Question non reconnue : « ${texte} ». Redites-la ou choisissez dans la liste.`);
   envoyer({ type: 'POSER_QUESTION', questionId: q.id });
-  input.value = '';
   return messagePoste(`Question reconnue : « ${q.texte} »`);
 }
 
-$('question-libre').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); poserLibre(); }
-});
-
-let reconnaissance = null;
-$('dicter').addEventListener('click', () => {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return messagePoste('Dictée vocale indisponible sur ce poste : tapez la question.');
-  if (reconnaissance) { reconnaissance.abort(); return undefined; }
-  try {
-    reconnaissance = new SR();
-    reconnaissance.lang = 'fr-FR';
-    reconnaissance.interimResults = false;
-    reconnaissance.maxAlternatives = 1;
-    $('dicter').classList.add('ecoute');
-    messagePoste('🎤 Parlez : posez votre question…');
-    reconnaissance.onresult = (e) => {
-      $('question-libre').value = e.results[0][0].transcript;
-      poserLibre();
-    };
-    reconnaissance.onerror = (e) => {
-      messagePoste(e.error === 'not-allowed' ? 'Micro refusé : autorisez le micro, ou tapez la question.'
-        : 'Dictée vocale indisponible (la reconnaissance vocale nécessite un service en ligne) : tapez la question.');
-    };
-    reconnaissance.onend = () => { reconnaissance = null; $('dicter').classList.remove('ecoute'); };
-    reconnaissance.start();
-  } catch {
-    reconnaissance = null;
-    $('dicter').classList.remove('ecoute');
-    messagePoste('Dictée vocale indisponible sur ce poste : tapez la question.');
+// Dictée : reconnaissance vocale de Windows, hors ligne (processus principal).
+const ERREURS_DICTEE = {
+  systeme: 'Dictée vocale indisponible : elle utilise la reconnaissance vocale de Windows. Tapez la question.',
+  francais: 'Dictée : la reconnaissance vocale française n\'est pas installée sur Windows (Paramètres › Heure et langue › Langue › Français › Options › Reconnaissance vocale). Tapez la question.',
+  micro: 'Dictée : aucun micro détecté. Branchez un micro (ou un casque), ou tapez la question.',
+  rien: 'Dictée : je n\'ai rien compris. Recliquez sur 🎤 et parlez distinctement, ou tapez la question.',
+};
+let dicteeEnCours = false;
+if (window.samu.onDictee) {
+  window.samu.onDictee((e) => { if (e === 'pret' && dicteeEnCours) messagePoste('🎤 Parlez maintenant : posez votre question…'); });
+}
+$('dicter').addEventListener('click', async () => {
+  if (!window.samu.dicter) return messagePoste(ERREURS_DICTEE.systeme);
+  if (dicteeEnCours) { window.samu.annulerDictee(); return undefined; }
+  dicteeEnCours = true;
+  $('dicter').classList.add('ecoute');
+  messagePoste('🎤 Préparation du micro…');
+  const appel = appelEnCours();
+  const precisions = ((appel && appel.precisions) || []).map((p) => ({ label: p.label, texte: p.texte }));
+  let r;
+  try { r = await window.samu.dicter(precisions); } catch { r = { erreur: 'systeme' }; }
+  dicteeEnCours = false;
+  $('dicter').classList.remove('ecoute');
+  if (r && r.texte) {
+    poserLibre(r.texte);
+  } else if (r && r.erreur !== 'annule') {
+    messagePoste(ERREURS_DICTEE[r.erreur] || ERREURS_DICTEE.systeme);
+  } else {
+    messagePoste('Dictée annulée.');
   }
   return undefined;
 });
@@ -404,9 +404,7 @@ $('dicter').addEventListener('click', () => {
 function apresRendu(appel) {
   voixApresRendu(appel);
   afficherMessageLocal();
-  zoneLibre.classList.toggle('inactif', !appel);
-  $('question-libre').disabled = !appel;
-  $('dicter').disabled = !appel;
+  if (!dicteeEnCours) $('dicter').disabled = !appel;
   if (!appel) modale.hidden = true;
 }
 
