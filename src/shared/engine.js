@@ -10,7 +10,7 @@ const EventEmitter = require('events');
 const catalog = require('./catalog');
 const scenarios = require('./scenarios');
 const parole = require('./scenarios/parole');
-const { composerBilan, niveauBilan } = require('./scenarios/bilans');
+const { composerBilan, composerFlash, niveauBilan } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
 const geo = require('./geo');
 const { HOPITAUX, LIBELLES_SERVICES } = require('./hopitaux');
@@ -693,6 +693,7 @@ class GameEngine extends EventEmitter {
       LOCALISER_GEOLOC: () => this.localiserGeoloc(operateurId, action.dossierId),
       ACQUITTER_BILAN: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
+      IGNORER_DEMANDE: () => this.ignorerDemande(operateurId, action.dossierId, action.demandeId),
       SAISIR_FICHE: () => this.saisirFiche(operateurId, action.dossierId, action.victimeId || null, action.champs),
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
       CONFERENCE: () => this.conference(operateurId, action.partenaire),
@@ -2697,9 +2698,7 @@ class GameEngine extends EventEmitter {
     const vid = this.victimeDe(v);
     const victime = vid && dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
     const besoin = this.besoinMedical(dossier, vid, etat);
-    let texte = flash
-      ? scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, type)
-      : this.texteBilanComplet(v, dossier, etat, besoin);
+    let texte = flash ? this.texteBilanFlash(dossier, etat) : this.texteBilanComplet(v, dossier, etat, besoin);
     // Un infirmier suffit : la demande de renfort vise une VLSM, pas un SMUR.
     const infirmier = flash && besoin === 'infirmier';
     if (infirmier) texte = demandeInfirmier(texte);
@@ -2818,6 +2817,20 @@ class GameEngine extends EventEmitter {
   }
 
   /** Bilan complet, plus ou moins détaillé selon l'équipe qui le passe. */
+  /** Bilan flash structuré (motif, conscience, ventilation, circulation, gestes, demande). */
+  texteBilanFlash(dossier, etat) {
+    const { scenarioId, varianteId } = dossier;
+    const variante = scenarios.trouverVariante(scenarios.trouverScenario(scenarioId), varianteId);
+    return composerFlash({
+      flash: scenarios.bilan(scenarioId, varianteId, etat, 'flash'),
+      complet: scenarios.bilan(scenarioId, varianteId, etat, 'complet'),
+      motif: variante ? variante.attendu.motif : '',
+      reponse: (q) => scenarios.reponse(scenarioId, varianteId, q, etat),
+      graine: `${dossier.id}|${etat || ''}`,
+      ecg: variante && variante.ecg ? variante.ecg : null,
+    });
+  }
+
   texteBilanComplet(v, dossier, etat, besoin = this.besoinMedical(dossier, this.victimeDe(v), etat)) {
     const { scenarioId, varianteId } = dossier;
     const variante = scenarios.trouverVariante(scenarios.trouverScenario(scenarioId), varianteId);
@@ -3399,6 +3412,40 @@ class GameEngine extends EventEmitter {
     return [...(MOTIFS_FDO.test(code) ? ['FDO'] : []), ...(MOTIFS_SP.test(code) ? ['SP'] : [])];
   }
 
+  /** Pourquoi l'équipe demande les sapeurs-pompiers (d'après le motif du dossier). */
+  motifDemandeSP(dossier) {
+    const code = String(dossier.regulation.motif || this.motifAttendu(dossier) || '');
+    if (/^AVP/.test(code)) return 'balisage, sécurisation de la chaussée, désincarcération éventuelle';
+    if (/INC|BRUL|BRÛL/.test(code)) return 'incendie, fumées : extinction et mise en sécurité';
+    if (/NOY/.test(code)) return 'sauvetage aquatique';
+    if (/INTOX|CO/.test(code)) return 'mesure du monoxyde de carbone, aération, mise en sécurité des lieux';
+    return 'renfort humain, relevage ou accès difficile';
+  }
+
+  /** Pourquoi l'équipe demande les forces de l'ordre. */
+  motifDemandeFDO(dossier) {
+    const code = String(dossier.regulation.motif || this.motifAttendu(dossier) || '');
+    if (/^AVP/.test(code)) return 'circulation, constatations de l\'accident';
+    if (/VIOL|AGRESS|PSY|RIXE|ARME/.test(code)) return 'sécurité de l\'équipe : personne agitée ou violente, agression';
+    if (/DCD|MORT|DECES/.test(code)) return 'décès : obstacle médico-légal possible';
+    return 'sécurisation des lieux';
+  }
+
+  motifAttendu(dossier) {
+    const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+    return v ? v.attendu.motif : '';
+  }
+
+  /** La demande de partenaire est vue mais non suivie (le régulateur l'écarte). */
+  ignorerDemande(operateurId, dossierId, demandeId) {
+    const dossier = this.trouverDossier(dossierId);
+    const dem = dossier && (dossier.demandesPart || []).find((x) => x.id === demandeId);
+    if (!dem || dem.ignoree) return;
+    dem.ignoree = true;
+    this.journal(dossier, `Demande ${dem.service === 'SP' ? 'des sapeurs-pompiers' : 'des forces de l\'ordre'} (${dem.vehicule}) non suivie (${this.nomOperateur(operateurId)})`);
+    this.changed();
+  }
+
   /** Arrivé sur place, un moyen demande les partenaires qui manquent. */
   demandesPartenaires(v, dossier) {
     dossier.demandes = dossier.demandes || [];
@@ -3410,6 +3457,12 @@ class GameEngine extends EventEmitter {
       const texte = service === 'SP'
         ? `${v.nom} : demande l'engagement des sapeurs-pompiers (sécurisation, désincarcération) — dossier ${dossier.numero}`
         : `${v.nom} : demande les forces de l'ordre (${this.zonePolice(dossier) ? 'police' : 'gendarmerie'}) sur les lieux — dossier ${dossier.numero}`;
+      // Encadré dans les bilans jusqu'à ce que le partenaire soit prévenu.
+      dossier.demandesPart = dossier.demandesPart || [];
+      dossier.demandesPart.push({
+        id: `DP${dossier.demandesPart.length + 1}`, service, a: this.now(), vehicule: v.nom, fdo: this.zonePolice(dossier) ? 'POLICE' : 'GENDARMERIE',
+        motif: service === 'SP' ? this.motifDemandeSP(dossier) : this.motifDemandeFDO(dossier), ignoree: false,
+      });
       this.journal(dossier, texte);
       this.notifier('demande', texte, { dossierId: dossier.id });
     }

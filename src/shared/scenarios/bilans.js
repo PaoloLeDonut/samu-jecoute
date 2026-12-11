@@ -549,4 +549,37 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
   return lignes.join('\n');
 }
 
-module.exports = { composerBilan, niveauBilan, constantes, therapeutique, tableau, rediger };
+/**
+ * Bilan flash des secouristes (demande de renfort) : court mais structuré,
+ * avec les constantes de la première série (les mêmes que celles du bilan
+ * complet qui suivra : même graine).
+ * @param {object} o
+ * @param {string} o.flash  texte flash de la variante
+ * @param {string} [o.complet]  bilan complet de la variante (pour compléter les constantes)
+ */
+function composerFlash({ flash, complet = '', motif = '', graine = '', reponse = () => '', ecg = null }) {
+  const tab = tableau(complet || flash, { motif, grave: true, graine, reponse, ecg });
+  // Les valeurs annoncées dans le flash priment.
+  if (!tab.v.arret) for (const [k, val] of constantes(flash)) tab.v[k] = val;
+  // Flash générique (« victime en situation de gravité ») : on décrit d'après le bilan complet.
+  const generique = /situation de gravité/i.test(flash) || (complet && flash.replace(DEMANDE_SMUR, '').trim().length < 40);
+  const source = generique && complet ? complet : flash;
+  const r = ranger(source);
+  const motifLigne = clauses(r.circonstances).filter((c) => c && !CONSTANTE_CLAUSE.test(c) && !DEMANDE_SMUR.test(c) && !DIAGNOSTIC.test(c) && !/^VSAV sur place$/i.test(c))
+    .join(', ').replace(/^VSAV( sur place)? ?: ?/i, '');
+  const lesions = r.examen.flatMap(clauses).filter((c) => c && !CONSTANTE_CLAUSE.test(c) && !DEMANDE_SMUR.test(c) && !DIAGNOSTIC.test(c)
+    && /douleur|plaie|déformation|brûl|saign|hémorrag|œdème|morsure|contusion|hématome|purpura|cyanose|marbr|myosis|mydriase|somnolen|déshydrat|hypotherm|vomi|escarre|toux|convuls|déficit|aphasie|paralysie|amput|écrasement|muqueuses/i.test(c) && !/centre|risque|suspect|probable/i.test(c));
+  const gestes = [...r.gestes.filter((g) => !DIAGNOSTIC.test(g)), ...gestesDeduits(tab, source, motif)].filter((g, i, l) => l.indexOf(g) === i);
+  return [
+    'BILAN FLASH',
+    motifLigne ? `Motif : ${majuscule(motifLigne).replace(/\.$/, '')}.` : null,
+    `Conscience : ${ligneConscience(tab, reponse)}`,
+    `Ventilation : ${ligneVentilation(tab)}`,
+    `Circulation : ${ligneCirculation(tab)}`,
+    lesions.length ? `Lésions / plaintes : ${majuscule(lesions.map(minuscule).join(', ')).replace(/\.$/, '')}.` : null,
+    `Gestes en cours : ${gestes.map(minuscule).join(', ')}.`,
+    'Demande de renfort SMUR.',
+  ].filter(Boolean).join('\n');
+}
+
+module.exports = { composerBilan, composerFlash, niveauBilan, constantes, therapeutique, tableau, rediger };

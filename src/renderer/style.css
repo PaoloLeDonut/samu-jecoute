@@ -989,3 +989,8 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .ligne.dictee { background: #fff8dc; }
 .champ-fiche input, .champ-fiche textarea { width: 100%; min-width: 0; box-sizing: border-box; }
 .grille-fiche { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Demande de partenaire (SP, PN/GN) faite par une équipe sur place : encadré orange */
+.bilan.demande-partenaire { border: 2px solid #e07b00; border-left-width: 4px; background: #fff3e0; }
+.bilan.demande-partenaire .entete-bilan { color: #b35c00; }
+.bilan.demande-partenaire .texte-bilan { white-space: normal; }

@@ -432,6 +432,23 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         <div class="entete-bilan"><span>${echapper(e.nom)} — ${e.statut === 'en_route' ? `visite à domicile, arrivée vers ${formatHeure(e.arriveeA)}` : 'sur place, examen en cours'}</span>
         ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div></div>`);
     }
+    // Demandes de partenaires (sapeurs-pompiers, police / gendarmerie) faites
+    // par les équipes sur place : encadré orange tant qu'elles ne sont pas suivies.
+    if (d.statut !== 'termine') {
+      for (const dem of (d.demandesPart || []).filter((x) => !x.ignoree && !(d.prevenus && d.prevenus[x.service]))) {
+        const sp = dem.service === 'SP';
+        const qui = sp ? 'SAPEURS-POMPIERS' : (dem.fdo || 'FORCES DE L\'ORDRE');
+        blocs.push(`<div class="bilan demande-partenaire">
+          <div class="entete-bilan">
+            <span>${formatHeure(dem.a, true)} — DEMANDE ${qui} — ${echapper(dem.vehicule)}</span>
+            ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}
+            <button type="button" class="btn btn-petit btn-prevenir-demande" data-prevenir-demande="${dem.service}" data-dossier-demande="${d.id}">${sp ? 'Prévenir SP' : 'Prévenir PN/GN'}</button>
+            <button type="button" class="btn btn-petit" data-ignorer-demande="${dem.id}" data-dossier-demande="${d.id}" title="Ne pas donner suite à la demande">Pas de suite</button>
+          </div>
+          <div class="texte-bilan">${echapper(dem.vehicule)} sur place demande ${sp ? 'l\'engagement des sapeurs-pompiers' : 'les forces de l\'ordre'} : ${echapper(dem.motif || '')}.</div>
+        </div>`);
+      }
+    }
     // Bilan dicté au téléphone à l'ARM : visible une fois transmis au médecin.
     const bilans = d.bilans.filter((b) => !b.masque && (tous || !b.traite)).slice().reverse();
     // Une décision d'orientation par victime (une seule s'il n'y a qu'une
@@ -622,6 +639,14 @@ function gererClicBilan(b) {
   }
   if (b.dataset.radio) {
     window.samu.dispatch({ type: 'RADIO_APPELER', vehiculeId: b.dataset.radio });
+    return true;
+  }
+  if (b.dataset.prevenirDemande) {
+    window.samu.dispatch({ type: 'PREVENIR', dossierId: b.dataset.dossierDemande, service: b.dataset.prevenirDemande });
+    return true;
+  }
+  if (b.dataset.ignorerDemande) {
+    window.samu.dispatch({ type: 'IGNORER_DEMANDE', dossierId: b.dataset.dossierDemande, demandeId: b.dataset.ignorerDemande });
     return true;
   }
   if (b.dataset.acquitter) {

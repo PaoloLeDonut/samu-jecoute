@@ -807,6 +807,13 @@ test('un moyen sur place réclame les forces de l\'ordre si personne ne les a pr
   avancer(v.mission.arriveeA - engine.now() + 1000);
   assert.ok(dossier.demandes.includes('FDO'));
   assert.ok(engine.state.notifications.some((n) => n.type === 'demande' && /forces de l'ordre/.test(n.texte)));
+  // Encadré dans les bilans jusqu'à ce que les forces de l'ordre soient prévenues.
+  const dem = dossier.demandesPart.find((x) => x.service === 'FDO');
+  assert.ok(dem && dem.vehicule === 'VSAV_200' && /sécurité|sécurisation/.test(dem.motif));
+  engine.dispatch('local', { type: 'PREVENIR', dossierId: dossier.id, service: 'FDO' });
+  assert.ok(dossier.prevenus.FDO);
+  engine.dispatch('local', { type: 'IGNORER_DEMANDE', dossierId: dossier.id, demandeId: dem.id });
+  assert.ok(dem.ignoree);
 });
 
 test('citoyen sauveteur : il arrive et masse une victime en arrêt cardiaque', () => {
