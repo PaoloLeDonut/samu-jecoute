@@ -252,10 +252,12 @@ body {
   gap: 3px;
   padding: 3px;
   grid-template-columns: 1.15fr 1fr;
-  grid-template-rows: 1fr 0.55fr 1fr;
+  /* Bilans plus hauts, état des moyens plus bas ; carte et fil inchangés à droite. */
+  grid-template-rows: 1fr 0.55fr 0.45fr 0.55fr;
   grid-template-areas:
     "dossiers  carte"
     "bilans    carte"
+    "bilans    fil"
     "vehicules fil";
 }
 .zone-dossiers { grid-area: dossiers; }
