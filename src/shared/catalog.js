@@ -10,6 +10,9 @@ const PRIORITES = [
 ];
 
 const OUI_NON = ['Oui', 'Non', 'Ne sait pas'];
+// VSAV engagé à la place d'une ambulance privée (aucune ASSU disponible) :
+// la mission est notée « en carence » (elle est facturée au SAMU).
+const CARENCES = ['Non', 'Oui — VSAV en carence'];
 
 const SEXES = ['Masculin', 'Féminin', 'Autre', 'Inconnu'];
 
@@ -363,6 +366,7 @@ module.exports = {
   PRIORITES,
   QUESTIONS_FERMEES,
   OUI_NON,
+  CARENCES,
   SEXES,
   AGE_UNITES,
   PROVENANCES,

@@ -52,6 +52,9 @@ const LIBELLES_STATUT_VEHICULE = {
   hopital: 'À L\'HÔPITAL',
   retour: 'RETOUR BASE',
 };
+// Libellé du statut d'un moyen (équipage bloqué faute de brancard aux urgences).
+const libelleStatutVehicule = (v) => (v.statut === 'hopital' && v.mission && v.mission.brancard
+  ? 'BLOQUÉ — BRANCARD' : LIBELLES_STATUT_VEHICULE[v.statut]);
 const STATUTS_ENGAGEABLES = ['disponible', 'retour'];
 const STATUTS_EN_MOUVEMENT = ['en_route', 'transport', 'retour'];
 

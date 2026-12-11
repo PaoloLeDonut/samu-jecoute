@@ -1,7 +1,7 @@
 // Fenêtre « dossier » : fiche complète d'un dossier, ouverte depuis le
 // tableau de suivi. Lecture seule par défaut, bouton « Modifier » pour
 // éditer ; contre-appel, clôture et réouverture.
-/* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    htmlBilans, majHTMLOrientation, gererClicBilan, htmlDecisions, estMR, libelleStatutAppel, delaiArriveeMs, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL,
@@ -167,7 +167,7 @@ function renduSuivi(dossier) {
         <td>${echapper(m.nom)}</td>
         <td class="mono">${formatHeure(m.engageA, true)}</td>
         <td class="mono">${arrivee}</td>
-        <td>${actif ? `<span class="statut-vehicule ${v.statut}">${LIBELLES_STATUT_VEHICULE[v.statut]}</span>` : `Libéré à ${formatHeure(m.libereA, true)}`}</td>
+        <td>${actif ? `<span class="statut-vehicule ${v.statut}">${libelleStatutVehicule(v)}</span>` : `Libéré à ${formatHeure(m.libereA, true)}`}</td>
         <td>${echapper(m.hopital || '')}</td>
         <td class="cellule-action">${actif ? `<button class="btn btn-petit" data-liberer="${v.id}">Désengager</button>` : ''}</td>
       </tr>`;

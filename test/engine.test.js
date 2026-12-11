@@ -607,7 +607,7 @@ test('VSAV : une partie indisponible dans chaque caserne, au moins un disponible
 });
 
 test('rotation des moyens : ASSU et VSAV changent de disponibilité', () => {
-  let t = 0;
+  let t = new Date(2026, 11, 10, 9, 0).getTime(); // de jour : garde ambulancière complète
   let graine = 1;
   const random = () => ((graine = (graine * 16807) % 2147483647) / 2147483647);
   const engine = new GameEngine({ now: () => t, random, schedule: () => {}, premierAppelMs: 1e12 });
@@ -1685,4 +1685,99 @@ test('réglages : passer d\'ARM à médecin régulateur pendant la partie (pas p
   assert.strictEqual(op.fonction, 'ARM');
   assert.match(op.poste, /^ARM-/);
   void appel;
+});
+
+test('urgences saturées : le VSAV attend un brancard 10 à 20 min avant de repartir', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, saturation: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  const v = engine.trouverVehicule('VSAV_200');
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(v.mission.arriveeA - engine.now() + 76000);
+  const flash = dossier.bilans.find((b) => b.type === 'flash');
+  engine.dispatch('local', { type: 'REFUSER_SMUR', dossierId: dossier.id, bilanId: flash.id });
+  avancer(20000);
+  engine.dispatch('local', { type: 'ORIENTER', vehiculeId: v.id, hopitalId: 'CHU_LAP' });
+  avancer(v.mission.arriveeA - engine.now() + 1000);
+  assert.strictEqual(v.statut, 'hopital');
+  assert.ok(v.mission.brancard, 'bloqué faute de brancard');
+  assert.ok(dossier.journal.some((j) => /pas de brancard/.test(j.texte)));
+  avancer(200000);
+  assert.strictEqual(v.statut, 'hopital', 'toujours bloqué après la transmission habituelle');
+  avancer(10 * 60000 * 0.5);
+  assert.strictEqual(v.statut, 'retour');
+  assert.ok(dossier.journal.some((j) => /brancard récupéré/.test(j.texte)));
+});
+
+test('urgences saturées : jamais pour une ASSU accompagnée d\'une équipe médicale, ni pour un VLM', () => {
+  const { engine } = creer({ premierAppelMs: 1e12, saturation: true });
+  const { dossier } = decrocher(engine);
+  const h = require('../src/shared/hopitaux').HOPITAUX.find((x) => x.id === 'CHU_LAP');
+  const vsav = engine.trouverVehicule('VSAV_200');
+  const vlm = engine.trouverVehicule('VLM_LUNEL');
+  for (const x of [vsav, vlm]) {
+    Object.assign(x, { statut: 'transport', dossierId: dossier.id, mission: { dossierId: dossier.id, hopitalId: 'CHU_LAP', finA: 0 } });
+    dossier.moyens.push({ vehiculeId: x.id, nom: x.nom, type: x.type, victimeId: null });
+  }
+  assert.strictEqual(engine.bloquerBrancard(vlm, dossier, h), false, 'VLM : jamais');
+  assert.strictEqual(engine.bloquerBrancard(vsav, dossier, h), false, 'le SMUR arrive avec : patient prioritaire');
+  vlm.mission.hopitalId = 'CHU_GDC';
+  assert.strictEqual(engine.bloquerBrancard(vsav, dossier, h), true);
+});
+
+const tirageCarence = () => trouverTirage((s, v) => s.lieuType === 'domicile' && v.attendu.priorite === 'P3'
+  && !s.ligne && !s.deja && !s.soignant && !s.rare && !v.prevenir && !v.tapote && !v.clinique);
+
+test('garde ambulancière de nuit : moins d\'ASSU, carence notée ou signalée à la clôture', () => {
+  const { engine } = creer({ premierAppelMs: 1e12, decalageMs: 12 * 3600000 }); // 23 h 45
+  engine.tick();
+  const assu = engine.state.vehicules.filter((v) => v.type === 'ASSU');
+  const secteurs = new Set(assu.map((v) => v.secteur));
+  for (const s of secteurs) {
+    assert.ok(assu.filter((v) => v.secteur === s && v.statut === 'disponible').length <= 1, s);
+  }
+  assert.ok(engine.state.mainCourante.some((l) => /Garde ambulancière de nuit/.test(l.texte)));
+  const { scenario, variante } = tirageCarence();
+  // Sans carence notée : signalé.
+  let { dossier } = decrocher(engine, scenario.id, variante.id);
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.ok(dossier.journal.some((j) => /⚠.*carence ambulancière non notée/.test(j.texte)));
+  // Carence notée dans le dossier.
+  ({ dossier } = decrocher(engine, scenario.id, variante.id));
+  assert.strictEqual(dossier.regulation.carence, 'Non');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.carence', valeur: 'Oui — VSAV en carence' });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
+  assert.ok(dossier.journal.some((j) => /Carence ambulancière notée/.test(j.texte)));
+  assert.ok(!dossier.journal.some((j) => /⚠/.test(j.texte)));
+  const { MOTIFS } = require('../src/shared/catalog');
+  assert.ok(MOTIFS.some((m) => /^DIV09 .*Carence/.test(m)));
+});
+
+test('relance : l\'appelant rappelle quand les secours tardent ; l\'ARM donne le délai', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, relances: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_228' }); // Agde, loin de Lunel
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.ok(dossier.relance);
+  avancer(dossier.relance.a - engine.now() + 1000);
+  const rappel = engine.state.appels.find((a) => a.relance);
+  assert.ok(rappel, 'rappel de relance');
+  assert.strictEqual(rappel.type, 'rappel');
+  assert.match(rappel.pitch, /minutes/);
+  assert.ok(dossier.journal.some((j) => /Rappel de relance/.test(j.texte)));
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(2000);
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'delai_secours' });
+  const dit = rappel.dialogue.filter((l) => l.qui !== 'APPELANT' && l.qui !== 'SYSTEME').pop().texte;
+  assert.match(dit, /arrivent dans/);
+  avancer(5000);
+  assert.notStrictEqual(rappel.humeur, 'agace');
 });

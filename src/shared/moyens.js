@@ -242,6 +242,7 @@ function creerFlotte(random = Math.random) {
       const v = vehicule(societe, 'ASSU', `Secteur ${lettre} - ${nomSecteur}`, geo.decaler(position(lieu), societe, 3), {
         secteur: lettre,
         statut: deGarde.has(societe) ? 'disponible' : 'hors_garde',
+        garde: deGarde.has(societe),
       });
       flotte.push(v);
     }
