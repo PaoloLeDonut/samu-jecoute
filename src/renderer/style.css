@@ -186,7 +186,7 @@ body {
   gap: 3px;
   padding: 3px;
   grid-template-columns: 1fr 1.05fr 1fr;
-  grid-template-rows: 0.95fr 1fr 1.05fr;
+  grid-template-rows: 0.62fr 1.33fr 1.05fr;
   grid-template-areas:
     "dialogue  formulaire moyens"
     "questions formulaire moyens"
@@ -840,9 +840,8 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .icone-attente { font-size: 18px; }
 
 /* Question libre / dictée */
-.question-libre { display: flex; gap: 3px; margin-bottom: 3px; }
-.question-libre input { flex: 1; font-size: 11px; user-select: text; }
-.question-libre.inactif { opacity: 0.6; }
+.zone-questions > h2 { display: flex; align-items: center; }
+.btn-dicter { margin-left: auto; font-size: 10px; padding: 0 6px; line-height: 14px; text-transform: none; letter-spacing: 0; }
 #dicter.ecoute { background: #ffd0d0; animation: clignote 0.8s steps(2) infinite; }
 
 /* Réglages */

@@ -264,13 +264,12 @@ votre **fonction** :
 - **Raccourcis** (fenêtre 1) : **F1 à F4** = priorité P0 à P3 ; **F5** =
   engager le VSAV le plus proche (ou l'ASSU si elle arrive plus vite et que
   le lieu est une maison particulière) ; **F8** : simule un appel (test).
-- **Question libre** : tapez une question (« est-ce qu'il transpire ? »), le
-  jeu reconnaît la question la plus proche. Le bouton 🎤 lance la **dictée
-  vocale**, hors ligne, avec la reconnaissance vocale de Windows : cliquez,
-  attendez « Parlez maintenant », posez la question (un second clic annule).
-  Il faut un micro et la reconnaissance vocale française de Windows
-  (présente sur une Windows en français ; sinon : Paramètres › Heure et
-  langue › Langue › Français › Options › Reconnaissance vocale).
+- **Dictée vocale** : bouton « 🎤 Dicter » dans le bandeau *Interrogatoire*.
+  Cliquez, attendez « Parlez maintenant », posez la question : le jeu pose
+  la question la plus proche (un second clic annule). Reconnaissance vocale
+  de Windows, hors ligne : il faut un micro et la reconnaissance vocale
+  française (présente sur une Windows en français ; sinon : Paramètres ›
+  Heure et langue › Langue › Français › Options › Reconnaissance vocale).
 - **Voix et ambiance** (menu *Réglages*) : voix de synthèse des appelants
   (voix de Windows, hors ligne ; différente selon l'âge et le sexe, plus
   rapide en cas de panique, chuchotée pour les appels silencieux), fond

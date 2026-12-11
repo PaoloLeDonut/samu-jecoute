@@ -347,27 +347,24 @@ function questionProche(phrase, appel) {
   return meilleure && meilleure.score >= 0.3 ? meilleure.q : null;
 }
 
-const zoneLibre = document.createElement('div');
-zoneLibre.className = 'question-libre';
-zoneLibre.innerHTML = `<input type="text" id="question-libre" data-saisie-libre placeholder="Question libre : tapez-la (ou 🎤 dictez-la) puis Entrée…" autocomplete="off">
-  <button type="button" class="btn btn-petit" id="dicter" title="Dicter la question (reconnaissance vocale)">🎤</button>`;
-const zoneQuestions = document.querySelector('.zone-questions');
-zoneQuestions.insertBefore(zoneLibre, $('questions'));
+// Bouton de dictée dans le bandeau « Interrogatoire » (plus de zone de saisie).
+const boutonDicter = document.createElement('button');
+boutonDicter.type = 'button';
+boutonDicter.id = 'dicter';
+boutonDicter.className = 'btn btn-petit btn-dicter';
+boutonDicter.textContent = '🎤 Dicter';
+boutonDicter.title = 'Dicter une question au micro (reconnaissance vocale de Windows, hors ligne)';
+document.querySelector('.zone-questions > h2').appendChild(boutonDicter);
 
-function poserLibre() {
-  const input = $('question-libre');
+/** Pose la question du catalogue la plus proche du texte dicté. */
+function poserLibre(texte) {
   const appel = appelEnCours();
   if (!appel) return messagePoste('Aucun appel en cours.');
-  const q = questionProche(input.value, appel);
-  if (!q) return messagePoste(`Question non reconnue : « ${input.value} ». Reformulez ou choisissez dans la liste.`);
+  const q = questionProche(texte, appel);
+  if (!q) return messagePoste(`Question non reconnue : « ${texte} ». Redites-la ou choisissez dans la liste.`);
   envoyer({ type: 'POSER_QUESTION', questionId: q.id });
-  input.value = '';
   return messagePoste(`Question reconnue : « ${q.texte} »`);
 }
-
-$('question-libre').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); poserLibre(); }
-});
 
 // Dictée : reconnaissance vocale de Windows, hors ligne (processus principal).
 const ERREURS_DICTEE = {
@@ -393,8 +390,7 @@ $('dicter').addEventListener('click', async () => {
   dicteeEnCours = false;
   $('dicter').classList.remove('ecoute');
   if (r && r.texte) {
-    $('question-libre').value = r.texte;
-    poserLibre();
+    poserLibre(r.texte);
   } else if (r && r.erreur !== 'annule') {
     messagePoste(ERREURS_DICTEE[r.erreur] || ERREURS_DICTEE.systeme);
   } else {
@@ -408,9 +404,7 @@ $('dicter').addEventListener('click', async () => {
 function apresRendu(appel) {
   voixApresRendu(appel);
   afficherMessageLocal();
-  zoneLibre.classList.toggle('inactif', !appel);
-  $('question-libre').disabled = !appel;
-  $('dicter').disabled = !appel;
+  if (!dicteeEnCours) $('dicter').disabled = !appel;
   if (!appel) modale.hidden = true;
 }
 
