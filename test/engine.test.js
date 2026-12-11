@@ -212,7 +212,7 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
   for (const s of SCENARIOS) {
     assert.strictEqual(s.variantes.length, 5, s.id);
     // Une réponse pour chaque question (celle du scénario ou la réponse par défaut).
-    for (const q of QUESTIONS) assert.ok(s.reponses[q.id] || q.defaut, `${s.id} : ${q.id}`);
+    for (const q of QUESTIONS) assert.ok(s.reponses[q.id] || (s.bases && s.bases.H[q.id]) || q.defaut, `${s.id} : ${q.id}`);
     for (const v of s.variantes) {
       const etats = v.clinique ? Object.values(v.clinique.etats) : [];
       const cles = [...Object.keys(v.reponses), ...etats.flatMap((e) => Object.keys(e.reponses || {}))];

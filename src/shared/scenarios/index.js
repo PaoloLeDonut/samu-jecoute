@@ -30,6 +30,7 @@ for (const s of SCENARIOS) {
 }
 const { QUESTIONS } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
+const { COUCHE, profil, corriger, sans } = require('./coherence');
 
 function trouverScenario(id) {
   return SCENARIOS.find((s) => s.id === id) || null;
@@ -66,19 +67,54 @@ function etatClinique(scenarioId, varianteId, etat) {
 }
 
 /**
+ * Réponse brute à une question et la couche d'où elle vient : état
+ * clinique, variante, scénario, réponses banales, défaut du catalogue.
+ */
+function reponseBrute(s, v, e, questionId) {
+  const couches = [e.reponses, v && v.reponses, s.reponses, s.bases && s.bases[sexeVictime(s, v)]];
+  for (let i = 0; i < couches.length; i++) {
+    const t = couches[i] && couches[i][questionId];
+    if (t) return { texte: t, couche: i };
+  }
+  if (DEFAUTS.has(questionId)) {
+    // Les réponses par défaut du catalogue parlent d'une femme (« elle »).
+    const t = DEFAUTS.get(questionId);
+    const h = sexeVictime(s, v) === 'H';
+    return { texte: h ? t.replace(/\belle\b/g, 'il').replace(/\bElle\b/g, 'Il') : t, couche: COUCHE.CATALOGUE };
+  }
+  return { texte: s.reponseParDefaut || 'Je ne sais pas…', couche: COUCHE.AUCUNE };
+}
+
+/** Sexe de la victime ('H' ou 'F') : la variante peut changer celui du scénario. */
+function sexeVictime(s, v) {
+  const t = sans((v && v.reponses.sexe) || s.reponses.sexe || '');
+  if (!t) return s.sexe || 'H';
+  return /femme|fille|dame|\belle\b|mere|maman|mamie/.test(t) ? 'F' : 'H';
+}
+
+const PROFILS = new Map();
+/** Profil de la victime (conscience, respiration, douleur…) pour un état donné. */
+function profilVictime(s, v, etat) {
+  const cle = `${s.id}/${v ? v.id : ''}/${etat || ''}`;
+  if (!PROFILS.has(cle)) {
+    const e = etatClinique(s.id, v && v.id, etat);
+    PROFILS.set(cle, profil((q) => reponseBrute(s, v, e, q), v));
+  }
+  return PROFILS.get(cle);
+}
+
+/**
  * Réponse de l'appelant à une question : l'état clinique actuel (la
  * situation a pu évoluer), sinon la variante, sinon le scénario, sinon la
- * réponse par défaut.
+ * réponse par défaut — corrigée pour rester cohérente avec l'état de la
+ * victime (voir coherence.js).
  */
 function reponse(scenarioId, varianteId, questionId, etat = null) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
   const e = etatClinique(scenarioId, varianteId, etat);
-  return (e.reponses && e.reponses[questionId])
-    || (v && v.reponses[questionId])
-    || s.reponses[questionId]
-    || DEFAUTS.get(questionId)
-    || s.reponseParDefaut;
+  const brute = reponseBrute(s, v, e, questionId);
+  return corriger(questionId, brute, profilVictime(s, v, etat));
 }
 
 /** Ce que dit l'appelant quand l'ARM le rappelle. */
@@ -154,6 +190,8 @@ module.exports = {
   clinique,
   etatClinique,
   reponse,
+  reponseBrute,
+  profilVictime,
   reponseContreAppel,
   effetConsigne,
   regleTemporelle,

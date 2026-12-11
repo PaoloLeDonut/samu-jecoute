@@ -17,7 +17,28 @@ const { motif } = require('../motifs');
  * @param {Array}  d.variantes       variantes (voir `variante`)
  */
 function scenario(d) {
-  const h = d.patient.sexe !== 'F';
+  return {
+    id: d.id,
+    titre: d.titre,
+    pitch: d.pitch,
+    reponseParDefaut: d.reponseParDefaut || 'Je ne sais pas…',
+    sexe: d.patient.sexe === 'F' ? 'F' : 'H',
+    // Réponses banales pour une victime homme ou femme (une variante peut
+    // changer le sexe de la victime).
+    bases: { H: reponsesBanales(d, 'H'), F: reponsesBanales(d, 'F') },
+    reponses: { ...(d.reponses || {}) },
+    patient: d.patient,
+    appelant: d.appelant,
+    reponseContreAppel: d.contreAppel || 'Allô ? Oui, c\'est toujours pareil.',
+    consignes: d.consignes,
+    variantes: d.variantes,
+    ...(d.precisions ? { precisions: d.precisions } : {}),
+  };
+}
+
+/** Réponses banales d'un scénario, accordées au sexe de la victime. */
+function reponsesBanales(d, sexe) {
+  const h = sexe !== 'F';
   const il = h ? 'il' : 'elle';
   const Il = h ? 'Il' : 'Elle';
   const e = h ? '' : 'e';
@@ -108,16 +129,7 @@ function scenario(d) {
     ouvrir: 'Oui, j\'ouvrirai.',
     dae: 'Je ne sais pas.',
   };
-  return {
-    id: d.id,
-    titre: d.titre,
-    pitch: d.pitch,
-    reponseParDefaut: d.reponseParDefaut || 'Je ne sais pas…',
-    reponses: { ...base, ...(d.reponses || {}) },
-    reponseContreAppel: d.contreAppel || 'Allô ? Oui, c\'est toujours pareil.',
-    consignes: d.consignes,
-    variantes: d.variantes,
-  };
+  return base;
 }
 
 /**
