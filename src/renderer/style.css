@@ -806,7 +806,7 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .choix-avis .btn { text-align: left; white-space: normal; font-weight: normal; }
 .accord-avis { color: #1d5e1d; font-weight: bold; margin-top: 2px; }
 
-/* Fenêtre 2 : fil des appels / radio, menu contextuel */
+/* Fenêtre 2 : état des moyens / radio, menu contextuel */
 .panneau h2.titre-onglets { display: flex; gap: 2px; padding: 0 2px; }
 .onglet-fil {
   font: bold 11px var(--police); text-transform: uppercase; color: #cfd8ef;
@@ -816,6 +816,8 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 #compteur-radio.alerte { color: #ffd040; }
 .radio { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .radio[hidden] { display: none; }
+.vue-moyens { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.vue-moyens[hidden] { display: none; }
 .radio-appel { display: flex; gap: 3px; padding: 3px; background: var(--gris); }
 .radio-appel select { flex: 1; font-size: 11px; }
 .radio-messages { flex: 1; overflow: auto; padding: 2px 4px; font-family: var(--police-mono); font-size: 11px; }

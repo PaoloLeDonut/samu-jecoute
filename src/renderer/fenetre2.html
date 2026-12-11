@@ -45,7 +45,11 @@
     </section>
 
     <section class="panneau zone-vehicules">
-      <h2>État des moyens</h2>
+      <h2 class="titre-onglets">
+        <button type="button" class="onglet-fil actif" data-vue-moyens="etat">État des moyens</button>
+        <button type="button" class="onglet-fil" data-vue-moyens="radio">Radio <span id="compteur-radio"></span></button>
+      </h2>
+      <div class="vue-moyens" id="vue-etat">
       <div id="filtres-vehicules" class="filtres-moyens">
         <button type="button" class="btn-categorie actif" data-filtre="engages">En mission</button>
         <button type="button" class="btn-categorie" data-filtre="SMUR">SMUR</button>
@@ -60,18 +64,6 @@
           <tbody id="vehicules"></tbody>
         </table>
       </div>
-    </section>
-
-    <section class="panneau zone-fil">
-      <h2 class="titre-onglets">
-        <button type="button" class="onglet-fil actif" data-vue-fil="fil">Fil des appels</button>
-        <button type="button" class="onglet-fil" data-vue-fil="radio">Radio <span id="compteur-radio"></span></button>
-      </h2>
-      <div class="table-defilante enfonce" id="vue-fil">
-        <table class="table">
-          <thead><tr><th>Reçu à</th><th>Téléphone</th><th>Type</th><th>Statut</th><th>Durée</th><th>Dossier</th><th></th></tr></thead>
-          <tbody id="fil"></tbody>
-        </table>
       </div>
       <div class="radio enfonce" id="vue-radio" hidden>
         <div class="radio-appel">
@@ -79,6 +71,16 @@
           <button type="button" class="btn btn-petit" id="radio-appeler">📻 Où en êtes-vous ?</button>
         </div>
         <div id="radio-messages" class="radio-messages"></div>
+      </div>
+    </section>
+
+    <section class="panneau zone-fil">
+      <h2>Fil des appels</h2>
+      <div class="table-defilante enfonce" id="vue-fil">
+        <table class="table">
+          <thead><tr><th>Reçu à</th><th>Téléphone</th><th>Type</th><th>Statut</th><th>Durée</th><th>Dossier</th><th></th></tr></thead>
+          <tbody id="fil"></tbody>
+        </table>
       </div>
     </section>
   </main>

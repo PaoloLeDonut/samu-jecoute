@@ -280,6 +280,10 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.1.12
+
+- **Fenêtre 2** : l'onglet **Radio** est maintenant à côté de « État des moyens », et non plus à côté de « Fil des appels ». On passe ainsi d'un clic du statut des moyens à leurs messages radio. Le compteur de nouveaux messages reste affiché sur l'onglet.
+
 ### Nouveautés de la version 1.1.11
 
 - **Hélico (SMUH) et Dragon traités comme une AR** : les deux ont une équipe médicale à bord et transportent. Engagés, ils répondent à une demande de SMUR, passent le bilan médical et emmènent le patient. Les autres moyens sur place (VSAV, VLM, VLSM) rentrent alors à la base. Il en va de même quand c'est une AR qui transporte.

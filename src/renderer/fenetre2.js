@@ -10,7 +10,7 @@ let ongletActif = 'actif';
 let dernierEtat = null;
 let filtreVehicules = 'engages';
 let carte = null;
-let vueFil = 'fil';
+let vueMoyens = 'etat'; // onglet du panneau des moyens : état ou radio
 let radioVus = 0; // nombre de messages radio déjà lus
 
 // Clic droit sur un appel qui sonne : « Prendre appel » (ligne police, appel prioritaire…).
@@ -38,12 +38,12 @@ document.addEventListener('pointerdown', (e) => {
     api.dispatch({ type: 'APPEL_SUIVANT', appelId: prendre.dataset.prendreAppel });
     return;
   }
-  const vue = e.target.closest('[data-vue-fil]');
+  const vue = e.target.closest('[data-vue-moyens]');
   if (vue) {
-    vueFil = vue.dataset.vueFil;
-    document.querySelectorAll('[data-vue-fil]').forEach((x) => x.classList.toggle('actif', x === vue));
-    $('vue-fil').hidden = vueFil !== 'fil';
-    $('vue-radio').hidden = vueFil !== 'radio';
+    vueMoyens = vue.dataset.vueMoyens;
+    document.querySelectorAll('[data-vue-moyens]').forEach((x) => x.classList.toggle('actif', x === vue));
+    $('vue-etat').hidden = vueMoyens !== 'etat';
+    $('vue-radio').hidden = vueMoyens !== 'radio';
     if (dernierEtat) rendu(dernierEtat);
     return;
   }
@@ -261,7 +261,7 @@ function rendu(etat) {
 function renduRadio(etat) {
   const radio = etat.radio || [];
   const num = (r) => Number(String(r.id).slice(1)) || 0;
-  if (vueFil === 'radio') radioVus = radio.length ? num(radio[radio.length - 1]) : 0;
+  if (vueMoyens === 'radio') radioVus = radio.length ? num(radio[radio.length - 1]) : 0;
   const nouveaux = radio.filter((r) => r.sens === 'recu' && num(r) > radioVus);
   $('compteur-radio').textContent = nouveaux.length ? `(${nouveaux.length})` : '';
   $('compteur-radio').classList.toggle('alerte', nouveaux.some((r) => r.urgent));
@@ -274,7 +274,7 @@ function renduRadio(etat) {
       : '<option value="">Aucun moyen en mission</option>');
     if (engages.some((v) => v.id === valeur)) select.value = valeur;
   }
-  if (vueFil !== 'radio') return;
+  if (vueMoyens !== 'radio') return;
   majHTML($('radio-messages'), radio.slice().reverse().map((r) => `<div class="msg-radio ${r.sens} ${r.urgent ? 'urgent' : ''}">
     <span class="horodatage">[${formatHeure(r.a, true)}]</span> ${r.sens === 'emis' ? '📡' : '📻'} ${echapper(r.texte)}
     ${r.dossierId ? ` <a class="lien-dossier" data-dossier="${r.dossierId}">${echapper(r.dossier || '')}</a>` : ''}
