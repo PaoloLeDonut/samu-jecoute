@@ -2,7 +2,9 @@
 // intoxication collective, carambolage. Ces appels sont rares et tirés à
 // part (jamais au hasard parmi les autres).
 //
-// Chaque variante décrit ses victimes, avec la catégorie attendue au tri :
+// Chaque variante décrit ses victimes, avec la catégorie attendue au tri,
+// et `foule` : le nombre d'impliqués indemnes en plus (tirés au hasard).
+// Catégories :
 //   UA  urgence absolue   UR  urgence relative
 //   IMP impliqué (indemne, choqué)   DCD décédé
 const { scenario, variante: v } = require('../fabrique');
@@ -38,7 +40,8 @@ module.exports = [
         prevenir: ['SP', 'FDO'],
         r: { quoi: 'Un car s\'est couché sur le côté, sur l\'A9 ! Il y a des gens éjectés, d\'autres coincés dedans !', lieu: 'Sur l\'autoroute A9, sur la voie de droite.' },
         novi: {
-          titre: 'Accident de car — 9 victimes',
+          titre: 'Accident de car',
+          foule: 7, // impliqués (indemnes, choqués) en plus des victimes décrites
           victimes: [
             victime('Homme ~50 ans, chauffeur incarcéré, inconscient, respiration ronflante, plaie crânienne', 'UA'),
             victime('Femme ~30 ans, consciente, dyspnée, douleur thoracique, SpO2 86 %', 'UA'),
@@ -58,7 +61,8 @@ module.exports = [
         prevenir: ['SP', 'FDO'],
         r: { quoi: 'Un immeuble brûle ! Les gens sortent en toussant, il y en a qui sont restés en haut !', lieu: 'C\'est un immeuble de quatre étages.', danger: 'Oui ! Le feu est au deuxième, la fumée monte !' },
         novi: {
-          titre: 'Incendie d\'immeuble — 7 victimes',
+          titre: 'Incendie d\'immeuble',
+          foule: 5, // impliqués (indemnes, choqués) en plus des victimes décrites
           victimes: [
             victime('Femme ~40 ans, sortie par les pompiers, inconsciente, suie dans la bouche, respire mal', 'UA'),
             victime('Homme ~55 ans, brûlures du visage et des mains, voix rauque, dyspnée', 'UA'),
@@ -76,7 +80,8 @@ module.exports = [
         prevenir: ['SP'],
         r: { quoi: 'On faisait un repas, et d\'un coup tout le monde a mal à la tête, il y en a qui vomissent, une dame s\'est évanouie !', lieu: 'Dans la salle des fêtes, il y a un chauffage au gaz.', danger: 'Je sais pas… ça sent rien, mais tout le monde est malade.' },
         novi: {
-          titre: 'Intoxication au CO — 8 victimes',
+          titre: 'Intoxication au CO',
+          foule: 6, // impliqués (indemnes, choqués) en plus des victimes décrites
           victimes: [
             victime('Femme ~70 ans, inconsciente, respire, convulsions', 'UA'),
             victime('Femme enceinte ~30 ans, céphalées, vomissements, confuse', 'UA'),
@@ -95,7 +100,8 @@ module.exports = [
         prevenir: ['SP', 'FDO'],
         r: { quoi: 'Six ou sept voitures se sont rentrées dedans, il y a des gens coincés et d\'autres qui marchent sur la route !', lieu: 'Sur la nationale, dans le brouillard.', danger: 'Oui, les voitures continuent d\'arriver, on voit rien !' },
         novi: {
-          titre: 'Carambolage — 8 victimes',
+          titre: 'Carambolage',
+          foule: 5, // impliqués (indemnes, choqués) en plus des victimes décrites
           victimes: [
             victime('Homme ~35 ans, incarcéré, conscient, ne sent plus ses jambes', 'UA'),
             victime('Femme ~50 ans, consciente, très pâle, fracture ouverte de jambe qui saigne beaucoup', 'UA'),
@@ -117,7 +123,8 @@ module.exports = [
           vomissements: 'Oui, ils vomissent presque tous.', ventre: 'Oui, ils ont tous mal au ventre.',
         },
         novi: {
-          titre: 'Intoxication alimentaire collective — 7 victimes',
+          titre: 'Intoxication alimentaire collective',
+          foule: 10, // impliqués (indemnes, choqués) en plus des victimes décrites
           victimes: [
             victime('Enfant ~6 ans, très somnolent, pâle, vomissements incessants, temps de recoloration allongé', 'UA'),
             victime('Femme ~55 ans, cantinière diabétique, vomissements, malaise, glycémie 0,5 g/L', 'UA'),

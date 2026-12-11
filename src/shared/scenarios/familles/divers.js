@@ -115,7 +115,7 @@ module.exports = [
       v('enfant-visage', 'Morsure au visage d\'un enfant', 'TRAU12', 'P1', {
         pitch: 'Le chien a mordu ma fille au visage !',
         bilan: 'Enfant de 4 ans, morsure de chien au visage, plaie délabrante de la joue. Transport vers chirurgie pédiatrique / maxillo-faciale.',
-        r: { age: 'Elle a 4 ans.', qualite: 'Je suis son père.', aupres: 'Oui.', ou_saigne: 'À la joue.', saigne_abondamment: 'Oui, beaucoup.' },
+        r: { age: 'Elle a 4 ans.', qualite: 'Je suis son père.', aupres: 'Oui, je la tiens contre moi.', ou_saigne: 'À la joue.', saigne_abondamment: 'Oui, beaucoup.', nom_patient: 'Léa Charles.', sexe: 'Une petite fille.', entourage: 'Ma femme est là, elle s\'occupe du chien.' },
       }),
       v('vipere', 'Morsure de vipère', 'TRAU12', 'P1', {
         bilan: 'Homme de 44 ans, morsure de vipère au mollet en débroussaillant, œdème extensif, malaise. Avis antivenin, transport urgences.',

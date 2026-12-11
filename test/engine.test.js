@@ -211,7 +211,7 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
   const { QUESTIONS, MOTIFS } = require('../src/shared/catalog');
   const { SCENARIOS } = require('../src/shared/scenarios');
   const ids = new Set(QUESTIONS.map((q) => q.id));
-  assert.ok(SCENARIOS.length >= 50, `${SCENARIOS.length} scénarios`);
+  assert.ok(SCENARIOS.length >= 100, `${SCENARIOS.length} scénarios`);
   assert.strictEqual(new Set(SCENARIOS.map((s) => s.id)).size, SCENARIOS.length);
   for (const s of SCENARIOS) {
     assert.strictEqual(s.variantes.length, 5, s.id);
@@ -740,8 +740,9 @@ test('postes : ARM-01, ARM-02, MR-01 dans l\'ordre de connexion', () => {
 
 test('réorienter un patient grave vers les urgences par ses moyens : l\'appelant proteste', () => {
   const sc = require('../src/shared/scenarios');
-  assert.match(sc.effetConsigne('douleur-thoracique', 'infarctus', null, 'urgences_moyens').texte, /Envoy|personne/);
+  assert.match(sc.reponseConsigne('douleur-thoracique', 'infarctus', null, 'urgences_moyens'), /Envoy|personne|vous/);
   assert.strictEqual(sc.effetConsigne('douleur-thoracique', 'parietale', null, 'mmg').texte, null);
+  assert.doesNotMatch(sc.reponseConsigne('douleur-thoracique', 'parietale', null, 'mmg'), /Envoy/);
 });
 
 // ---- v0.6 : situation précise, partenaires, citoyens sauveteurs, session ----
@@ -868,14 +869,16 @@ const tirageGraveConscient = () => trouverTirage((s, v) => !v.clinique && !s.soi
   && v.attendu.priorite === 'P1' && sc.profilVictime(s, v, null).conscience === 'normale'
   && sc.profilVictime(s, v, null).respiration === 'normale');
 
-test('saturation : appel qui sonne trop longtemps perdu, l\'appelant rappelle énervé', () => {
+test('saturation : une urgence raccroche après 5 min de sonnerie, sans notification, et rappelle énervée', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
-  const appel = engine.genererAppel();
-  avancer(76000);
+  const appel = engine.genererAppel(tirageGraveConscient());
+  avancer(280000);
+  assert.strictEqual(appel.statut, 'entrant', 'toujours en train de sonner à 4 min 40');
+  avancer(36000);
   assert.strictEqual(appel.statut, 'termine');
   assert.ok(appel.perdu);
-  assert.ok(engine.state.notifications.some((n) => n.type === 'perdu'));
-  avancer(21000);
+  assert.ok(!engine.state.notifications.some((n) => n.type === 'perdu'), 'pas de notification');
+  avancer(51000);
   const rappel = engine.state.appels.find((a) => a !== appel);
   assert.ok(rappel, 'l\'appelant rappelle');
   assert.strictEqual(rappel.statut, 'entrant');
@@ -884,21 +887,31 @@ test('saturation : appel qui sonne trop longtemps perdu, l\'appelant rappelle é
   assert.match(rappel.pitch, /attends|sonnait|deuxième/);
 });
 
-test('saturation : un appelant mis en attente trop longtemps raccroche et rappelle sur son dossier', () => {
+test('saturation : un appel peu urgent patiente 15 à 25 min, la file du médecin régulateur jamais', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
-  engine.genererAppel();
+  const tirage = trouverTirage((s, v) => v.attendu.priorite === 'P3' && !s.ligne && !s.rare);
+  engine.genererAppel(tirage);
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
   avancer(1500);
   const appel = engine.appelActif('local');
   engine.dispatch('local', { type: 'METTRE_EN_ATTENTE' });
-  avancer(101000);
+  avancer(14 * 60000);
+  assert.ok(!appel.perdu, 'patiente encore à 14 min');
+  avancer(2 * 60000);
   assert.ok(appel.perdu);
   const dossier = engine.trouverDossier(appel.dossierId);
   assert.ok(dossier.journal.some((j) => /Appel perdu/.test(j.texte)));
-  avancer(21000);
+  avancer(51000);
   const rappel = engine.state.appels.find((a) => a !== appel);
   assert.strictEqual(rappel.type, 'rappel');
   assert.strictEqual(rappel.dossierId, dossier.id);
+  // En attente du médecin régulateur : l'appelant ne raccroche pas.
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(1500);
+  engine.dispatch('local', { type: 'TRANSFERER_RM' });
+  avancer(3600000);
+  assert.strictEqual(rappel.statut, 'regulation');
+  assert.ok(!rappel.perdu);
 });
 
 test('aggravation brutale : l\'appelant coupe la conversation, la question en cours reste sans réponse', () => {
@@ -972,13 +985,14 @@ test('effecteurs : horaires (médecin de garde le soir), visite de SOS Médecins
   assert.match(dossier.fin, /Visite médicale/);
 });
 
-test('plan NOVI : victimes à trier et à évacuer, bilan à la fin', () => {
+test('plan NOVI : premier bilan chiffré, bilans des victimes un par un (plus graves d\'abord), tri et évacuation', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   engine.genererNovi('car');
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
   const appel = engine.appelActif('local');
   const dossier = engine.trouverDossier(appel.dossierId);
-  assert.strictEqual(dossier.novi.victimes.length, 9);
+  const n = dossier.novi.victimes.length;
+  assert.ok(n > 9, `foule d'impliqués en plus des 9 victimes décrites (${n})`);
   engine.dispatch('local', { type: 'DECLENCHER_NOVI' });
   assert.ok(dossier.novi.declareA);
   assert.ok(dossier.prevenus.SP && dossier.prevenus.FDO);
@@ -988,21 +1002,43 @@ test('plan NOVI : victimes à trier et à évacuer, bilan à la fin', () => {
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id });
   for (let i = 0; i < 600 && vsav.statut !== 'sur_place'; i++) avancer(10000);
   assert.strictEqual(vsav.statut, 'sur_place');
-  assert.ok(dossier.bilans.some((b) => b.type === 'novi'), 'bilan de reconnaissance');
-  // Orientation classique refusée : on évacue victime par victime.
+  const reco = dossier.bilans.find((b) => b.type === 'novi');
+  assert.ok(reco, 'bilan de reconnaissance');
+  assert.match(reco.texte, /Environ une (dizaine|quinzaine)/, 'nombre approximatif quand il y a beaucoup d\'impliqués');
+  assert.match(reco.texte, /3 urgence\(s\) absolue\(s\), 3 urgence\(s\) relative\(s\)/);
+  // Aucune victime détaillée tout de suite.
+  assert.strictEqual(dossier.novi.victimes.filter((x) => x.connueA).length, 0);
+  const [premiere] = dossier.novi.victimes;
+  engine.dispatch('local', { type: 'TRIER_VICTIME', dossierId: dossier.id, victimeId: premiere.id, categorie: 'UA' });
+  assert.strictEqual(premiere.tri, null, 'pas de tri avant le bilan de la victime');
+  // Orientation classique refusée.
   engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP' });
   assert.strictEqual(vsav.statut, 'sur_place');
-  const [v1, ...autres] = dossier.novi.victimes;
+  // Les bilans arrivent un par un, les urgences absolues d'abord.
+  avancer(30000);
+  const connues = () => dossier.novi.victimes.filter((x) => x.connueA).sort((a, b) => a.connueA - b.connueA);
+  assert.strictEqual(connues().length, 1);
+  assert.strictEqual(connues()[0].categorie, 'UA');
+  for (let i = 0; i < 100 && connues().length < n; i++) avancer(10000);
+  const ordre = connues().map((x) => x.categorie);
+  assert.deepStrictEqual(ordre.slice(0, 3), ['UA', 'UA', 'UA']);
+  assert.strictEqual(ordre[ordre.length - 1], 'DCD');
+  const [v1] = connues();
   engine.dispatch('local', { type: 'TRIER_VICTIME', dossierId: dossier.id, victimeId: v1.id, categorie: v1.categorie });
   engine.dispatch('local', { type: 'EVACUER_VICTIME', dossierId: dossier.id, victimeId: v1.id, vehiculeId: vsav.id, hopitalId: 'CHU_LAP' });
   assert.strictEqual(v1.statut, 'evacuee');
   assert.strictEqual(vsav.statut, 'transport');
-  for (const x of autres) {
+  // Les impliqués se laissent sur place d'un coup.
+  const imp = dossier.novi.victimes.filter((x) => x.categorie === 'IMP');
+  for (const x of imp) engine.dispatch('local', { type: 'TRIER_VICTIME', dossierId: dossier.id, victimeId: x.id, categorie: 'IMP' });
+  engine.dispatch('local', { type: 'LAISSER_IMPLIQUES', dossierId: dossier.id });
+  assert.ok(imp.every((x) => x.statut === 'laisse'));
+  for (const x of dossier.novi.victimes.filter((y) => y.statut === 'sur_place')) {
     engine.dispatch('local', { type: 'TRIER_VICTIME', dossierId: dossier.id, victimeId: x.id, categorie: 'IMP' });
     engine.dispatch('local', { type: 'EVACUER_VICTIME', dossierId: dossier.id, victimeId: x.id, hopitalId: null });
   }
   assert.ok(dossier.novi.termineA);
-  assert.ok(dossier.novi.evaluation.bienTriees >= 1);
+  assert.ok(dossier.novi.evaluation.bienTriees >= imp.length);
   assert.ok(dossier.journal.some((j) => /Plan NOVI terminé/.test(j.texte)));
 });
 
@@ -1066,4 +1102,117 @@ test('appelants particuliers : perdu (à guider), enfant seul, étranger', () =>
   assert.match(appelants.transformer(enfant, 'nom_appelant', '', profil, () => 0.9), /Lucas.*7 ans/);
   assert.match(appelants.pitchTrait(enfant, '', profil), /ma maman/i);
   assert.match(appelants.simplifier('Il ne respire pas bien, il est tout bleu. Venez vite !'), /^Il respire pas bien…$/);
+});
+
+// ---- v0.9 ----
+
+test('VSAV et VLSM engagés : seule la VLSM demande le SMUR', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.genererAppel(tirageGraveConscient());
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('local');
+  const dossier = engine.trouverDossier(appel.dossierId);
+  localiser(engine, dossier);
+  const geo = require('../src/shared/geo');
+  const proche = (type) => engine.state.vehicules.filter((v) => v.type === type && v.statut === 'disponible')
+    .sort((a, b) => geo.distanceKm(a.position, LUNEL) - geo.distanceKm(b.position, LUNEL))[0];
+  const vsav = proche('VSAV');
+  const vlsm = proche('VLSM');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlsm.id });
+  for (let i = 0; i < 300 && !(vsav.statut !== 'alerte' && vsav.statut !== 'en_route' && vlsm.statut !== 'alerte' && vlsm.statut !== 'en_route'); i++) avancer(10000);
+  avancer(120000);
+  const flashs = dossier.bilans.filter((b) => b.type === 'flash');
+  assert.strictEqual(flashs.length, 1, 'une seule demande de SMUR');
+  assert.strictEqual(flashs[0].vehiculeId, vlsm.id);
+});
+
+test('« Je vous laisse raccrocher » : l\'appelant raccroche, ou insiste si personne n\'est envoyé', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  // Patient grave, rien d'engagé : il insiste.
+  engine.genererAppel(tirageGraveConscient());
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(1500);
+  const appel = engine.appelActif('local');
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'raccrocher' });
+  avancer(2000);
+  assert.strictEqual(appel.statut, 'prise_en_charge');
+  assert.match(appel.dialogue[appel.dialogue.length - 1].texte, /envoyez|quelqu'un/);
+  // Un moyen est engagé : il raccroche, l'appel se termine.
+  const dossier = engine.trouverDossier(appel.dossierId);
+  localiser(engine, dossier);
+  const vsav = engine.state.vehicules.find((v) => v.type === 'VSAV' && v.statut === 'disponible');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id });
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'raccrocher' });
+  avancer(2000);
+  assert.strictEqual(appel.statut, 'termine');
+  assert.ok(appel.dialogue.some((l) => /a raccroché/.test(l.texte)));
+  assert.strictEqual(engine.appelActif('local'), null);
+  assert.strictEqual(dossier.statut, 'actif', 'le dossier reste ouvert : un moyen est engagé');
+});
+
+test('heure de jeu : l\'hôte règle la date et l\'heure exactes', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.hoteId = 'local';
+  engine.dispatch('local', { type: 'REGLER_SESSION', dateJeu: '2026-12-13', heureJeu: '03:45' });
+  const d = engine.dateJeu();
+  assert.deepStrictEqual([d.getDate(), d.getHours(), d.getMinutes()], [13, 3, 45]);
+  assert.ok(engine.getState().nuit);
+  assert.strictEqual(engine.getState().horloge.decalageMs, engine.state.horloge.decalageMs);
+  engine.dispatch('autre', { type: 'REGLER_SESSION', heureJeu: '12:00' });
+  assert.strictEqual(engine.dateJeu().getHours(), 3, 'seul l\'hôte règle l\'heure');
+});
+
+test('tracé routier : le moyen suit l\'itinéraire reçu (sinon ligne droite)', async () => {
+  const ITINERAIRE = require('../src/shared/itineraire');
+  let t = new Date(2026, 11, 10, 11, 45).getTime();
+  const demandes = [];
+  const engine = new GameEngine({
+    now: () => t, random: () => 0, schedule: () => {}, premierAppelMs: 1e12, premiereRotationMs: 1e12, traits: false, probaDegradation: 0, probaNovi: 0,
+    itineraire: async (a, b) => { demandes.push([a, b]); return [[a.lat, a.lon], [a.lat, b.lon], [b.lat, b.lon]]; },
+  });
+  const appel = engine.genererAppel();
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const dossier = engine.trouverDossier(appel.dossierId);
+  localiser(engine, dossier);
+  const v = engine.state.vehicules.find((x) => x.type === 'VSAV' && x.statut === 'disponible');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
+  await new Promise((ok) => setImmediate(ok));
+  assert.strictEqual(demandes.length, 1);
+  assert.strictEqual(v.mission.trace.length, 3);
+  // À mi-parcours (en distance), le moyen est au coin du tracé en L, pas sur la diagonale.
+  const m = v.mission;
+  const l1 = ITINERAIRE.km(m.trace[0], m.trace[1]);
+  const l2 = ITINERAIRE.km(m.trace[1], m.trace[2]);
+  t = m.departA + (m.arriveeA - m.departA) * (l1 / (l1 + l2));
+  engine.tick();
+  const pos = engine.positionVehicule(v);
+  assert.ok(Math.abs(pos.lat - m.trace[1][0]) < 1e-3 && Math.abs(pos.lon - m.trace[1][1]) < 1e-3);
+  // Les moyens aériens volent en ligne droite.
+  const heli = engine.state.vehicules.find((x) => x.type === 'HELI');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: heli.id });
+  await new Promise((ok) => setImmediate(ok));
+  assert.strictEqual(demandes.length, 1);
+});
+
+test('tracé routier : simplification d\'un long tracé', () => {
+  const ITINERAIRE = require('../src/shared/itineraire');
+  const points = Array.from({ length: 2000 }, (_, i) => [43.6 + i * 0.0001, 3.8 + Math.sin(i / 50) * 0.01]);
+  const s = ITINERAIRE.simplifier(points);
+  assert.ok(s.length <= 80 && s.length > 10, `${s.length} points`);
+  assert.deepStrictEqual(s[0], [43.6, 3.8]);
+});
+
+test('urgence : l\'appelant donne des détails de lui-même', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  let i = 0;
+  engine.random = () => [0.9, 0.5, 0.7][i++ % 3];
+  const nouveau = engine.genererAppel();
+  Object.assign(nouveau, { scenarioId: 'enfant-convulse', varianteId: 'prolongee' });
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('local');
+  avancer(120000);
+  assert.ok((appel.ditSpontanement || []).length >= 1, 'aucun détail spontané');
+  // Un détail déjà donné n'est pas répété.
+  assert.strictEqual(new Set(appel.ditSpontanement).size, appel.ditSpontanement.length);
 });

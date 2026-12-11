@@ -1,6 +1,6 @@
 // Carte de l'Hérault (fond IGN Plan, Géoplateforme) avec les hôpitaux, les
 // moyens et les lieux d'intervention. Utilise Leaflet (vendor/leaflet).
-/* global L, REF, echapper, formatHeure, positionVehicule, familleMoyen, LIBELLES_STATUT_VEHICULE */
+/* global L, ITINERAIRE, REF, echapper, formatHeure, positionVehicule, familleMoyen, LIBELLES_STATUT_VEHICULE */
 
 const URL_TUILES_IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
   + '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png'
@@ -59,6 +59,23 @@ function creerCarte(el, { onVehicule = null, onDossier = null, disponibles = tru
     });
   }
 
+  /** Points du trajet restant : la fin du tracé routier, ou une ligne droite. */
+  function resteDuTrajet(v, pos, now) {
+    const m = v.mission;
+    const fin = [m.arrivee.lat, m.arrivee.lon];
+    if (!m.trace || m.trace.length < 2 || !(m.arriveeA > m.departA)) return [[pos.lat, pos.lon], fin];
+    const f = Math.max(0, Math.min(1, (now - m.departA) / (m.arriveeA - m.departA)));
+    // Les points du tracé situés après la position actuelle.
+    let total = 0;
+    const cumul = [0];
+    for (let i = 1; i < m.trace.length; i++) {
+      total += ITINERAIRE.km(m.trace[i - 1], m.trace[i]);
+      cumul.push(total);
+    }
+    const suite = m.trace.filter((_, i) => cumul[i] > f * total);
+    return [[pos.lat, pos.lon], ...suite, fin];
+  }
+
   /**
    * @param {object} etat
    * @param {object} [o]
@@ -95,7 +112,7 @@ function creerCarte(el, { onVehicule = null, onDossier = null, disponibles = tru
         m._infos = infos;
       }
       if (v.mission && ['alerte', 'en_route', 'transport', 'retour'].includes(v.statut)) {
-        L.polyline([[pos.lat, pos.lon], [v.mission.arrivee.lat, v.mission.arrivee.lon]], {
+        L.polyline(resteDuTrajet(v, pos, now), {
           className: `trajet trajet-${v.statut} ${actif ? 'actif' : ''}`,
           interactive: false,
         }).addTo(coucheTrajets);

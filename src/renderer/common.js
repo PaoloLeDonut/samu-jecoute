@@ -88,76 +88,62 @@ const estMR = (etat) => { const op = moi(etat); return !!op && op.fonction === '
 
 // ---- Clavier : son des touches et saisie « progiciel » ----
 
+// Réglages du poste (volume des touches et des notifications), communs à
+// toutes les fenêtres du jeu (stockés dans le navigateur de l'application).
+const REGLAGES_DEFAUT = { volumeClavier: 100, volumeNotifs: 100 };
+function lireReglages() {
+  try {
+    return { ...REGLAGES_DEFAUT, ...JSON.parse(localStorage.getItem('regul15.reglages') || '{}') };
+  } catch {
+    return { ...REGLAGES_DEFAUT };
+  }
+}
+let REGLAGES = lireReglages();
+function ecrireReglages(modif) {
+  REGLAGES = { ...REGLAGES, ...modif };
+  try { localStorage.setItem('regul15.reglages', JSON.stringify(REGLAGES)); } catch { /* stockage indisponible */ }
+}
+// Un réglage changé dans une fenêtre s'applique aux autres.
+window.addEventListener('storage', (e) => { if (e.key === 'regul15.reglages') REGLAGES = lireReglages(); });
+
 let audioClavier = null;
 let sonsClavier = null;
 
-/**
- * Sons de clavier mécanique, fabriqués une fois : l'enfoncement (clic de
- * l'interrupteur, choc de la touche en butée, résonance du boîtier) et le
- * relâchement, plus sourd et plus grave pour la barre d'espace et Entrée.
- */
-function fabriquerSonsClavier(ctx) {
-  const sr = ctx.sampleRate;
-  const tampon = (dureeS, fn) => {
-    const b = ctx.createBuffer(1, Math.floor(sr * dureeS), sr);
-    const d = b.getChannelData(0);
-    let bas = 0;
-    let haut = 0;
-    let precedent = 0;
-    for (let i = 0; i < d.length; i++) {
-      const t = i / sr;
-      const bruit = Math.random() * 2 - 1;
-      bas += (bruit - bas) * 0.08; // bruit filtré (grave)
-      haut = bruit - precedent; // bruit dérivé (aigu, « clic »)
-      precedent = bruit;
-      d[i] = fn(t, bruit, bas, haut);
-    }
-    // Normalisation.
-    let max = 0;
-    for (let i = 0; i < d.length; i++) max = Math.max(max, Math.abs(d[i]));
-    if (max) for (let i = 0; i < d.length; i++) d[i] /= max;
-    return b;
+/** Décode les enregistrements de touches (sons-clavier.js), une fois. */
+function chargerSonsClavier(ctx) {
+  const decoder = (b64) => {
+    const binaire = atob(b64);
+    const octets = new Uint8Array(binaire.length);
+    for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
+    return ctx.decodeAudioData(octets.buffer);
   };
-  const env = (t, debut, tau) => (t < debut ? 0 : Math.exp(-(t - debut) / tau));
-  const enfoncement = (grave) => {
-    const f = (grave ? 120 : 190) + Math.random() * 50; // résonance du boîtier
-    const choc = 0.006 + Math.random() * 0.004; // la touche touche le fond
-    return tampon(0.09, (t, bruit, bas, haut) => 0.5 * haut * env(t, 0, 0.0012)
-      + 0.9 * haut * env(t, choc, 0.0018)
-      + (grave ? 1.6 : 1.1) * bas * env(t, choc, grave ? 0.014 : 0.008)
-      + 0.45 * Math.sin(2 * Math.PI * f * t) * env(t, choc, grave ? 0.03 : 0.018)
-      + (grave ? 0.25 * bruit * env(t, choc + 0.012, 0.006) : 0)); // cliquetis du stabilisateur
-  };
-  const relachement = (grave) => tampon(0.05, (t, bruit, bas, haut) => 0.6 * haut * env(t, 0, 0.0015)
-    + 0.8 * bas * env(t, 0.001, grave ? 0.01 : 0.005)
-    + 0.25 * Math.sin(2 * Math.PI * (grave ? 140 : 230) * t) * env(t, 0.001, 0.012));
-  return {
-    bas: Array.from({ length: 6 }, () => enfoncement(false)),
-    haut: Array.from({ length: 4 }, () => relachement(false)),
-    basGrave: Array.from({ length: 3 }, () => enfoncement(true)),
-    hautGrave: Array.from({ length: 2 }, () => relachement(true)),
-  };
+  const sons = { touches: [], espace: [] };
+  if (typeof SONS_CLAVIER === 'undefined') return sons;
+  SONS_CLAVIER.touches.forEach((b64) => decoder(b64).then((b) => sons.touches.push(b)).catch(() => {}));
+  decoder(SONS_CLAVIER.espace).then((b) => sons.espace.push(b)).catch(() => {});
+  return sons;
 }
 
 const TOUCHES_GRAVES = [' ', 'Enter', 'Backspace', 'Tab', 'Delete'];
 
-/** Joue un son de touche : `bas` (enfoncée) ou `haut` (relâchée). */
-function sonTouche(sens = 'bas', touche = '') {
+/** Joue le bruit d'une touche (enregistrement), au volume réglé (0 à 200 %). */
+function sonTouche(touche = '') {
+  const volume = (Number(REGLAGES.volumeClavier) || 0) / 100;
+  if (volume <= 0) return;
   try {
     audioClavier = audioClavier || new AudioContext();
     const ctx = audioClavier;
-    sonsClavier = sonsClavier || fabriquerSonsClavier(ctx);
+    sonsClavier = sonsClavier || chargerSonsClavier(ctx);
     const grave = TOUCHES_GRAVES.includes(touche);
-    const liste = sonsClavier[`${sens}${grave ? 'Grave' : ''}`];
+    const liste = grave && sonsClavier.espace.length ? sonsClavier.espace : sonsClavier.touches;
+    if (!liste.length) return;
     const source = ctx.createBufferSource();
     source.buffer = liste[Math.floor(Math.random() * liste.length)];
-    source.playbackRate.value = 0.94 + Math.random() * 0.12;
-    const filtre = ctx.createBiquadFilter();
-    filtre.type = 'lowpass';
-    filtre.frequency.value = 5500 + Math.random() * 2500;
+    // Légère variation, pour ne pas entendre toujours exactement le même son.
+    source.playbackRate.value = (grave && touche !== ' ' ? 0.92 : 0.97) + Math.random() * 0.06;
     const gain = ctx.createGain();
-    gain.gain.value = (sens === 'bas' ? 0.32 : 0.13) * (grave ? 1.2 : 1) * (0.85 + Math.random() * 0.3);
-    source.connect(filtre).connect(gain).connect(ctx.destination);
+    gain.gain.value = 0.55 * volume * (0.88 + Math.random() * 0.24);
+    source.connect(gain).connect(ctx.destination);
     source.start();
   } catch {
     // pas de son disponible : tant pis
@@ -166,11 +152,7 @@ function sonTouche(sens = 'bas', touche = '') {
 const MODIFICATEURS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'];
 document.addEventListener('keydown', (e) => {
   if (e.repeat || MODIFICATEURS.includes(e.key)) return;
-  sonTouche('bas', e.key);
-}, true);
-document.addEventListener('keyup', (e) => {
-  if (MODIFICATEURS.includes(e.key)) return;
-  sonTouche('haut', e.key);
+  sonTouche(e.key);
 }, true);
 
 /** Champs où l'on tape du texte (pas les mots de passe ni les nombres). */
@@ -233,6 +215,7 @@ function abonner(rendu) {
     else window.samu.getEtat().then((e) => appliquer(e));
   });
   window.samu.onEtat(appliquer);
+  initReglages();
   window.samu.getInfos().then((i) => {
     INFOS = i;
     initSessionHote();
@@ -297,6 +280,8 @@ function positionVehicule(v, now = Date.now()) {
   const m = v.mission;
   if (m && STATUTS_EN_MOUVEMENT.includes(v.statut) && m.arriveeA > m.departA) {
     const f = Math.max(0, Math.min(1, (now - m.departA) / (m.arriveeA - m.departA)));
+    const surRoute = m.trace && typeof ITINERAIRE !== 'undefined' && ITINERAIRE.pointSurTrace(m.trace, f);
+    if (surRoute) return surRoute;
     return { lat: m.depart.lat + (m.arrivee.lat - m.depart.lat) * f, lon: m.depart.lon + (m.arrivee.lon - m.depart.lon) * f };
   }
   return v.position;
@@ -462,6 +447,10 @@ function gererClicBilan(b) {
     window.samu.dispatch({ type: 'REFUSER_SMUR', dossierId: b.dataset.dossierBilan, bilanId: b.dataset.acquitter });
     return true;
   }
+  if (b.dataset.laisserImpliques) {
+    window.samu.dispatch({ type: 'LAISSER_IMPLIQUES', dossierId: b.dataset.laisserImpliques });
+    return true;
+  }
   if (b.dataset.trier) {
     window.samu.dispatch({ type: 'TRIER_VICTIME', dossierId: b.dataset.dossierNovi, victimeId: b.dataset.victime, categorie: b.dataset.trier });
     return true;
@@ -511,8 +500,11 @@ function htmlNovi(d, etat, avecDossier) {
   const optHop = hopitaux.map(({ h, km }) => `<option value="${h.id}">${echapper(h.court)} — ${km.toFixed(0)} km</option>`).join('');
   const optTransport = transports.map((v) => `<option value="${v.id}">${echapper(v.nom)}${REF.typesMoyens[v.type].medicalise ? ' (médicalisé)' : ''}</option>`).join('');
   const optAcc = `<option value="">sans accompagnant</option>${accompagnants.map((v) => `<option value="${v.id}">+ ${echapper(v.nom)}</option>`).join('')}`;
-  const restantes = n.victimes.filter((x) => x.statut === 'sur_place').length;
-  const lignes = n.victimes.map((x) => {
+  const connues = n.victimes.filter((x) => x.connueA);
+  const restantes = connues.filter((x) => x.statut === 'sur_place').length;
+  const enAttente = n.victimes.length - connues.length;
+  const impTries = connues.filter((x) => x.statut === 'sur_place' && x.tri === 'IMP').length;
+  const lignes = connues.map((x) => {
     const tri = CATEGORIES_TRI.map((c) => `<button type="button" class="btn btn-petit btn-tri tri-${c} ${x.tri === c ? 'actif' : ''}"
       data-trier="${c}" data-victime="${x.id}" data-dossier-novi="${d.id}" title="${TITRES_TRI[c]}" ${x.statut === 'sur_place' ? '' : 'disabled'}>${LIBELLES_TRI[c]}</button>`).join('');
     let action;
@@ -535,9 +527,14 @@ function htmlNovi(d, etat, avecDossier) {
   }).join('');
   const ev = n.evaluation;
   const bilanFin = ev ? `<div class="suite-bilan">Bilan : tri correct ${ev.bienTriees}/${ev.victimes}, ${ev.deces} décès évitable(s), ${ev.uaSansMedical} UA sans médicalisation, ${ev.declare ? `plan déclenché après ${ev.delaiDeclarationMin} min` : 'plan NOVI jamais déclenché'}.</div>` : '';
+  const a = n.annonce;
+  const annonce = a ? `Premier bilan : ${a.UA} UA, ${a.UR} UR, ${a.IMP} impliqué(s)${a.DCD ? `, ${a.DCD} DCD` : ''} (environ ${a.total} au total).` : '';
+  const attente = enAttente ? `<div class="novi-attente">⏳ ${enAttente} victime(s) en cours de bilan par les équipes…</div>` : '';
+  const groupe = impTries ? `<button type="button" class="btn btn-petit" data-laisser-impliques="${d.id}">Laisser sur place les ${impTries} impliqué(s) trié(s)</button>` : '';
   return `<div class="bilan novi">
     <div class="entete-bilan"><span>PLAN NOVI — ${echapper(n.titre)} — ${etatPlan} — ${restantes} victime(s) à prendre en charge</span>${lien}</div>
-    <table class="table table-novi"><tbody>${lignes}</tbody></table>${bilanFin}
+    <div class="novi-annonce">${echapper(annonce)} ${groupe}</div>
+    <table class="table table-novi"><tbody>${lignes}</tbody></table>${attente}${bilanFin}
   </div>`;
 }
 const CATEGORIES_TRI = ['UA', 'UR', 'IMP', 'DCD'];
@@ -625,14 +622,13 @@ const SONS_NOTIF = {
   demande: { onde: 'square', notes: [[880, 0, 0.12], [660, 0.16, 0.2]], volume: 0.05 },
   citoyen: { onde: 'sine', notes: [[740, 0, 0.12], [988, 0.13, 0.12], [740, 0.26, 0.2]], volume: 0.1 },
   cloture: { onde: 'sine', notes: [[440, 0, 0.2], [330, 0.2, 0.3]], volume: 0.07 },
-  perdu: { onde: 'sawtooth', notes: [[392, 0, 0.18], [311, 0.2, 0.35]], volume: 0.06 },
   novi: { onde: 'square', notes: [[988, 0, 0.12], [740, 0.14, 0.12], [988, 0.28, 0.12], [740, 0.42, 0.12], [988, 0.56, 0.25]], volume: 0.06 },
   meteo: { onde: 'triangle', notes: [[330, 0, 0.3], [262, 0.3, 0.4]], volume: 0.08 },
 };
 
 function jouerNotif(type) {
   const son = SONS_NOTIF[type];
-  if (!son) return;
+  if (!son || !(Number(REGLAGES.volumeNotifs) > 0)) return;
   try {
     audioNotif = audioNotif || new AudioContext();
     const t = audioNotif.currentTime;
@@ -642,7 +638,7 @@ function jouerNotif(type) {
       osc.type = son.onde;
       osc.frequency.value = f;
       gain.gain.setValueAtTime(0.0001, t + debut);
-      gain.gain.exponentialRampToValueAtTime(son.volume, t + debut + 0.02);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, son.volume * ((Number(REGLAGES.volumeNotifs) || 0) / 100)), t + debut + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + debut + duree);
       osc.connect(gain).connect(audioNotif.destination);
       osc.start(t + debut);
@@ -656,7 +652,7 @@ function jouerNotif(type) {
 const TITRES_NOTIF = {
   smur: 'SMUR SUR PLACE', arrivee: 'SUR PLACE', bilan_flash: 'BILAN FLASH', bilan: 'BILAN', hopital: 'ARRIVÉE HÔPITAL',
   regulation: 'À RÉGULER', partenaire: 'PARTENAIRE', demande: 'DEMANDE', citoyen: 'SAUV LIFE', cloture: 'CLÔTURE',
-  perdu: 'APPEL PERDU', novi: 'PLAN NOVI', meteo: 'MÉTÉO',
+  novi: 'PLAN NOVI', meteo: 'MÉTÉO',
 };
 
 /** Affiche les nouvelles notifications (et les sonne dans la fenêtre principale). */
@@ -712,15 +708,18 @@ function initSessionHote() {
   entree.title = 'Réglages de la partie (hôte)';
   menu.appendChild(entree);
   const panneau = document.createElement('div');
-  panneau.className = 'panneau-hote';
+  panneau.className = 'panneau-hote panneau-session';
   panneau.hidden = true;
   panneau.innerHTML = `<b>Session hôte</b>
     <label>Arrivée des appels
       <select data-rythme>${RYTHMES.map(([r, l]) => `<option value="${r}">${l} (×${r})</option>`).join('')}</select></label>
     <label><input type="checkbox" data-pause> Mettre les appels en pause</label>
-    <label>Heure de jeu
-      <select data-heure><option value="">— inchangée —</option><option value="reelle">Heure réelle</option>
-      ${[8, 12, 17, 20, 22, 0, 3, 6].map((h) => `<option value="${h}">Commencer à ${pad2(h)} h 00${h >= 21 || h < 7 ? ' (nuit)' : ''}</option>`).join('')}</select></label>
+    <label>Date et heure de jeu (pour tous les joueurs)
+      <span class="ligne-heure"><input type="date" data-date-jeu><input type="time" data-heure-jeu>
+      <button type="button" class="btn btn-petit" data-appliquer-heure>Appliquer</button></span></label>
+    <span class="ligne-heure">${[8, 12, 20, 23, 3].map((h) => `<button type="button" class="btn btn-petit" data-heure-rapide="${h}"
+      title="Passer à ${pad2(h)} h 00">${pad2(h)} h</button>`).join('')}
+      <button type="button" class="btn btn-petit" data-heure-reelle title="Revenir à l'heure de l'ordinateur">Réelle</button></span>
     <label>Météo
       <select data-meteo><option value="">— inchangée —</option><option value="clair">Temps clair</option>
       <option value="orage">Orages (hélicos au sol)</option><option value="brouillard">Brouillard (hélicos au sol)</option>
@@ -743,10 +742,23 @@ function initSessionHote() {
   });
   panneau.querySelector('[data-appel-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_APPEL' }));
   panneau.querySelector('[data-novi-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_NOVI' }));
-  panneau.querySelector('[data-heure]').addEventListener('change', (e) => {
-    if (e.target.value === '') return;
-    window.samu.dispatch({ type: 'REGLER_SESSION', heureDebut: e.target.value === 'reelle' ? 'reelle' : Number(e.target.value) });
-    e.target.value = '';
+  // Heure de jeu : pré-remplie avec l'heure actuelle de la partie.
+  const remplirHeure = () => {
+    const d = new Date(Date.now() + DECALAGE);
+    panneau.querySelector('[data-date-jeu]').value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    panneau.querySelector('[data-heure-jeu]').value = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  };
+  entree.addEventListener('click', remplirHeure);
+  panneau.querySelector('[data-appliquer-heure]').addEventListener('click', () => {
+    const dateJeu = panneau.querySelector('[data-date-jeu]').value;
+    const heureJeu = panneau.querySelector('[data-heure-jeu]').value;
+    if (dateJeu || heureJeu) window.samu.dispatch({ type: 'REGLER_SESSION', dateJeu, heureJeu });
+  });
+  panneau.addEventListener('click', (e) => {
+    const rapide = e.target.closest('[data-heure-rapide]');
+    if (rapide) window.samu.dispatch({ type: 'REGLER_SESSION', heureJeu: `${pad2(Number(rapide.dataset.heureRapide))}:00` });
+    if (e.target.closest('[data-heure-reelle]')) window.samu.dispatch({ type: 'REGLER_SESSION', heureDebut: 'reelle' });
+    if (rapide || e.target.closest('[data-heure-reelle]')) setTimeout(remplirHeure, 300);
   });
   panneau.querySelector('[data-meteo]').addEventListener('change', (e) => {
     if (e.target.value === '') return;
@@ -754,12 +766,68 @@ function initSessionHote() {
     e.target.value = '';
   });
   document.addEventListener('pointerdown', (e) => {
-    if (!panneau.hidden && !e.target.closest('.panneau-hote') && !e.target.closest('.menu-hote')) panneau.hidden = true;
+    if (!panneau.hidden && !e.target.closest('.panneau-session') && !e.target.closest('.menu-hote')) panneau.hidden = true;
+  });
+}
+
+/**
+ * Bouton « Réglages » en haut à droite (à côté de « Session hôte » pour
+ * l'hôte) : volume des touches du clavier et des sons, de 0 à 200 %.
+ */
+function initReglages() {
+  const menu = document.querySelector('.barre-menu');
+  if (!menu || menu.querySelector('.menu-reglages')) return;
+  const entree = document.createElement('span');
+  entree.className = 'menu-reglages';
+  entree.textContent = 'Réglages';
+  entree.title = 'Réglages de votre poste (volume)';
+  const hote = menu.querySelector('.menu-hote');
+  if (hote) menu.insertBefore(entree, hote); else menu.appendChild(entree);
+  const panneau = document.createElement('div');
+  panneau.className = 'panneau-hote panneau-reglages';
+  panneau.hidden = true;
+  const curseur = (cle, libelle) => `<label>${libelle} <output data-sortie="${cle}"></output>
+    <input type="range" min="0" max="200" step="5" data-reglage="${cle}"></label>`;
+  panneau.innerHTML = `<b>Réglages du poste</b>
+    ${curseur('volumeClavier', 'Volume des touches')}
+    ${curseur('volumeNotifs', 'Volume des sonneries et notifications')}
+    <button type="button" class="btn btn-petit" data-essai>Essayer le son des touches</button>`;
+  document.body.appendChild(panneau);
+  const afficher = () => {
+    for (const input of panneau.querySelectorAll('[data-reglage]')) {
+      const cle = input.dataset.reglage;
+      if (document.activeElement !== input) input.value = String(REGLAGES[cle]);
+      panneau.querySelector(`[data-sortie="${cle}"]`).textContent = `${REGLAGES[cle]} %`;
+    }
+  };
+  afficher();
+  entree.addEventListener('click', () => {
+    panneau.hidden = !panneau.hidden;
+    afficher();
+    const r = entree.getBoundingClientRect();
+    panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 282))}px`;
+    panneau.style.top = `${r.bottom + 2}px`;
+  });
+  panneau.addEventListener('input', (e) => {
+    const cle = e.target.dataset && e.target.dataset.reglage;
+    if (!cle) return;
+    ecrireReglages({ [cle]: Math.max(0, Math.min(200, Number(e.target.value) || 0)) });
+    afficher();
+  });
+  panneau.addEventListener('change', (e) => {
+    if (e.target.dataset && e.target.dataset.reglage === 'volumeClavier') sonTouche('a');
+  });
+  panneau.querySelector('[data-essai]').addEventListener('click', () => {
+    'REGUL 15'.split('').forEach((c, i) => setTimeout(() => sonTouche(c), i * 110));
+  });
+  window.addEventListener('storage', (e) => { if (e.key === 'regul15.reglages') afficher(); });
+  document.addEventListener('pointerdown', (e) => {
+    if (!panneau.hidden && !e.target.closest('.panneau-reglages') && !e.target.closest('.menu-reglages')) panneau.hidden = true;
   });
 }
 
 function majSessionHote(etat) {
-  const panneau = document.querySelector('.panneau-hote');
+  const panneau = document.querySelector('.panneau-session');
   const r = etat.reglages;
   const entree = document.querySelector('.menu-hote');
   if (entree && r) entree.classList.toggle('pause', !!r.pause);

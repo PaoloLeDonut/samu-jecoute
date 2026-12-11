@@ -35,7 +35,7 @@ module.exports = [
       v('elle-meme', 'Appel de la patiente', 'TOX01', 'P1', {
         pitch: 'J\'ai… j\'ai pris tous mes cachets…',
         bilan: 'Femme de 19 ans, appelle elle-même après IMV (anxiolytiques et alcool), somnolente. Localisation difficile. Transport urgences, psychiatrie.',
-        r: { qualite: 'C\'est moi…', conscient: 'Je… je m\'endors…', aupres: 'C\'est moi…', nom_appelant: 'Océane…', alcool: 'J\'ai bu aussi.' },
+        r: { qualite: 'C\'est moi…', conscient: 'Je… je m\'endors…', aupres: 'C\'est moi…', nom_appelant: 'Océane…', alcool: 'J\'ai bu aussi.', age: 'J\'ai… 19 ans…', antecedents: 'Je suis… suivie… pour une dépression…', nom_patient: 'C\'est moi… Océane…' },
       }),
     ],
   }),

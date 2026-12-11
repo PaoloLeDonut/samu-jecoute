@@ -9,6 +9,7 @@
 const EventEmitter = require('events');
 const catalog = require('./catalog');
 const scenarios = require('./scenarios');
+const parole = require('./scenarios/parole');
 const { composerBilan, niveauBilan } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
 const geo = require('./geo');
@@ -65,7 +66,10 @@ const PRENOMS_CITOYENS = ['Julien', 'Sarah', 'Thomas', 'Camille', 'Nicolas', 'L�
 const HUMEURS = [['normale', 45], ['panique', 25], ['agace', 12], ['sourd', 8], ['calme', 10]];
 // Patience de l'appelant avant de raccrocher (ms) : appel qui sonne, mis en
 // attente, en attente du médecin régulateur. Il rappelle ensuite, énervé.
-const PATIENCE_MS = { sonnerie: [75000, 150000], attente: [100000, 180000], regulation: [180000, 300000] };
+// Patience d'un appelant qui attend (sonnerie ou mise en attente) avant de
+// raccrocher : 5 min pour une urgence, 15 à 25 min sinon. En attente du
+// médecin régulateur, il ne raccroche pas.
+const PATIENCE_MS = { urgent: [285000, 315000], autre: [900000, 1500000] };
 const RAPPEL_APRES_PERTE_MS = [20000, 50000];
 // Météo : les hélicoptères restent au sol par mauvais temps.
 const METEOS = {
@@ -89,6 +93,8 @@ const NOVI_UA_MS = 1080000; // une urgence absolue sans médicalisation
 const NOVI_UA_SMUR_MS = 2100000; // avec une équipe médicale sur place
 const NOVI_UR_MS = 1800000; // une urgence relative qui s'aggrave
 const NOVI_PMA_MS = 240000; // mise en place du poste médical avancé
+const NOVI_BILAN_MS = [25000, 45000]; // délai entre deux bilans de victimes blessées
+const NOVI_BILAN_IMP_MS = [6000, 12000]; // … et entre deux impliqués indemnes
 const CATEGORIES_NOVI = ['UA', 'UR', 'IMP', 'DCD'];
 
 class GameEngine extends EventEmitter {
@@ -117,6 +123,8 @@ class GameEngine extends EventEmitter {
     this.probaDegradation = opts.probaDegradation ?? 0.2;
     this.probaNovi = opts.probaNovi ?? 0.015;
     this.patienceMs = opts.patienceMs || PATIENCE_MS;
+    // Itinéraires routiers : (départ, arrivée) → Promise<tracé | null>.
+    this.itineraire = opts.itineraire || null;
     this.prevus = []; // appels à venir : rappels après raccroché, témoins d'un afflux
     this.state = {
       appels: [],
@@ -150,6 +158,7 @@ class GameEngine extends EventEmitter {
     if (this.majMeteo()) change = true;
     if (this.majIndisponibilites()) change = true;
     if (this.gererAttentes()) change = true;
+    if (this.parolesSpontanees()) change = true;
     for (const v of this.state.vehicules) if (v.mission && this.avancerVehicule(v)) change = true;
     for (const d of this.state.dossiers) if (d.clinique && this.evolutionClinique(d)) change = true;
     for (const d of this.state.dossiers) {
@@ -295,12 +304,16 @@ class GameEngine extends EventEmitter {
     return change;
   }
 
-  /** Délai de patience de l'appelant pour cette attente. */
+  /**
+   * Délai de patience de l'appelant pour cette attente (null : il ne
+   * raccroche pas, par exemple en attente du médecin régulateur).
+   */
   patience(appel, attente) {
-    const [min, max] = this.patienceMs[attente];
-    // Un professionnel patiente plus ; un appelant paniqué raccroche plus vite.
-    const facteur = appel.ligne ? 2 : appel.humeur === 'panique' ? 0.75 : appel.humeur === 'calme' ? 1.3 : 1;
-    return this.now() + (min + this.random() * (max - min)) * facteur;
+    if (attente === 'regulation') return null;
+    const v = scenarios.trouverVariante(scenarios.trouverScenario(appel.scenarioId), appel.varianteId);
+    const urgent = !!(v && ['P0', 'P1'].includes(v.attendu.priorite));
+    const [min, max] = this.patienceMs[urgent ? 'urgent' : 'autre'];
+    return this.now() + min + this.random() * (max - min);
   }
 
   /** L'appelant raccroche : appel perdu, il rappellera. */
@@ -318,8 +331,8 @@ class GameEngine extends EventEmitter {
       if (dossier.statut === STATUT_DOSSIER.ATTENTE_RM) dossier.statut = STATUT_DOSSIER.ACTIF;
     }
     const texte = `Appel perdu ${appel.telephone} : raccroché après ${duree} ${ou}`;
+    // Pas de notification : l'appel disparaît simplement de la file.
     this.mainCourante(texte);
-    this.notifier('perdu', texte, { dossierId: dossier && dossier.id });
     if ((appel.tentative || 1) >= 3) return;
     const [min, max] = RAPPEL_APRES_PERTE_MS;
     this.prevus.push({ a: this.now() + min + this.random() * (max - min), fn: () => this.rappelerApresPerte(appel) });
@@ -433,6 +446,7 @@ class GameEngine extends EventEmitter {
       DECLENCHER_NOVI: () => this.declencherNovi(operateurId, action.dossierId),
       TRIER_VICTIME: () => this.trierVictime(operateurId, action.dossierId, action.victimeId, action.categorie),
       EVACUER_VICTIME: () => this.evacuerVictime(operateurId, action),
+      LAISSER_IMPLIQUES: () => this.laisserImpliques(operateurId, action.dossierId),
       SIMULER_NOVI: () => this.simulerNovi(operateurId),
       PERTE_CONNEXION: () => this.perteConnexion(operateurId),
       LIBERER_MOYEN: () => this.libererMoyen(action.vehiculeId),
@@ -578,7 +592,7 @@ class GameEngine extends EventEmitter {
     const etat = this.etatPatient(dossier);
     const precise = String(questionId).startsWith('p:')
       ? scenarios.precisions(appel.scenarioId, appel.varianteId).find((p) => p.id === questionId) : null;
-    const brute = precise ? precise.reponse : scenarios.reponse(appel.scenarioId, appel.varianteId, questionId, etat);
+    const brute = precise ? precise.reponse : scenarios.reponse(appel.scenarioId, appel.varianteId, questionId, etat, this.random);
     if (!appel.trait) return brute;
     const s = scenarios.trouverScenario(appel.scenarioId);
     const profil = scenarios.profilVictime(s, scenarios.trouverVariante(s, appel.varianteId), etat);
@@ -752,10 +766,10 @@ class GameEngine extends EventEmitter {
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', 'Oui, je suis là !'));
   }
 
-  raccrocher(operateurId) {
+  raccrocher(operateurId, parAppelant = false) {
     const appel = this.appelActif(operateurId);
     if (!appel) return;
-    this.ligne(appel, 'SYSTEME', 'Appel terminé');
+    if (!parAppelant) this.ligne(appel, 'SYSTEME', 'Appel terminé');
     this.terminerAppel(appel);
     // Sans moyen engagé, le dossier n'a plus de raison de rester ouvert.
     const dossier = this.trouverDossier(appel.dossierId);
@@ -833,8 +847,15 @@ class GameEngine extends EventEmitter {
     this.changed();
     // La réponse est calculée au moment où l'appelant parle : son état a pu changer.
     this.plusTard(appel, () => {
-      const reponse = this.reponseAppelant(appel, this.trouverDossier(appel.dossierId), questionId);
+      const dossier = this.trouverDossier(appel.dossierId);
+      let reponse = this.reponseAppelant(appel, dossier, questionId);
+      // Parfois l'appelant enchaîne de lui-même sur un détail lié.
+      if (!precise && this.random() >= 0.6) {
+        const suite = this.enchainer(appel, dossier, questionId);
+        if (suite) reponse = `${reponse} ${suite}`;
+      }
       this.ligne(appel, 'APPELANT', this.texte(appel, this.avecHumeur(appel.humeur, reponse)));
+      appel.parleA = this.now();
     });
   }
 
@@ -851,10 +872,14 @@ class GameEngine extends EventEmitter {
       this.journal(dossier, `Consigne : ${consigne.label}`);
     }
     this.changed();
+    if (consigneId === 'raccrocher') {
+      this.plusTard(appel, () => this.laisserRaccrocher(appel, dossier));
+      return;
+    }
     this.plusTard(appel, () => {
       const etat = this.etatPatient(dossier);
       const effet = scenarios.effetConsigne(appel.scenarioId, appel.varianteId, etat, consigneId);
-      let texte = effet.texte || consigne.reponse;
+      let texte = scenarios.reponseConsigne(appel.scenarioId, appel.varianteId, etat, consigneId);
       if (appel.trait) {
         const s = scenarios.trouverScenario(appel.scenarioId);
         const profil = scenarios.profilVictime(s, scenarios.trouverVariante(s, appel.varianteId), etat);
@@ -863,6 +888,56 @@ class GameEngine extends EventEmitter {
       this.ligne(appel, 'APPELANT', this.texte(appel, texte));
       if (effet.vers && dossier && this.etatPatient(dossier) === etat) this.changerEtat(dossier, effet.vers, null);
     });
+  }
+
+  /**
+   * « Je vous laisse raccrocher » : l'appelant raccroche si la situation le
+   * permet ; sinon il insiste pour rester en ligne (arrêt cardiaque, personne
+   * envoyée, enfant seul, appelant paniqué…). L'ARM peut toujours raccrocher.
+   */
+  laisserRaccrocher(appel, dossier) {
+    const s = scenarios.trouverScenario(appel.scenarioId);
+    const v = scenarios.trouverVariante(s, appel.varianteId);
+    const etat = this.etatPatient(dossier);
+    const profil = scenarios.profilVictime(s, v, etat);
+    const grave = scenarios.estGrave(appel.scenarioId, appel.varianteId, etat);
+    const secours = !!dossier && (this.moyensDuDossier(dossier.id).length > 0 || !!dossier.effecteur);
+    const decision = !!dossier && !!dossier.decision;
+    const deja = appel.insiste || 0;
+    const { il } = profil.g;
+    let refus = null;
+    if (dossier && this.enArret(dossier)) {
+      const { Il, lui } = { Il: il === 'elle' ? 'Elle' : 'Il', lui: il === 'elle' ? 'elle' : 'lui' };
+      refus = this.choisir([
+        `Non ! Ne raccrochez pas ! ${Il} ne respire pas, qu'est-ce que je fais, moi ?!`,
+        `Attendez, attendez ! Je suis tout seul avec ${lui}, ne me laissez pas, je continue à appuyer ?`,
+      ]);
+    } else if (!deja && appel.trait && appel.trait.type === 'enfant') {
+      refus = "Non… ne raccroche pas s'il te plaît… j'ai peur tout seul…";
+    } else if (!deja && grave && !secours && !decision && !appel.ligne) {
+      refus = this.choisir([
+        "Attendez ! Vous envoyez quelqu'un ou pas ? Vous ne m'avez rien dit !",
+        "Raccrocher ? Mais il se passe quoi, maintenant ? Quelqu'un va venir ?",
+      ]);
+    } else if (!deja && grave && (profil.conscience === 'aucune' || profil.respiration === 'absente')) {
+      refus = `S'il vous plaît, restez avec moi, ${il} ne répond pas, je ne sais pas quoi faire en attendant…`;
+    } else if (!deja && grave && appel.humeur === 'panique' && this.random() < 0.5) {
+      refus = "Vous… vous pouvez rester un peu avec moi ? J'ai trop peur qu'il se passe quelque chose avant qu'ils arrivent…";
+    }
+    if (refus) {
+      appel.insiste = deja + 1;
+      this.ligne(appel, 'APPELANT', this.texte(appel, refus));
+      if (dossier) this.journal(dossier, 'L\'appelant refuse de raccrocher');
+      this.changed();
+      return;
+    }
+    const au_revoir = appel.ligne ? 'Ça marche, merci, on reste en contact. Au revoir.'
+      : this.choisir(secours || decision
+        ? ['D\'accord… merci beaucoup, madame, monsieur. On les attend. Au revoir.', 'D\'accord, merci. Je raccroche alors. Au revoir.', 'Très bien, merci pour tout. Au revoir.']
+        : ['D\'accord, merci, au revoir.', 'Bon… d\'accord. Merci, au revoir.', 'Très bien, je rappelle si ça change. Au revoir.']);
+    this.ligne(appel, 'APPELANT', this.texte(appel, au_revoir));
+    this.ligne(appel, 'SYSTEME', 'L\'appelant a raccroché');
+    if (appel.operateurId) this.raccrocher(appel.operateurId, true);
   }
 
   /**
@@ -962,6 +1037,7 @@ class GameEngine extends EventEmitter {
       bilanA: null,
       finA: null,
     };
+    this.demanderTrace(v);
     dossier.moyens.push({
       vehiculeId: v.id,
       nom: v.nom,
@@ -1090,6 +1166,7 @@ class GameEngine extends EventEmitter {
       flashA: null,
       bilanA: null,
     });
+    this.demanderTrace(v);
     const engagement = this.engagement(dossier, v.id);
     if (engagement) engagement.hopital = h.court;
     this.journal(dossier, `${v.nom} : transport vers ${h.nom}`);
@@ -1283,6 +1360,55 @@ class GameEngine extends EventEmitter {
     if (dossier) dossier.journal.push({ a: this.now(), texte });
   }
 
+  /** Ce que l'appelant a déjà dit (questions posées et détails donnés de lui-même). */
+  dejaDit(appel) {
+    return new Set([...appel.questionsPosees, ...(appel.ditSpontanement || [])]);
+  }
+
+  /** Détail lié à la question que l'appelant ajoute de lui-même (ou null). */
+  enchainer(appel, dossier, questionId) {
+    if (appel.trait && ['enfant', 'etranger'].includes(appel.trait.type)) return null;
+    const etat = this.etatPatient(dossier);
+    const info = (q) => scenarios.info(appel.scenarioId, appel.varianteId, q, etat);
+    const suite = parole.enchainement(questionId, info, this.dejaDit(appel), this.random);
+    if (!suite) return null;
+    (appel.ditSpontanement = appel.ditSpontanement || []).push(suite.questionId);
+    return suite.texte;
+  }
+
+  /**
+   * Urgences : de temps en temps, l'appelant donne de lui-même un détail
+   * (« Il devient tout bleu ! », « Elle saigne beaucoup ! ») sans qu'on lui
+   * ait posé la question, surtout s'il n'a rien dit depuis un moment.
+   */
+  parolesSpontanees() {
+    let change = false;
+    const now = this.now();
+    for (const appel of this.state.appels) {
+      if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || appel.scenarioId === 'novi') continue;
+      if (!appel.decrocheA || now - appel.decrocheA < 15000) continue;
+      const s = scenarios.trouverScenario(appel.scenarioId);
+      const v = scenarios.trouverVariante(s, appel.varianteId);
+      if (!v || !['P0', 'P1'].includes(v.attendu.priorite)) continue;
+      if (!appel.spontaneA) { appel.spontaneA = now + 20000 + this.random() * 20000; continue; }
+      if (now < appel.spontaneA) continue;
+      appel.spontaneA = now + 25000 + this.random() * 25000;
+      // Pas pendant un échange : seulement après un silence de l'appelant.
+      const dernier = appel.dialogue[appel.dialogue.length - 1];
+      if (dernier && now - dernier.a < 8000) continue;
+      if (this.random() < 0.35 || (appel.trait && ['enfant', 'etranger'].includes(appel.trait.type))) continue;
+      const dossier = this.trouverDossier(appel.dossierId);
+      const etat = this.etatPatient(dossier);
+      const info = (q) => scenarios.info(appel.scenarioId, appel.varianteId, q, etat);
+      const dit = parole.spontane(info, this.dejaDit(appel), appel.humeur, this.random);
+      if (!dit) continue;
+      (appel.ditSpontanement = appel.ditSpontanement || []).push(dit.questionId);
+      this.ligne(appel, 'APPELANT', this.texte(appel, dit.texte));
+      change = true;
+    }
+    return change;
+  }
+
   ligne(appel, qui, texte) {
     appel.dialogue.push({ a: this.now(), qui, texte });
   }
@@ -1303,6 +1429,26 @@ class GameEngine extends EventEmitter {
 
   positionVehicule(v) {
     return moyens.positionVehicule(v, this.now());
+  }
+
+  /**
+   * Demande le tracé routier de la mission en cours (sauf moyens aériens).
+   * Le moyen roule en ligne droite tant que le tracé n'est pas arrivé.
+   */
+  demanderTrace(v) {
+    const m = v.mission;
+    if (!this.itineraire || !m || moyens.FAMILLES.AERO.includes(v.type)) return;
+    let promesse;
+    try {
+      promesse = Promise.resolve(this.itineraire(m.depart, m.arrivee));
+    } catch (e) {
+      return;
+    }
+    promesse.then((trace) => {
+      if (!trace || v.mission !== m) return;
+      m.trace = trace;
+      this.changed();
+    }).catch(() => {});
   }
 
   dureeTrajetMs(v, depart, arrivee) {
@@ -1332,6 +1478,9 @@ class GameEngine extends EventEmitter {
       case STATUT_VEHICULE.SUR_PLACE:
         if (m.flashA && now >= m.flashA) {
           m.flashA = null;
+          // Une seule demande de SMUR par dossier ; une VLSM engagée la fait
+          // elle-même (pas de doublon avec le VSAV).
+          if (dossier && (dossier.bilans.some((b) => b.type === 'flash') || this.vlsmPrendLaMain(v, dossier))) return true;
           this.emettreBilan(v, dossier, 'flash');
           return true;
         }
@@ -1414,26 +1563,86 @@ class GameEngine extends EventEmitter {
     const etat = this.etatPatient(dossier);
     const medicalEngage = this.moyensDuDossier(dossier.id).some((x) => TYPES_MOYENS[x.type].medicalise);
     if (!TYPES_MOYENS[v.type].medicalise && !medicalEngage && !dossier.bilans.some((b) => b.type === 'flash')
-      && scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat)) {
+      && !this.vlsmPrendLaMain(v, dossier) && scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat)) {
       m.flashA = tirer(BILAN_FLASH_MS);
     }
     m.bilanA = tirer(BILAN_COMPLET_MS);
+  }
+
+  /**
+   * Un VSAV ou une ASSU laisse la demande de SMUR à la VLSM (infirmier)
+   * engagée sur le même dossier, même si elle n'est pas encore arrivée.
+   */
+  vlsmPrendLaMain(v, dossier) {
+    if (v.type === 'VLSM') return false;
+    return this.moyensDuDossier(dossier.id).some((x) => x.type === 'VLSM' && x !== v);
   }
 
   /** Premier moyen sur un afflux : bilan de reconnaissance (nombre de victimes). */
   reconnaissanceNovi(v, dossier) {
     const novi = dossier.novi;
     if (novi.reconnaissanceA) return;
-    novi.reconnaissanceA = this.now();
+    const now = this.now();
+    novi.reconnaissanceA = now;
+    const compte = (c) => novi.victimes.filter((x) => x.categorie === c).length;
     const n = novi.victimes.length;
-    const texte = `Bilan de reconnaissance : ${novi.titre.split(' — ')[0]}, ${n} victimes dont plusieurs graves. `
-      + `${novi.declareA ? 'Plan NOVI déclenché : ' : 'Demande de déclenchement du plan NOVI, '}renforts SMUR et moyens de transport nécessaires. Victimes à trier et à évacuer.`;
+    const { environ } = GameEngine;
+    const ua = compte('UA');
+    const ur = compte('UR');
+    const imp = compte('IMP');
+    const dcd = compte('DCD');
+    novi.annonce = { total: environ(n), UA: ua, UR: ur, IMP: environ(imp), DCD: dcd };
+    const texte = `Bilan de reconnaissance : ${novi.titre}. ${n > 8 ? `Environ ${environ(n)} d'impliqués` : `${n} impliqués`} : `
+      + `${ua} urgence(s) absolue(s), ${ur} urgence(s) relative(s), ${environ(imp)} impliqué(s) indemne(s)${dcd ? `, ${dcd} décédé(s)` : ''}. `
+      + `${novi.declareA ? 'Plan NOVI déclenché : ' : 'Demande de déclenchement du plan NOVI, '}renforts SMUR et moyens de transport nécessaires. `
+      + 'Bilans individuels à suivre, des plus graves aux moins graves.';
     dossier.bilans.push({
-      id: `B${++this.state.seq.bilan}`, a: this.now(), vehiculeId: v.id, vehicule: v.nom, type: 'novi', texte, niveau: null, demande: 'Renforts', traite: false,
+      id: `B${++this.state.seq.bilan}`, a: now, vehiculeId: v.id, vehicule: v.nom, type: 'novi', texte, niveau: null, demande: 'Renforts', traite: false,
     });
-    this.journal(dossier, `${v.nom} : bilan de reconnaissance, ${n} victimes`);
-    this.notifier('novi', `${v.nom} : ${n} victimes sur place — dossier ${dossier.numero}`, { dossierId: dossier.id });
+    // Ordre des bilans individuels : du plus grave au moins grave.
+    const rang = { UA: 0, UR: 1, IMP: 2, DCD: 3 };
+    novi.ordre = [...novi.victimes].sort((a, b) => rang[a.categorie] - rang[b.categorie]).map((x) => x.id);
+    novi.prochainBilanA = now + NOVI_BILAN_MS[0] + this.random() * (NOVI_BILAN_MS[1] - NOVI_BILAN_MS[0]);
+    this.journal(dossier, `${v.nom} : bilan de reconnaissance, ${n > 8 ? `environ ${environ(n)}` : n} impliqués (${ua} UA, ${ur} UR)`);
+    this.notifier('novi', `${v.nom} : ${ua} UA, ${ur} UR, ${environ(imp)} impliqués — dossier ${dossier.numero}`, { dossierId: dossier.id });
     this.emit('change', { type: 'BILAN', dossierId: dossier.id });
+  }
+
+  /** Bilans individuels des victimes d'un afflux, un par un, les plus graves d'abord. */
+  bilansVictimesNovi(dossier) {
+    const novi = dossier.novi;
+    if (!novi.prochainBilanA || this.now() < novi.prochainBilanA) return false;
+    const id = (novi.ordre || []).find((i) => !novi.victimes.find((x) => x.id === i).connueA);
+    const x = id && novi.victimes.find((y) => y.id === id);
+    if (!x) {
+      novi.prochainBilanA = null;
+      return false;
+    }
+    x.connueA = this.now();
+    this.journal(dossier, `Bilan ${x.id} : ${x.desc}`);
+    // Les impliqués indemnes sont vus plus vite que les blessés.
+    const [min, max] = x.categorie === 'IMP' ? NOVI_BILAN_IMP_MS : NOVI_BILAN_MS;
+    novi.prochainBilanA = this.now() + min + this.random() * (max - min);
+    return true;
+  }
+
+  /** Laisse sur place, d'un coup, tous les impliqués déjà triés « impliqué ». */
+  laisserImpliques(operateurId, dossierId) {
+    const dossier = this.trouverDossier(dossierId);
+    const novi = dossier && dossier.novi;
+    if (!novi) return;
+    const liste = novi.victimes.filter((x) => x.statut === 'sur_place' && x.connueA && x.tri === 'IMP');
+    if (!liste.length) {
+      this.message(operateurId, 'Aucune victime triée « impliqué » à laisser sur place.');
+      return;
+    }
+    const now = this.now();
+    for (const x of liste) Object.assign(x, { statut: 'laisse', a: now });
+    this.journal(dossier, `${liste.length} impliqué(s) laissé(s) sur place (${liste.map((x) => x.id).join(', ')})`);
+    const ua = liste.filter((x) => x.categorie === 'UA');
+    if (ua.length) this.journal(dossier, `⚠ ${ua.map((x) => x.id).join(', ')} : urgence(s) absolue(s) laissée(s) sur place`);
+    this.finirNoviSiTermine(dossier);
+    this.changed();
   }
 
   emettreBilan(v, dossier, type) {
@@ -1518,6 +1727,7 @@ class GameEngine extends EventEmitter {
       bilanA: null,
       finA: null,
     };
+    this.demanderTrace(v);
   }
 
   /** Clôture automatique quand tous les moyens ont fini et que personne n'est en ligne. */
@@ -1961,22 +2171,46 @@ class GameEngine extends EventEmitter {
 
   creerNovi(dossier, modele) {
     const victimes = modele.victimes.map((x) => ({ ...x }));
+    // La foule des impliqués (indemnes, choqués) s'ajoute aux victimes décrites.
+    const foule = Math.round((modele.foule || 0) * (0.7 + this.random() * 0.6));
+    for (let i = 0; i < foule; i++) victimes.push({ desc: this.impliqueAuHasard(), categorie: 'IMP' });
     for (let i = victimes.length - 1; i > 0; i--) {
       const j = Math.floor(this.random() * (i + 1));
       [victimes[i], victimes[j]] = [victimes[j], victimes[i]];
     }
     dossier.novi = {
-      titre: modele.titre,
+      titre: modele.titre.split(' — ')[0],
       declareA: null,
       reconnaissanceA: null,
+      annonce: null,
+      prochainBilanA: null,
       pmaA: null,
       pmaPret: false,
       termineA: null,
       victimes: victimes.map((x, i) => ({
         id: `V${i + 1}`, desc: x.desc, categorie: x.categorie, initiale: x.categorie, tri: null,
-        statut: 'sur_place', vehicule: null, hopital: null, medicalise: false, a: null,
+        statut: 'sur_place', vehicule: null, hopital: null, medicalise: false, a: null, connueA: null,
       })),
     };
+  }
+
+  /** Description d'un impliqué indemne (foule d'un afflux de victimes). */
+  impliqueAuHasard() {
+    const qui = this.choisir(['Homme ~20 ans', 'Homme ~35 ans', 'Homme ~50 ans', 'Homme ~70 ans', 'Femme ~25 ans', 'Femme ~40 ans',
+      'Femme ~55 ans', 'Femme ~75 ans', 'Adolescent ~15 ans', 'Enfant ~9 ans']);
+    const quoi = this.choisir(['indemne, choqué(e), tremble', 'indemne, pleure, cherche un proche', 'petite égratignure de la main, marche',
+      'indemne, très angoissé(e), respire vite', 'contusion du genou, marche', 'indemne, calme, aide les secours',
+      'indemne, mal à la tête après le choc émotionnel', 'indemne, veut rentrer chez lui/elle']);
+    return `${qui}, ${quoi}`;
+  }
+
+  /** Nombre dit au premier bilan : exact s'il est petit, approximatif sinon. */
+  static environ(n) {
+    if (n <= 8) return String(n);
+    if (n <= 12) return 'une dizaine';
+    if (n <= 17) return 'une quinzaine';
+    if (n <= 25) return 'une vingtaine';
+    return 'une trentaine';
   }
 
   /** Le médecin régulateur (ou l'ARM) déclenche le plan NOVI. */
@@ -2007,7 +2241,7 @@ class GameEngine extends EventEmitter {
   trierVictime(operateurId, dossierId, victimeId, categorie) {
     const dossier = this.trouverDossier(dossierId);
     const x = dossier && dossier.novi && dossier.novi.victimes.find((y) => y.id === victimeId);
-    if (!x || !CATEGORIES_NOVI.includes(categorie) || x.statut !== 'sur_place') return;
+    if (!x || !x.connueA || !CATEGORIES_NOVI.includes(categorie) || x.statut !== 'sur_place') return;
     x.tri = categorie;
     this.journal(dossier, `Tri : ${x.id} classée ${categorie}`);
     this.changed();
@@ -2023,7 +2257,7 @@ class GameEngine extends EventEmitter {
     const novi = dossier && dossier.novi;
     const x = novi && novi.victimes.find((y) => y.id === victimeId);
     if (!x || x.statut !== 'sur_place') return;
-    if (!novi.reconnaissanceA) {
+    if (!novi.reconnaissanceA || !x.connueA) {
       this.message(operateurId, 'Aucun moyen sur place : les victimes ne sont pas encore abordées.');
       return;
     }
@@ -2074,7 +2308,7 @@ class GameEngine extends EventEmitter {
     const novi = dossier.novi;
     if (novi.termineA || !novi.reconnaissanceA || dossier.statut === STATUT_DOSSIER.TERMINE) return false;
     const now = this.now();
-    let change = false;
+    let change = this.bilansVictimesNovi(dossier);
     const medical = this.moyensDuDossier(dossier.id).some((v) => BILANTEURS.includes(v.type)
       && [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
     // PMA : une fois le plan déclenché et une équipe médicale sur place.
@@ -2137,7 +2371,9 @@ class GameEngine extends EventEmitter {
   // ---- Session (hôte) et notifications ---------------------------------------------
 
   /** L'hôte règle la session : rythme des appels, pause. */
-  reglerSession(operateurId, { rythmeAppels, pause, heureDebut, meteo }) {
+  reglerSession(operateurId, {
+    rythmeAppels, pause, heureDebut, heureJeu, dateJeu, meteo,
+  }) {
     if (!this.hoteId || operateurId !== this.hoteId) {
       this.message(operateurId, 'Seul l\'hôte de la partie peut régler la session.');
       return;
@@ -2156,6 +2392,17 @@ class GameEngine extends EventEmitter {
       cible.setHours(Number(heureDebut), 0, 0, 0);
       this.state.horloge.decalageMs = cible.getTime() - maintenant.getTime();
       this.mainCourante(`Session : heure de jeu réglée sur ${String(heureDebut).padStart(2, '0')} h 00`);
+    }
+    // Heure (« HH:MM ») et date (« AAAA-MM-JJ ») précises, au choix de l'hôte.
+    const hm = /^(\d{1,2}):(\d{2})$/.exec(String(heureJeu || ''));
+    const jma = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateJeu || ''));
+    if ((hm && Number(hm[1]) < 24 && Number(hm[2]) < 60) || jma) {
+      const cible = this.dateJeu();
+      if (jma) cible.setFullYear(Number(jma[1]), Number(jma[2]) - 1, Number(jma[3]));
+      if (hm) cible.setHours(Number(hm[1]), Number(hm[2]), 0, 0);
+      this.state.horloge.decalageMs = cible.getTime() - this.now();
+      const date = cible.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      this.mainCourante(`Session : heure de jeu réglée sur ${date}, ${String(cible.getHours()).padStart(2, '0')} h ${String(cible.getMinutes()).padStart(2, '0')}`);
     }
     if (meteo && METEOS[meteo]) {
       const [min, max] = METEOS[meteo].duree;

@@ -8,6 +8,7 @@
 const { app, BrowserWindow, ipcMain, screen, net, dialog } = require('electron');
 const path = require('path');
 const { GameEngine } = require('../shared/engine');
+const { creerServiceIGN } = require('../shared/itineraire');
 const { chercherAdresses } = require('./geocodage');
 const { SessionLocale, SessionReseau } = require('./session');
 const { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT } = require('../server/serveur');
@@ -135,7 +136,7 @@ async function demarrer(choix) {
       });
       infos = { mode: 'rejoindre', adresse: choix.adresse };
     } else {
-      const engine = new GameEngine({ hoteId: OPERATEUR_LOCAL });
+      const engine = new GameEngine({ hoteId: OPERATEUR_LOCAL, itineraire: creerServiceIGN() });
       if (choix.mode === 'heberger') {
         const port = Number(choix.port) || PORT_PAR_DEFAUT;
         serveur = await demarrerServeur(engine, { port, motDePasse: choix.motDePasse || '' });

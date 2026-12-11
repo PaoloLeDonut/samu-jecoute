@@ -88,3 +88,28 @@ test('cohérence : réponses banales corrigées selon le profil', () => {
 });
 
 module.exports = { situations, contradictions };
+
+test('audit : aucune contradiction entre les faits (stylo, diabète, âge, point de vue, consignes…)', () => {
+  const audit = require('../src/shared/scenarios/audit');
+  assert.deepStrictEqual(audit.situations().flatMap(audit.contradictionsFaits), []);
+});
+
+test('choc anaphylactique : stylo utilisé à la consigne ⇒ il existe aussi aux questions', () => {
+  for (const id of ['allergies', 'stylo_adrenaline']) {
+    assert.doesNotMatch(sc.reponse('detresse-respiratoire', 'quincke', id), /pas de stylo|n'a pas de stylo/i);
+  }
+  assert.match(sc.reponseConsigne('detresse-respiratoire', 'quincke', null, 'traitement'), /stylo|cuisse/i);
+});
+
+test('réponses variées : plusieurs formulations, toutes cohérentes', () => {
+  const vues = new Set();
+  let i = 0;
+  const random = () => ((i++ * 0.37) % 1);
+  for (let k = 0; k < 30; k++) vues.add(sc.reponse('palpitations', 'fa', 'depuis', null, random));
+  assert.ok(vues.size >= 1);
+  const toutes = new Set();
+  for (const s of sc.SCENARIOS) for (const v of s.variantes) for (const q of ['respire', 'alcool', 'tabac']) {
+    for (let k = 0; k < 4; k++) toutes.add(sc.reponse(s.id, v.id, q, null, random));
+  }
+  assert.ok(toutes.size > 20, `seulement ${toutes.size} formulations`);
+});

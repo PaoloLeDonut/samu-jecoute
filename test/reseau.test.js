@@ -107,3 +107,23 @@ test('multijoueur : reconnexion automatique sans perdre l\'appel en cours', asyn
     await serveur.fermer();
   }
 });
+
+test('multijoueur : l\'heure de jeu réglée par l\'hôte arrive chez les joueurs', async () => {
+  const engine = new GameEngine({ premierAppelMs: 1e12, premiereRotationMs: 1e12, hoteId: 'local' });
+  const serveur = await demarrerServeur(engine, { port: 0, intervalleMs: 20 });
+  const arm = await SessionReseau.connecter(`127.0.0.1:${serveur.port}`, { nom: 'Durand', prenom: 'Léa', fonction: 'ARM' });
+  try {
+    engine.dispatch('local', { type: 'REGLER_SESSION', heureJeu: '23:30' });
+    const attendu = engine.state.horloge.decalageMs;
+    assert.notStrictEqual(attendu, 0);
+    await attendre(() => arm.etat.horloge && arm.etat.horloge.decalageMs === attendu);
+    assert.strictEqual(arm.etat.nuit, true);
+    // Un joueur ne peut pas changer l'heure.
+    arm.dispatch({ type: 'REGLER_SESSION', heureJeu: '10:00' });
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.strictEqual(engine.state.horloge.decalageMs, attendu);
+  } finally {
+    arm.fermer();
+    await serveur.fermer();
+  }
+});
