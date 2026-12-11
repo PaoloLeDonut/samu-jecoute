@@ -2174,3 +2174,27 @@ test('scénarios insolites : une centaine de variantes peu graves (VSAV ou ambul
     assert.ok(!/SMUR/.test(v.bilan), `${v.id} : pas de SMUR`);
   }
 });
+
+test('hélico et Dragon font SMUR + transport, comme une AR', () => {
+  for (const id of ['DRAGON_34', 'SIN_HELICO']) {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    engine.dispatch('local', { type: 'REGLER_SESSION', heureDebut: 12, meteo: 'beau' });
+    avancer(1000);
+    const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+    localiser(engine, dossier);
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: id });
+    const aero = engine.trouverVehicule(id);
+    assert.ok(aero.dossierId, `${id} engagé`);
+    avancer(aero.mission.arriveeA - engine.now() + 400000);
+    // L'équipe médicale de l'appareil passe le bilan, pas le VSAV.
+    const complet = dossier.bilans.find((b) => b.type === 'complet');
+    assert.ok(complet, `${id} : bilan`);
+    assert.strictEqual(complet.vehiculeId, id);
+    assert.ok(!dossier.bilans.some((b) => b.type === 'flash' && !b.traite), 'pas de demande de SMUR en plus');
+    engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP' });
+    assert.strictEqual(aero.statut, 'transport', `${id} transporte`);
+    assert.notStrictEqual(engine.trouverVehicule('VSAV_200').statut, 'transport', 'le VSAV rentre');
+    assert.ok(dossier.journal.some((l) => /Transport médicalisé/.test(l.texte || l)), 'transport médicalisé');
+  }
+});

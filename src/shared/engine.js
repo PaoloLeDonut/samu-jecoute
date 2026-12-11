@@ -49,7 +49,7 @@ const TRANSMISSION_HOPITAL_MS = 180000; // passage de relais aux urgences
 const ROTATION_MOYENS_MS = [90000, 240000]; // changements de disponibilité
 // Moyens qui passent le bilan complet quand ils sont engagés (équipe médicale
 // ou infirmière) : les autres moyens sur place les attendent.
-const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI'];
+const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
 
 /** Bilan flash dont la demande de SMUR devient une demande de VLSM (infirmier). */
 function demandeInfirmier(texte) {
@@ -1856,16 +1856,20 @@ class GameEngine extends EventEmitter {
         this.message(operateurId, 'Aucun moyen de transport sur place : engagez un VSAV, une ASSU ou une AR.');
         return;
       }
-      // Vecteur : transport médicalisé (AR, hélico) si le SMUR transporte,
-      // sinon le VSAV ou l'ASSU (à défaut, le seul moyen capable de transporter).
+      // Vecteur : transport médicalisé (AR, hélico, Dragon) si le SMUR
+      // transporte, sinon le VSAV ou l'ASSU (à défaut, le seul moyen capable
+      // de transporter).
       const vecteur = smurTransporte
         ? transports.find((v) => TYPES_MOYENS[v.type].medicalise) || transports[0]
         : transports.find((v) => !equipeMedicale(v)) || transports[0];
+      // Une AR, l'hélico ou le Dragon fait à la fois SMUR et transport : son
+      // équipe médicale suffit, les autres moyens rentrent.
+      const vecteurComplet = TYPES_MOYENS[vecteur.type].medicalise;
       dossier.orientation = victime ? [dossier.orientation, `V${vid.slice(1)} → ${h.court}`].filter(Boolean).join(' ; ') : h.nom;
       if (victime) Object.assign(victime, { statut: 'evacuee', orientation: h.court });
       for (const v of surPlace) {
         const suit = v === vecteur
-          || (v.type !== 'HELI' && (smurTransporte || !equipeMedicale(v)));
+          || (!vecteurComplet && !moyens.FAMILLES.AERO.includes(v.type) && (smurTransporte || !equipeMedicale(v)));
         if (suit) {
           this.transporter(v, dossier, h);
         } else {

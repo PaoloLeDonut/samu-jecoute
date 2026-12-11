@@ -10,7 +10,8 @@ const ITINERAIRE = require('./itineraire');
 //   vitesseKmh     : vitesse moyenne en intervention
 //   detour         : rapport route / vol d'oiseau (1 = ligne droite)
 //   transporte     : peut transporter un patient
-//   medicalise     : équipe médicale à bord
+//   medicalise     : équipe médicale à bord (AR, hélico SMUH et Dragon
+//                    font à la fois SMUR et transport)
 const TYPES_MOYENS = {
   VSAV: { label: 'VSAV', categorie: 'SUAP', declenchementS: 150, vitesseKmh: 70, detour: 1.3, transporte: true, medicalise: false },
   VLSM: { label: 'VLSM', categorie: 'SSSM', declenchementS: 180, vitesseKmh: 75, detour: 1.3, transporte: false, medicalise: false },
@@ -18,7 +19,7 @@ const TYPES_MOYENS = {
   AR: { label: 'AR', categorie: 'UMH', declenchementS: 120, vitesseKmh: 75, detour: 1.3, transporte: true, medicalise: true },
   AR_PED: { label: 'AR PED', categorie: 'PEDIA', declenchementS: 150, vitesseKmh: 75, detour: 1.3, transporte: true, medicalise: true },
   HELI: { label: 'HÉLI', categorie: 'SMUH', declenchementS: 600, vitesseKmh: 230, detour: 1, transporte: true, medicalise: true },
-  DRAGON: { label: 'DRAGON', categorie: 'GHSC', declenchementS: 900, vitesseKmh: 230, detour: 1, transporte: true, medicalise: false },
+  DRAGON: { label: 'DRAGON', categorie: 'GHSC', declenchementS: 900, vitesseKmh: 230, detour: 1, transporte: true, medicalise: true },
   ASSU: { label: 'ASSU', categorie: 'ADRU', declenchementS: 420, vitesseKmh: 60, detour: 1.3, transporte: true, medicalise: false },
 };
 

@@ -280,6 +280,10 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.1.11
+
+- **Hélico (SMUH) et Dragon traités comme une AR** : les deux ont une équipe médicale à bord et transportent. Engagés, ils répondent à une demande de SMUR, passent le bilan médical et emmènent le patient. Les autres moyens sur place (VSAV, VLM, VLSM) rentrent alors à la base. Il en va de même quand c'est une AR qui transporte.
+
 ### Nouveautés de la version 1.1.10
 
 - **Appelants moins stressés** : nettement moins de « dépêchez-vous » (au plus deux fois par appel) et moins d'appelants paniqués.

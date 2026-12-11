@@ -417,7 +417,7 @@ function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
     return `<option value="${h.id}">${echapper(h.court)}${accord} — ${km.toFixed(0)} km — ${echapper(services)}${lits ? ` — lits : ${echapper(lits)}` : ''}</option>`;
   }).join('');
   // Une équipe médicale sur place : accompagne-t-elle le transport ?
-  const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'VLSM'].includes(v.type));
+  const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type));
   const victime = victimeId && d.victimes ? d.victimes.find((x) => x.id === victimeId) : null;
   const dv = victimeId ? ` data-victime="${victimeId}"` : '';
   return `<div class="orientation" data-orientation="${d.id}|${victimeId || ''}">
@@ -772,7 +772,7 @@ function htmlDecisions(d, etat, actif) {
   return `<span class="titre-decisions">DÉCISION MÉDICALE :</span>${boutons}${effecteur}`;
 }
 
-const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI'];
+const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
 
 // ---- Partenaires et citoyens sauveteurs ----
 
