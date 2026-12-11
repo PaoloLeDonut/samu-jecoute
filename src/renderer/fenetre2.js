@@ -239,7 +239,7 @@ function rendu(etat) {
     || 'Main courante';
 
   const nbRm = parStatut.attente_rm.length;
-  const nbBilans = ouverts.reduce((n, d) => n + d.bilans.filter((b) => !b.traite).length, 0);
+  const nbBilans = ouverts.reduce((n, d) => n + d.bilans.filter((b) => !b.traite && !b.masque).length, 0);
   $('etat-message').textContent = [
     nbRm ? `${nbRm} dossier(s) en attente de régulation médicale` : '',
     nbBilans ? `${nbBilans} bilan(s) à traiter` : '',

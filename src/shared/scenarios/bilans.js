@@ -480,7 +480,11 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
     const tout = clauses(rangé.circonstances).filter((c) => c && !CONSTANTE_CLAUSE.test(c));
     const vu0 = tout.filter((c) => !DIAGNOSTIC.test(c));
     const vu = vu0.length ? vu0 : tout;
-    const lesions = rangé.examen.flatMap(clauses).filter((c) => !DIAGNOSTIC.test(c) && !CONSTANTE_CLAUSE.test(c) && c.length > 3);
+    // « Fille sur place », « épouse présente » : c'est le contexte, pas une lésion.
+    const ENTOURAGE = /\b(fille|fils|famille|[ée]pou(?:x|se)|mari|voisine?|t[ée]moins?|proches?|aidante?)\b.*\b(sur place|pr[ée]sente?s?)\b/i;
+    const examen = rangé.examen.flatMap(clauses).filter((c) => !DIAGNOSTIC.test(c) && !CONSTANTE_CLAUSE.test(c) && c.length > 3);
+    const lesions = examen.filter((c) => !ENTOURAGE.test(c));
+    vu.push(...examen.filter((c) => ENTOURAGE.test(c)).map(minuscule));
     const gestes = [...rangé.gestes.filter((g) => !DIAGNOSTIC.test(g)), ...gestesDeduits(tab, texte, motif)];
     return [
       'BILAN SECOURISTE',

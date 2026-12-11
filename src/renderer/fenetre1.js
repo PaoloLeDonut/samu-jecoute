@@ -25,6 +25,8 @@ const ui = {
 let etat = null;
 let formulaire = null;
 let questions = null;
+let ongletPatient = null;
+let appelVuMR = null; // dernier appel pris par le MR (ouverture automatique du bilan)
 let dossierAffiche = null; // id du dossier affiché dans le formulaire
 let nbLignesDialogue = -1;
 let dernierAppelEntrant = 0;
@@ -109,6 +111,7 @@ function initialiser() {
     },
   });
   $('formulaire').addEventListener('submit', (e) => e.preventDefault());
+  ongletPatient = brancherOngletPatient($('formulaire'));
 
   questions = creerQuestions(
     $('questions'),
@@ -140,11 +143,14 @@ function rendu(nouvelEtat, evenement) {
   majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel, appel || null));
   $('decisions').hidden = !estMR(etat);
   majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
-  const bilansAppel = dossier && dossier.bilans.some((b) => !b.traite) ? htmlBilans([dossier], etat) : '';
+  const bilansAppel = dossier && dossier.bilans.some((b) => !b.traite && !b.masque) ? htmlBilans([dossier], etat) : '';
   $('bilans-appel').hidden = !bilansAppel;
   majHTMLOrientation($('bilans-appel'), bilansAppel);
   renduDialogue(appel);
   renduFormulaire(dossier);
+  ongletPatient.maj(dossier || null, etat);
+  majFichePatient(etat);
+  ouvrirBilanPourMR(appel, dossier);
   renduMoyens(dossier);
   renduCarte(dossier);
   questions.maj(appel);
@@ -253,6 +259,23 @@ function renduDialogue(appel) {
   ui.dialogue.innerHTML = htmlDialogue(appel.dialogue);
   ui.dialogue._html = null;
   ui.dialogue.scrollTop = ui.dialogue.scrollHeight;
+}
+
+/**
+ * Le médecin régulateur prend un appel qui a un bilan (transmis par le CTA,
+ * télétransmis par un moyen sur place) : la fiche du patient s'ouvre seule.
+ */
+function ouvrirBilanPourMR(appel, dossier) {
+  if (!estMR(etat) || !appel) { appelVuMR = appel ? appel.id : null; return; }
+  if (appel.id === appelVuMR) return;
+  appelVuMR = appel.id;
+  if (!dossier) return;
+  const enAttente = dossier.bilans.find((b) => !b.traite && !b.masque);
+  const fiche = Object.keys(dossier.fiches || {})[0];
+  if (!enAttente && !fiche) return;
+  const vid = (enAttente && enAttente.victimeId) || fiche || 'V1';
+  formulaire.afficherOnglet('patient');
+  ouvrirFichePatient(dossier.id, vid, 'bilan');
 }
 
 function renduFormulaire(dossier) {

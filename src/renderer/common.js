@@ -343,7 +343,7 @@ function htmlDialogue(lignes) {
     if (l.qui === 'SYSTEME') return `<p class="ligne systeme">${h} *** ${echapper(l.texte)} ***</p>`;
     if (l.qui === 'FOND') return `<p class="ligne fond">${h} <i>${echapper(l.texte)}</i></p>`;
     const qui = l.nom ? `${echapper(l.nom.toUpperCase())}` : l.qui;
-    return `<p class="ligne ${l.qui.toLowerCase()} ${l.urgent ? 'urgent' : ''} ${l.degrade ? 'degrade' : ''}">${h} <b>${qui} :</b> ${echapper(l.texte)}</p>`;
+    return `<p class="ligne ${l.qui.toLowerCase()} ${l.urgent ? 'urgent' : ''} ${l.degrade ? 'degrade' : ''} ${l.bilan ? 'dictee' : ''}">${h} <b>${qui} :</b> ${echapper(l.texte)}</p>`;
   }).join('');
 }
 
@@ -432,7 +432,8 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         <div class="entete-bilan"><span>${echapper(e.nom)} — ${e.statut === 'en_route' ? `visite à domicile, arrivée vers ${formatHeure(e.arriveeA)}` : 'sur place, examen en cours'}</span>
         ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div></div>`);
     }
-    const bilans = d.bilans.filter((b) => tous || !b.traite).slice().reverse();
+    // Bilan dicté au téléphone à l'ARM : visible une fois transmis au médecin.
+    const bilans = d.bilans.filter((b) => !b.masque && (tous || !b.traite)).slice().reverse();
     // Une décision d'orientation par victime (une seule s'il n'y a qu'une
     // victime), sous son dernier bilan complet, et seulement quand aucun SMUR
     // engagé auprès d'elle n'est attendu.

@@ -947,3 +947,45 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .bloc-orienter legend { color: #1f5f8b; }
 .questions.inactif .bloc-orienter legend { color: var(--ombre); }
 .zone-orienter .decisions, .zone-consignes-dossier .decisions { flex-shrink: 0; }
+
+/* Onglet Patient : sous-onglets par victime, BILAN, DÉCISION MÉDICALE */
+.barre-patient:empty { display: none; }
+.barre-patient { margin-bottom: 6px; border: 1px solid var(--ombre); background: #fffdf3; padding: 3px 5px; }
+.onglets-patients { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 3px; }
+.onglet-patient { font: bold 11px var(--police); padding: 1px 8px; background: var(--gris); border: 1px solid var(--ombre); cursor: pointer; }
+.onglet-patient.actif { background: var(--marine); color: #fff; }
+.onglet-patient.a-traiter { color: #c00000; }
+.onglet-patient.actif.a-traiter { color: #ffd0d0; }
+.onglet-patient.fait { font-style: italic; }
+.resume-patient { display: flex; flex-direction: column; gap: 1px; font-size: 11px; }
+.boutons-patient { display: flex; gap: 6px; margin-top: 3px; }
+.btn-bilan-patient { font-weight: bold; background: #fff4c2; }
+.orientation-faite { color: #1d5e1d; font-weight: bold; }
+
+/* Fenêtre fiche patient */
+.modale.modale-patient { max-width: none; width: min(1100px, 94vw); max-height: 92vh; display: flex; flex-direction: column; }
+.modale-patient .titre-modale { display: flex; align-items: center; }
+.fermer-modale { margin-left: auto; font: bold 11px var(--police); background: var(--gris); border: 1px solid var(--ombre); padding: 0 5px; cursor: pointer; }
+.onglets-fiche { padding: 4px 6px 0; }
+.corps-fiche { flex: 1; min-height: 0; overflow: hidden; }
+.corps-fiche > [data-vue] { flex: 1; min-height: 0; overflow-y: auto; }
+.corps-fiche > [data-vue][hidden] { display: none; }
+.corps-fiche > [data-vue="bilan"] { display: flex; gap: 8px; }
+.fiche-gauche { flex: 1.1; min-width: 0; overflow-y: auto; }
+.fiche-droite { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.grille-fiche { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px 6px; }
+.champ-fiche { display: flex; flex-direction: column; grid-column: span 2; font-size: 10px; font-weight: bold; color: var(--marine); }
+.champ-fiche.court { grid-column: span 1; }
+.champ-fiche.large { grid-column: span 4; }
+.champ-fiche input, .champ-fiche textarea { font: 12px var(--police); text-transform: none; user-select: text; }
+.champ-fiche textarea { resize: vertical; }
+.titre-bilans-recus { font-weight: bold; color: var(--marine); margin-bottom: 3px; }
+.bilans-recus .texte-bilan { white-space: pre-wrap; }
+.dictee-en-cours { margin: 0 0 4px; padding: 4px 6px; background: #fff4c2; border: 1px solid #c08000; }
+.resume-fiche { margin-bottom: 4px; padding: 3px 5px; background: #fffdf3; border: 1px solid var(--ombre); font-size: 11px; }
+.renfort-medical { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; padding: 3px 5px; border: 1px solid #1f5f8b; background: #eef4fa; }
+.aide-renfort { flex-basis: 100%; color: #555; font-size: 10px; }
+.pied-fiche { margin-right: auto; }
+.ligne.dictee { background: #fff8dc; }
+.champ-fiche input, .champ-fiche textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.grille-fiche { grid-template-columns: repeat(4, minmax(0, 1fr)); }

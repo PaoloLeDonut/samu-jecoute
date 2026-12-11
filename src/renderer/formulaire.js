@@ -167,6 +167,7 @@ function creerFormulaire(conteneur, catalog, {
       ${catalog.ONGLETS_DOSSIER.map((o) => `
         <div class="page-onglet" data-page="${o.id}">
           ${o.id === 'recap' ? '<div class="synthese"></div>' : ''}
+          ${o.id === 'patient' ? '<div class="barre-patient"></div>' : ''}
           <div class="grille-champs">${o.champs.map(champHTML).join('')}</div>
         </div>`).join('')}
     </div>`;

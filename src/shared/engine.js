@@ -49,6 +49,11 @@ const TRANSMISSION_HOPITAL_MS = 180000; // passage de relais aux urgences
 const ROTATION_MOYENS_MS = [90000, 240000]; // changements de disponibilité
 // Moyens qui passent le bilan complet quand ils sont engagés (équipe médicale
 // ou infirmière) : les autres moyens sur place les attendent.
+// Fiche BILAN : champs saisis au CRRA (ARM ou MR) sous la dictée du chef d'agrès.
+const CHAMPS_FICHE = ['vehicule', 'circonstances', 'conscience', 'glasgow', 'fr', 'spo2', 'fc', 'ta', 'trc', 'glycemie', 'temperature',
+  'eva', 'plaintes', 'lesions', 'atcd', 'traitements', 'allergies', 'gestes', 'demande', 'notes'];
+// Délai entre deux rubriques du bilan dicté par le chef d'agrès.
+const DELAI_DICTEE_MS = 2500;
 const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
 
 /** Bilan flash dont la demande de SMUR devient une demande de VLSM (infirmier). */
@@ -688,6 +693,7 @@ class GameEngine extends EventEmitter {
       LOCALISER_GEOLOC: () => this.localiserGeoloc(operateurId, action.dossierId),
       ACQUITTER_BILAN: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
+      SAISIR_FICHE: () => this.saisirFiche(operateurId, action.dossierId, action.victimeId || null, action.champs),
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
       CONFERENCE: () => this.conference(operateurId, action.partenaire),
       LIRE_ECG: () => this.lireEcg(operateurId, action.dossierId, action.bilanId, action.lecture),
@@ -808,6 +814,21 @@ class GameEngine extends EventEmitter {
   }
 
   /** Des joueurs sont connectés et ce sont tous des médecins régulateurs. */
+  /** Un médecin régulateur est-il connecté ? (c'est alors lui qui oriente) */
+  mrPresent() {
+    return Object.values(this.state.operateurs).some((o) => o.connecte && o.fonction === FONCTIONS.MR);
+  }
+
+  /**
+   * Décision médicale (orientation, refus de renfort) : réservée au médecin
+   * régulateur quand il y en a un ; sans MR connecté, l'ARM décide.
+   */
+  peutDecider(operateurId) {
+    if (this.estMR(operateurId) || !this.mrPresent()) return true;
+    this.message(operateurId, 'Seul le médecin régulateur décide de l\'orientation : transférez l\'appel (ou le bilan) au MR.');
+    return false;
+  }
+
   seulementMR() {
     const connectes = Object.values(this.state.operateurs).filter((o) => o.connecte);
     return connectes.length > 0 && connectes.every((o) => o.fonction === FONCTIONS.MR);
@@ -1243,8 +1264,12 @@ class GameEngine extends EventEmitter {
     this.changed();
     // L'état du patient a changé depuis l'appel (arrêt, massage, reprise…) : l'appelant dit où on en est.
     const situation = dossier && this.etatAChange(dossier) ? scenarios.situationActuelle(appel.scenarioId, appel.varianteId, dossier.clinique.etat) : null;
-    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', situation ? this.texte(appel, situation)
-      : appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
+    // Bilan dicté à l'ARM par le chef d'agrès : il attend la décision.
+    const dicte = dossier && dossier.bilans.find((b) => b.telephone && !b.traite);
+    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', dicte
+      ? `Oui docteur, ${dicte.vehicule}. Vous avez eu mon bilan par votre ARM : on attend votre décision pour l'orientation.`
+      : situation ? this.texte(appel, situation)
+        : appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
 
   appelSuivant(operateurId, appelId = null) {
@@ -1350,6 +1375,7 @@ class GameEngine extends EventEmitter {
     appel.patienceA = this.patience(appel, 'regulation');
     this.operateur(operateurId).appelActifId = null;
     const dossier = this.trouverDossier(appel.dossierId);
+    this.devoilerBilans(dossier);
     if (dossier && dossier.statut !== STATUT_DOSSIER.TERMINE) {
       dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
       dossier.transfertRmA = this.now();
@@ -1817,6 +1843,7 @@ class GameEngine extends EventEmitter {
       if (!vid) return;
     }
     const victime = vid ? dossier.victimes.find((x) => x.id === vid) : null;
+    if (!this.peutDecider(operateurId)) return;
     if (dossier.novi && !dossier.novi.termineA) {
       this.message(operateurId, 'Plan NOVI : triez et évacuez les victimes une par une dans le tableau des victimes.');
       return;
@@ -2016,6 +2043,7 @@ class GameEngine extends EventEmitter {
   }
 
   terminerAppel(appel) {
+    this.devoilerBilans(this.trouverDossier(appel.dossierId));
     if (appel.operateurId) this.operateur(appel.operateurId).appelActifId = null;
     appel.statut = STATUT_APPEL.TERMINE;
     appel.termineA = this.now();
@@ -2051,6 +2079,7 @@ class GameEngine extends EventEmitter {
       orientation: null,
       moyens: [], // historique des engagements
       bilans: [], // bilans passés par les moyens sur place
+      fiches: {}, // fiches bilan saisies au CRRA, par victime (V1, V2…)
       consignes: [], // consignes données à l'appelant
       journal: [], // événements du dossier
       clinique: null, // état du patient (évolution selon le temps et les consignes)
@@ -2124,9 +2153,11 @@ class GameEngine extends EventEmitter {
     });
     this.journal(dossier, `${v.nom} engagé par le CTA-CODIS, déjà sur les lieux`);
     this.arriverSurPlace(v, dossier);
-    // Le bilan est transmis tout de suite (c'est l'objet de l'appel).
-    if (v.mission.flashA) v.mission.flashA = now;
-    else v.mission.bilanA = now;
+    // Le bilan est l'objet de l'appel : le chef d'agrès le dicte au
+    // téléphone (bilan complet, avec sa demande de renfort s'il y a lieu).
+    v.mission.parTelephone = true;
+    v.mission.flashA = null;
+    v.mission.bilanA = now;
   }
 
   journal(dossier, texte) {
@@ -2703,10 +2734,21 @@ class GameEngine extends EventEmitter {
       bilan.texte += ' ECG 12 dérivations réalisé et télétransmis au CRRA : à interpréter par le médecin régulateur.';
       dossier.ecgTransmis = true;
     }
+    if (v.mission && v.mission.parTelephone && !v.mission.bilanDicte) {
+      v.mission.bilanDicte = true;
+      bilan.telephone = true;
+      const appel = this.state.appels.find((a) => a.dossierId === dossier.id && a.statut === STATUT_APPEL.PRISE_EN_CHARGE);
+      // L'ARM prend le bilan au téléphone : il n'apparaît dans les bilans
+      // (avec ses boutons d'orientation) qu'une fois transmis au médecin.
+      if (appel && !this.estMR(appel.operateurId)) {
+        bilan.masque = true;
+        this.dicterBilan(appel, dossier, v, bilan);
+      }
+    }
     dossier.bilans.push(bilan);
-    this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}`);
+    this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}${bilan.telephone ? ' (dicté au téléphone)' : ''}`);
     if (!flash && (!victime || victime.principale)) this.constaterDeces(v, dossier, etat, bilan);
-    this.notifier(flash ? 'bilan_flash' : 'bilan', flash
+    if (!bilan.masque) this.notifier(flash ? 'bilan_flash' : 'bilan', flash
       ? `${v.nom} : bilan flash, demande de renfort ${infirmier ? 'infirmier (VLSM)' : 'SMUR'} — dossier ${dossier.numero}`
       : `${v.nom} : bilan ${bilan.niveau === 'medical' ? 'médical' : bilan.niveau === 'infirmier' ? 'infirmier' : 'secouriste'} — dossier ${dossier.numero}`, { dossierId: dossier.id });
     this.emit('change', { type: 'BILAN', dossierId: dossier.id, bilanId: bilan.id });
@@ -2801,12 +2843,66 @@ class GameEngine extends EventEmitter {
     const dossier = this.trouverDossier(dossierId);
     const b = dossier && dossier.bilans.find((x) => x.id === bilanId);
     if (!b || b.traite) return;
+    if (b.type === 'flash' && !this.peutDecider(operateurId)) return;
     b.traite = true;
     if (b.type === 'flash') {
       const quoi = /infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR';
       b.suite = `Pas de renfort ${quoi}`;
       this.journal(dossier, `Renfort ${quoi} non engagé (${this.nomOperateur(operateurId)}) : ${b.vehicule} poursuit son bilan`);
     }
+    this.changed();
+  }
+
+  /** Bilan dicté au téléphone : transmis au médecin (transfert, fin d'appel). */
+  devoilerBilans(dossier) {
+    if (!dossier) return;
+    for (const b of dossier.bilans.filter((x) => x.masque)) {
+      b.masque = false;
+      this.notifier('bilan', `${b.vehicule} : bilan transmis par téléphone — dossier ${dossier.numero}`, { dossierId: dossier.id });
+    }
+  }
+
+  /**
+   * Le CTA met en relation avec le chef d'agrès, qui dicte son bilan
+   * rubrique par rubrique (l'ARM le reporte dans la fiche BILAN).
+   */
+  dicterBilan(appel, dossier, v, bilan) {
+    const lignes = String(bilan.texte).split('\n').map((l) => l.trim()).filter((l) => l && !/^BILAN [A-ZÉ ()]+$/.test(l));
+    this.ligne(appel, 'SYSTEME', `Mise en relation avec le chef d'agrès du ${v.nom}`);
+    appel.interlocuteur = `Chef d'agrès ${v.nom}`;
+    this.ligne(appel, 'APPELANT', `Chef d'agrès du ${v.nom}, je vous passe mon bilan, vous êtes prêt ?`);
+    lignes.forEach((texte, i) => {
+      this.schedule(() => {
+        if (appel.statut === STATUT_APPEL.TERMINE) return;
+        appel.dialogue.push({ a: this.now(), qui: 'APPELANT', nom: appel.interlocuteur, texte, bilan: true });
+        if (i === lignes.length - 1) {
+          appel.dialogue.push({ a: this.now(), qui: 'APPELANT', nom: appel.interlocuteur, texte: 'Fin de bilan, on attend la décision du médecin régulateur.' });
+          // Sans médecin régulateur connecté, l'ARM décide lui-même.
+          if (!this.mrPresent()) this.devoilerBilans(dossier);
+        }
+        this.changed();
+      }, DELAI_DICTEE_MS * (i + 1));
+    });
+  }
+
+  /** Fiche BILAN (constantes, plaintes…) saisie au CRRA pour une victime. */
+  saisirFiche(operateurId, dossierId, victimeId, champs) {
+    const dossier = this.trouverDossier(dossierId);
+    if (!dossier || !champs || typeof champs !== 'object') return;
+    const vid = /^V\d{1,2}$/.test(String(victimeId || '')) ? victimeId : 'V1';
+    dossier.fiches = dossier.fiches || {};
+    const fiche = dossier.fiches[vid] || {};
+    let modifies = 0;
+    for (const [k, val] of Object.entries(champs)) {
+      if (!CHAMPS_FICHE.includes(k)) continue;
+      const texte = String(val ?? '').slice(0, 600);
+      if (fiche[k] !== texte) { fiche[k] = texte; modifies += 1; }
+    }
+    if (!modifies) return;
+    fiche.par = this.nomOperateur(operateurId);
+    fiche.a = this.now();
+    dossier.fiches[vid] = fiche;
+    this.journal(dossier, `Fiche bilan ${vid === 'V1' ? 'du patient' : `de la victime ${vid.slice(1)}`} complétée (${fiche.par})`);
     this.changed();
   }
 

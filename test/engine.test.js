@@ -1106,8 +1106,9 @@ test('plan NOVI : premier bilan chiffré, bilans des victimes un par un (plus gr
   assert.ok(dossier.journal.some((j) => /Plan NOVI terminé/.test(j.texte)));
 });
 
-test('ligne CODIS : adresse transmise, VSAV déjà sur place, bilan immédiat', () => {
+test('ligne CODIS : le chef d\'agrès dicte son bilan, l\'ARM le transmet, le MR décide', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'Doc', prenom: 'Teur', fonction: 'MR' });
   const s = sc.trouverScenario('codis-renfort');
   const appel = engine.genererAppel({ scenario: s, variante: s.variantes.find((v) => v.id === 'avp-incarcere') });
   assert.strictEqual(appel.ligne, 'CODIS');
@@ -1116,9 +1117,54 @@ test('ligne CODIS : adresse transmise, VSAV déjà sur place, bilan immédiat', 
   assert.strictEqual(dossier.localisation.precision, 'adresse');
   const vsav = engine.moyensDuDossier(dossier.id)[0];
   assert.strictEqual(vsav.type, 'VSAV');
-  assert.strictEqual(vsav.statut, 'sur_place');
   avancer(1000);
-  assert.ok(dossier.bilans.some((b) => b.type === 'flash'), 'le chef d\'agrès demande un SMUR');
+  // Bilan complet (pas de flash), masqué tant que l'ARM l'a en ligne.
+  assert.strictEqual(dossier.bilans.length, 1);
+  const bilan = dossier.bilans[0];
+  assert.strictEqual(bilan.type, 'complet');
+  assert.ok(bilan.telephone && bilan.masque);
+  assert.strictEqual(vsav.statut, 'bilan');
+  // Le chef d'agrès dicte rubrique par rubrique.
+  avancer(30000);
+  const dictees = appel.dialogue.filter((l) => l.bilan);
+  assert.ok(dictees.length >= 5, `${dictees.length} rubriques dictées`);
+  assert.ok(dictees.some((l) => /^Conscience :/.test(l.texte)));
+  assert.match(appel.dialogue.at(-1).texte, /Fin de bilan/);
+  // L'ARM remplit la fiche BILAN.
+  engine.dispatch('local', { type: 'SAISIR_FICHE', dossierId: dossier.id, victimeId: null, champs: { fc: '120', ta: '95/60', hack: 'x' } });
+  assert.deepStrictEqual([dossier.fiches.V1.fc, dossier.fiches.V1.ta, dossier.fiches.V1.hack], ['120', '95/60', undefined]);
+  // Un MR est connecté : l'ARM n'oriente pas.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: null });
+  assert.strictEqual(bilan.traite, false);
+  assert.strictEqual(vsav.statut, 'bilan');
+  assert.match(engine.state.operateurs.local.message.texte, /médecin régulateur/);
+  // Transfert : le bilan est transmis, le MR prend et décide.
+  engine.dispatch('local', { type: 'TRANSFERER_RM', transmission: 'Bilan VSAV AVP incarcéré' });
+  assert.strictEqual(bilan.masque, false);
+  avancer(60000);
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  assert.strictEqual(engine.appelActif('mr'), appel);
+  assert.strictEqual(bilan.traite, false);
+  assert.strictEqual(vsav.statut, 'bilan');
+  assert.strictEqual(dossier.statut, 'actif');
+  engine.dispatch('mr', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: null });
+  assert.strictEqual(bilan.traite, true);
+  assert.strictEqual(dossier.orientation, 'Laissé sur place');
+});
+
+test('ligne CODIS sans médecin régulateur connecté : l\'ARM décide après la dictée', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const s = sc.trouverScenario('appel-pompiers');
+  const appel = engine.genererAppel({ scenario: s, variante: s.variantes[0] });
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const dossier = engine.trouverDossier(appel.dossierId);
+  avancer(1000);
+  const bilan = dossier.bilans[0];
+  assert.ok(bilan.masque);
+  avancer(40000);
+  assert.strictEqual(bilan.masque, false);
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: null });
+  assert.strictEqual(bilan.traite, true);
 });
 
 test('nuit : l\'hôte règle l\'heure de jeu, les hélicoptères restent au sol, plus d\'appels de nuit', () => {
