@@ -907,3 +907,25 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .ecg-lecture { font-size: 11px; }
 .ecg-lecture.juste b { color: #1d5a1d; }
 .ecg-lecture.fausse b { color: #a00000; }
+
+/* ---- Interphone entre postes ---- */
+.btn-interphone { font-weight: bold; padding: 5px 10px; background: #e8e2c8; }
+.btn-interphone[hidden] { display: none; }
+.interphone-panneau { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 2100; width: 420px;
+  background: var(--fond, #d4d0c8); border: 2px outset #fff; box-shadow: 2px 2px 8px rgba(0,0,0,0.35); font-size: 12px; }
+.interphone-panneau[hidden] { display: none; }
+.interphone-titre { display: flex; justify-content: space-between; align-items: center; padding: 3px 6px;
+  background: linear-gradient(90deg, #0a246a, #3a6ea5); color: #fff; font-weight: bold; }
+.interphone-ligne { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid #b8b4a8; }
+.interphone-nom { flex: 1; font-weight: bold; }
+.interphone-etat { color: #555; font-style: italic; }
+.interphone-vide { padding: 8px; color: #555; font-style: italic; }
+.pastille-poste { display: inline-block; min-width: 30px; text-align: center; font-weight: bold; color: #fff; border-radius: 2px; padding: 0 3px; }
+.pastille-poste.arm { background: #3a6ea5; }
+.pastille-poste.mr { background: #a03030; }
+.interphone-bandeau { position: fixed; top: 74px; right: 12px; z-index: 2200; display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; background: #fff8d0; border: 2px solid #8a7a20; box-shadow: 2px 2px 10px rgba(0,0,0,0.4); font-size: 13px; }
+.interphone-bandeau[hidden] { display: none; }
+.interphone-bandeau.sonne { background: #ffe2a0; border-color: #c06000; animation: interphone-clignote 0.9s steps(2) infinite; }
+.interphone-bandeau.en-ligne { background: #daf3d6; border-color: #2a8a2a; }
+@keyframes interphone-clignote { 50% { border-color: #ffb000; } }

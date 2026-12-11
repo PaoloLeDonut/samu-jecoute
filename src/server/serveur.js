@@ -6,10 +6,12 @@
 // Protocole (messages JSON) :
 //   client → serveur  { t: 'bonjour', nom, prenom, fonction, motDePasse?, version, jeton? }
 //                     { t: 'action', action: { type, ... } }
+//                     { t: 'signal', a, donnees }    (interphone : relayé à l'opérateur a)
 //   serveur → client  { t: 'bienvenue', operateurId, jeton, referentiel, etat }
 //                     { t: 'refus', raison }
 //                     { t: 'etat', etat }            (au plus toutes les 200 ms)
 //                     { t: 'evenement', evenement }  (bilan reçu, etc.)
+//                     { t: 'signal', de, donnees }   (interphone : appel, SDP, ICE…)
 //
 // Reconnexion : le client garde le jeton reçu ; s'il revient avec (coupure
 // réseau), il retrouve le même poste, son appel en cours et ses dossiers.
@@ -31,6 +33,8 @@ const GRACE_MS = 90000;
  * @param {string} [o.motDePasse]  si renseigné, exigé des joueurs
  * @param {number} [o.intervalleMs] délai minimal entre deux envois de l'état
  * @param {(texte: string) => void} [o.journal]
+ * @param {string} [o.hoteId]  opérateur de l'hôte (joué dans ce processus)
+ * @param {(de: string, donnees: object) => void} [o.versHote]  signal d'interphone pour l'hôte
  * @returns {Promise<{ port: number, fermer: () => Promise<void>, joueurs: () => Array }>}
  */
 function demarrerServeur(engine, o = {}) {
@@ -54,6 +58,12 @@ function demarrerServeur(engine, o = {}) {
 
   const envoyer = (ws, msg) => { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
   const diffuser = (msg) => { const texte = JSON.stringify(msg); for (const ws of joueurs) envoyer(ws, texte); };
+  // Interphone : le serveur ne fait que relayer les messages entre deux postes.
+  const relayer = (de, a, donnees) => {
+    if (typeof a !== 'string' || !donnees || typeof donnees !== 'object') return;
+    if (o.hoteId && a === o.hoteId) { if (o.versHote) o.versHote(de, donnees); return; }
+    for (const ws of joueurs) if (ws.operateurId === a) envoyer(ws, { t: 'signal', de, donnees });
+  };
 
   const surChangement = (evenement) => {
     if (evenement && evenement.type) diffuser({ t: 'evenement', evenement });
@@ -115,6 +125,8 @@ function demarrerServeur(engine, o = {}) {
       } else if (msg.t === 'action' && ws.operateurId && msg.action && typeof msg.action.type === 'string') {
         // Un joueur n'agit qu'en son nom : l'identifiant vient de la connexion.
         engine.dispatch(ws.operateurId, msg.action);
+      } else if (msg.t === 'signal' && ws.operateurId) {
+        relayer(ws.operateurId, msg.a, msg.donnees);
       }
     });
     ws.on('close', () => {
@@ -156,6 +168,8 @@ function demarrerServeur(engine, o = {}) {
       resolve({
         port: serveurHttp.address().port,
         joueurs: () => [...joueurs].map((ws) => ws.operateurId),
+        /** L'hôte envoie un signal d'interphone à un joueur. */
+        signal: (de, a, donnees) => relayer(de, a, donnees),
         fermer: () => new Promise((fin) => {
           arrete = true;
           clearInterval(battement);

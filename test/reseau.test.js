@@ -127,3 +127,40 @@ test('multijoueur : l\'heure de jeu réglée par l\'hôte arrive chez les joueur
     await serveur.fermer();
   }
 });
+
+test('interphone : le serveur relaie la mise en relation entre postes, hôte compris', async () => {
+  const { SessionLocale } = require('../src/main/session');
+  const engine = new GameEngine({ premierAppelMs: 1e12, premiereRotationMs: 1e12 });
+  let hote = null;
+  const serveur = await demarrerServeur(engine, {
+    port: 0, intervalleMs: 20, hoteId: 'local', versHote: (de, d) => hote.emit('signal', de, d),
+  });
+  hote = new SessionLocale(engine, 'local');
+  hote.serveur = serveur;
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'Hote', prenom: 'H', fonction: 'MR' });
+  const adresse = `127.0.0.1:${serveur.port}`;
+  const arm = await SessionReseau.connecter(adresse, { nom: 'Durand', prenom: 'Léa', fonction: 'ARM' });
+  const arm2 = await SessionReseau.connecter(adresse, { nom: 'Roux', prenom: 'Max', fonction: 'ARM' });
+  try {
+    const recus = { arm: [], arm2: [], hote: [] };
+    arm.on('signal', (de, d) => recus.arm.push([de, d]));
+    arm2.on('signal', (de, d) => recus.arm2.push([de, d]));
+    hote.on('signal', (de, d) => recus.hote.push([de, d]));
+    // Joueur → joueur.
+    arm.signal(arm2.operateurId, { type: 'sonner' });
+    await attendre(() => recus.arm2.length === 1);
+    assert.deepStrictEqual(recus.arm2[0], [arm.operateurId, { type: 'sonner' }]);
+    // Joueur → hôte, et hôte → joueur.
+    arm2.signal('local', { type: 'sonner' });
+    await attendre(() => recus.hote.length === 1);
+    assert.strictEqual(recus.hote[0][0], arm2.operateurId);
+    hote.signal(arm2.operateurId, { type: 'decroche' });
+    await attendre(() => recus.arm2.length === 2);
+    assert.deepStrictEqual(recus.arm2[1], ['local', { type: 'decroche' }]);
+    assert.strictEqual(recus.arm.length, 0, 'un tiers ne reçoit rien');
+  } finally {
+    arm.fermer();
+    arm2.fermer();
+    await serveur.fermer();
+  }
+});

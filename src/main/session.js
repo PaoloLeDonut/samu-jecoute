@@ -42,6 +42,9 @@ class SessionLocale extends EventEmitter {
 
   getReferentiel() { return this.engine.getReferentiel(); }
 
+  /** Interphone : message vers un autre poste (via le serveur, si on héberge). */
+  signal(a, donnees) { if (this.serveur) this.serveur.signal(this.operateurId, a, donnees); }
+
   fermer() { this.engine.stop(); }
 }
 
@@ -106,6 +109,8 @@ class SessionReseau extends EventEmitter {
           this.emit('etat', msg.etat, null);
         } else if (msg.t === 'evenement' && this.etat) {
           this.emit('etat', this.etat, msg.evenement);
+        } else if (msg.t === 'signal') {
+          this.emit('signal', msg.de, msg.donnees);
         }
       });
     });
@@ -137,6 +142,11 @@ class SessionReseau extends EventEmitter {
     // Changement de fonction : la reconnexion éventuelle doit garder la nouvelle.
     if (action && action.type === 'CHANGER_FONCTION') this.identite.fonction = action.fonction === 'MR' ? 'MR' : 'ARM';
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'action', action }));
+  }
+
+  /** Interphone : message vers un autre poste, relayé par le serveur. */
+  signal(a, donnees) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'signal', a, donnees }));
   }
 
   getEtat() { return this.etat; }
