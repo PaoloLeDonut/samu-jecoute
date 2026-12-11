@@ -12,7 +12,9 @@
 //                     { t: 'evenement', evenement }  (bilan reçu, etc.)
 
 const os = require('os');
+const http = require('http');
 const { WebSocketServer } = require('ws');
+const { version: VERSION } = require('../../package.json');
 
 const PORT_PAR_DEFAUT = 8015;
 
@@ -28,7 +30,14 @@ const PORT_PAR_DEFAUT = 8015;
 function demarrerServeur(engine, o = {}) {
   const intervalleMs = o.intervalleMs ?? 200;
   const journal = o.journal || (() => {});
-  const wss = new WebSocketServer({ port: o.port ?? PORT_PAR_DEFAUT, maxPayload: 256 * 1024 });
+  // Serveur HTTP : il porte le WebSocket et répond aussi aux navigateurs,
+  // pour vérifier qu'un PC joint bien l'hôte (ouvrir http://IP:8015).
+  const serveurHttp = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(`Serveur SAMU Centre 15 joignable (version ${VERSION}), ${joueurs.size} joueur(s) connecté(s).\n`
+      + 'Vous pouvez rejoindre la partie depuis le jeu avec cette adresse.\n');
+  });
+  const wss = new WebSocketServer({ server: serveurHttp, maxPayload: 256 * 1024 });
   const joueurs = new Set();
   let seq = 0;
   let minuteur = null;
@@ -56,6 +65,11 @@ function demarrerServeur(engine, o = {}) {
       try { msg = JSON.parse(donnees); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'bonjour' && !ws.operateurId) {
+        if (msg.version && msg.version !== VERSION) {
+          envoyer(ws, { t: 'refus', raison: `Versions différentes : l'hôte a la version ${VERSION}, vous la ${msg.version}. Installez la même version.` });
+          ws.close();
+          return;
+        }
         if (o.motDePasse && msg.motDePasse !== o.motDePasse) {
           envoyer(ws, { t: 'refus', raison: 'Mot de passe incorrect.' });
           ws.close();
@@ -94,17 +108,17 @@ function demarrerServeur(engine, o = {}) {
   }, 15000);
 
   return new Promise((resolve, reject) => {
-    wss.once('error', reject);
-    wss.once('listening', () => {
+    serveurHttp.once('error', reject);
+    serveurHttp.listen(o.port ?? PORT_PAR_DEFAUT, () => {
       resolve({
-        port: wss.address().port,
+        port: serveurHttp.address().port,
         joueurs: () => [...joueurs].map((ws) => ws.operateurId),
         fermer: () => new Promise((fin) => {
           clearInterval(battement);
           clearTimeout(minuteur);
           engine.off('change', surChangement);
           for (const ws of wss.clients) ws.terminate();
-          wss.close(() => fin());
+          wss.close(() => serveurHttp.close(() => fin()));
         }),
       });
     });

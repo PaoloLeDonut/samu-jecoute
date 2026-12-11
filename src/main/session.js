@@ -5,6 +5,27 @@
 
 const { EventEmitter } = require('events');
 const WebSocket = require('ws');
+const { version: VERSION } = require('../../package.json');
+
+/** Message d'erreur de connexion compréhensible, avec les pistes à vérifier. */
+function expliquer(e, adresse) {
+  const code = e.code || '';
+  const texte = String(e.message || '');
+  const test = `Test : sur ce PC, ouvrez http://${adresse} dans un navigateur. Si la page « Serveur SAMU Centre 15 joignable » ne s'affiche pas, le problème vient du réseau, pas du jeu.`;
+  if (code === 'ECONNREFUSED') {
+    return `Le PC ${adresse} répond, mais aucune partie n'est hébergée sur ce port. Vérifiez que l'hôte a lancé « Héberger » et le numéro de port.`;
+  }
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return `Adresse introuvable : ${adresse}. Vérifiez l'adresse IP.`;
+  if (/handshake has timed out/i.test(texte) || ['ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'DELAI'].includes(code)) {
+    return `Le PC hôte (${adresse}) ne répond pas. À vérifier :\n`
+      + '• l\'adresse : avec Hamachi, celle de l\'hôte commence par 25. (pas 192.168…) ;\n'
+      + '• Hamachi : l\'hôte doit apparaître en vert chez vous (pas jaune ni rouge) ;\n'
+      + '• le pare-feu Windows de l\'hôte : autoriser « SAMU Centre 15 » sur les réseaux publics ET privés ;\n'
+      + '• un antivirus (Avast, Norton…) chez l\'hôte ou chez vous peut bloquer aussi.\n'
+      + test;
+  }
+  return `Connexion impossible (${code || texte}). ${test}`;
+}
 
 /** Moteur dans ce processus (solo ou hôte). */
 class SessionLocale extends EventEmitter {
@@ -31,25 +52,30 @@ class SessionReseau extends EventEmitter {
    * @param {object} identite { nom, prenom, fonction, motDePasse }
    * @param {number} [delaiMs]
    */
-  static connecter(adresse, identite, delaiMs = 6000) {
+  static connecter(adresse, identite, delaiMs = 15000) {
     return new Promise((resolve, reject) => {
-      let url = String(adresse || '').trim();
+      let url = String(adresse || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
       if (!/^wss?:\/\//.test(url)) url = `ws://${url}`;
       if (!/:\d+(\/|$)/.test(url.replace(/^wss?:\/\//, ''))) url += ':8015';
+      const lisible = url.replace(/^wss?:\/\//, '');
+      let fini = false;
+      const echec = (e) => { if (!fini) { fini = true; clearTimeout(minuteur); reject(new Error(expliquer(e, lisible))); } };
       let ws;
-      try { ws = new WebSocket(url, { handshakeTimeout: delaiMs }); } catch (e) { reject(new Error('Adresse invalide.')); return; }
+      try { ws = new WebSocket(url, { handshakeTimeout: delaiMs }); } catch (e) { reject(new Error(`Adresse invalide : ${adresse}`)); return; }
       const session = new SessionReseau(ws);
-      const minuteur = setTimeout(() => { ws.terminate(); reject(new Error('Le serveur ne répond pas.')); }, delaiMs);
-      ws.on('open', () => ws.send(JSON.stringify({ t: 'bonjour', ...identite })));
-      ws.on('error', (e) => { clearTimeout(minuteur); reject(new Error(`Connexion impossible (${e.code || e.message}).`)); });
+      const minuteur = setTimeout(() => { ws.terminate(); echec({ code: 'DELAI' }); }, delaiMs + 1000);
+      ws.on('open', () => ws.send(JSON.stringify({ t: 'bonjour', version: VERSION, ...identite })));
+      ws.on('error', echec);
       ws.on('message', (donnees) => {
         let msg;
         try { msg = JSON.parse(donnees); } catch { return; }
         if (msg.t === 'bienvenue') {
+          fini = true;
           clearTimeout(minuteur);
           Object.assign(session, { operateurId: msg.operateurId, referentiel: msg.referentiel, etat: msg.etat });
           resolve(session);
         } else if (msg.t === 'refus') {
+          fini = true;
           clearTimeout(minuteur);
           reject(new Error(msg.raison));
         } else if (msg.t === 'etat') {
