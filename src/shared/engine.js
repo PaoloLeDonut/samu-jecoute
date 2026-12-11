@@ -49,6 +49,15 @@ const TRANSMISSION_HOPITAL_MS = 180000; // passage de relais aux urgences
 const ROTATION_MOYENS_MS = [90000, 240000]; // changements de disponibilité
 // Moyens qui passent le bilan complet quand ils sont engagés (équipe médicale
 // ou infirmière) : les autres moyens sur place les attendent.
+// Communes du littoral (plages, étangs) et cadre « nature » des appels.
+const COMMUNES_LITTORAL = new Set(['Sète', 'Agde', 'Palavas-les-Flots', 'Mauguio', 'La Grande-Motte', 'Frontignan', 'Marseillan', 'Vias',
+  'Portiragnes', 'Sérignan', 'Valras-Plage', 'Vendres', 'Villeneuve-lès-Maguelone', 'Pérols', 'Carnon', 'Balaruc-les-Bains']);
+const PROFILS_LIEU = {
+  littoral: (c) => COMMUNES_LITTORAL.has(c.nom),
+  // Arrière-pays (Cévennes, Larzac, Haut-Languedoc, Pic Saint-Loup) : petites communes du nord et de l'ouest.
+  montagne: (c) => c.population < 4000 && !COMMUNES_LITTORAL.has(c.nom) && (c.lat > 43.62 || c.lon < 3.05),
+  campagne: (c) => c.population < 5000 && !COMMUNES_LITTORAL.has(c.nom),
+};
 // Fiche BILAN : champs saisis au CRRA (ARM ou MR) sous la dictée du chef d'agrès.
 const CHAMPS_FICHE = ['vehicule', 'circonstances', 'conscience', 'glasgow', 'fr', 'spo2', 'fc', 'ta', 'trc', 'glycemie', 'temperature',
   'eva', 'plaintes', 'lesions', 'atcd', 'traitements', 'allergies', 'gestes', 'demande', 'notes'];
@@ -1160,7 +1169,7 @@ class GameEngine extends EventEmitter {
   lieuScenario(scenario, variante = null) {
     if (variante && variante.lieux && variante.lieux.length) return { ...this.choisir(variante.lieux) };
     const origines = (scenario.origines || []).map((id) => HOPITAUX.find((h) => h.id === id)).filter(Boolean);
-    if (!origines.length) return this.tirerLieu();
+    if (!origines.length) return this.tirerLieu(this.profilLieu(scenario, variante));
     const h = origines[Math.floor(this.random() * origines.length)];
     return { adresse: h.nom, commune: h.commune, lat: h.lat, lon: h.lon };
   }
@@ -4220,11 +4229,33 @@ class GameEngine extends EventEmitter {
   // ---- Divers -----------------------------------------------------------------
 
   /** Lieu de l'appel : une adresse réelle, commune tirée selon la population. */
-  tirerLieu() {
-    const communes = geo.COMMUNES.filter((c) => geo.ADRESSES[c.code]);
-    const total = communes.reduce((t, c) => t + c.population, 0);
+  /**
+   * Cadre de l'appel d'après le scénario, pour un lieu vraisemblable : la
+   * plage sur le littoral, la randonnée dans l'arrière-pays, les vignes à
+   * la campagne. null : n'importe où (au prorata de la population).
+   */
+  profilLieu(scenario, variante) {
+    if (!scenario) return null;
+    const texte = [scenario.titre, variante && variante.titre, (variante && variante.pitch) || scenario.pitch,
+      variante ? scenarios.reponse(scenario.id, variante.id, 'lieu', null) : ''].join(' | ');
+    if (/piscine|bassin|trampoline|jardin|karting/i.test(texte.slice(String(scenario.titre).length))) return null;
+    if (/plage|sable|méduse|\bvive\b|oursin|bodyboard|paddle|bord de mer|en mer\b|baigneur|front de mer/i.test(texte)) return 'littoral';
+    if (/randonn|montagne|ravin|canyoning|parapent|égaré|gorges|falaise|spéléo|escalade/i.test(texte)) return 'montagne';
+    if (/en pleine nature|vignes|vendange|tracteur|chass(e|eur)|bois de|forêt|centre équestre|ferme|vache|campagne|agricole/i.test(texte)
+      || scenario.lieuType === 'nature') return 'campagne';
+    return null;
+  }
+
+  tirerLieu(profil = null) {
+    const toutes = geo.COMMUNES.filter((c) => geo.ADRESSES[c.code]);
+    const filtre = PROFILS_LIEU[profil];
+    const choix = filtre ? toutes.filter(filtre) : [];
+    const communes = choix.length ? choix : toutes;
+    // À la campagne et en montagne, les petites communes comptent autant que les bourgs.
+    const poids = (c) => (filtre && profil !== 'littoral' ? Math.sqrt(c.population) : c.population);
+    const total = communes.reduce((t, c) => t + poids(c), 0);
     let r = this.random() * total;
-    const c = communes.find((x) => (r -= x.population) < 0) || communes[0];
+    const c = communes.find((x) => (r -= poids(x)) < 0) || communes[0];
     const liste = geo.ADRESSES[c.code];
     const [adresse, lat, lon] = liste[Math.floor(this.random() * liste.length)];
     return { adresse, commune: c.nom, lat, lon };

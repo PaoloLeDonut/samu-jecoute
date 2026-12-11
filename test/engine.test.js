@@ -2287,3 +2287,22 @@ test('bilans détaillés : bilan vital complet, constantes cohérentes et stable
   assert.match(acr, /pas de pouls carotidien/);
   assert.doesNotMatch(acr, /FC \d/);
 });
+
+test('lieux cohérents : plage sur le littoral, randonnée dans l\'arrière-pays, vignes à la campagne', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const geo = require('../src/shared/geo');
+  const lieu = (s, v) => {
+    const S = sc.trouverScenario(s);
+    return engine.lieuScenario(S, sc.trouverVariante(S, v));
+  };
+  const commune = (nom) => geo.COMMUNES.find((c) => c.nom === nom);
+  for (let i = 0; i < 20; i++) {
+    const plage = lieu('plage', 'noyade-adulte');
+    assert.ok(['Sète', 'Agde', 'Palavas-les-Flots', 'Mauguio', 'La Grande-Motte', 'Frontignan', 'Marseillan', 'Vias', 'Portiragnes',
+      'Sérignan', 'Valras-Plage', 'Vendres', 'Villeneuve-lès-Maguelone', 'Pérols', 'Balaruc-les-Bains'].includes(plage.commune), plage.commune);
+    const rando = commune(lieu('randonnee', 'ravin').commune);
+    assert.ok(rando.population < 4000 && (rando.lat > 43.62 || rando.lon < 3.05), rando.nom);
+    assert.ok(commune(lieu('agricole', 'tracteur').commune).population < 5000);
+  }
+  assert.strictEqual(engine.profilLieu(sc.trouverScenario('acr-public'), sc.trouverVariante(sc.trouverScenario('acr-public'), 'piscine')), null);
+});
