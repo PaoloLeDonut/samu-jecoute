@@ -132,7 +132,15 @@ module.exports = [
         pitch: 'Mon ami fait une allergie, il est tombé par terre !',
         bilan: 'Homme de 29 ans, choc anaphylactique après ingestion de crustacés, TA 65/30, FC 140, bronchospasme, érythème diffus. Adrénaline IM ×2, remplissage. SMUR sur place.',
         flash: 'Choc anaphylactique. SMUR en urgence.',
-        r: { conscient: 'Il répond à peine !', respire: 'Il siffle, très mal.', couleur: 'Il est tout rouge, plein de plaques.', aupres: 'Oui, je suis à côté de lui.', qualite: 'Je suis son ami.' },
+        r: {
+          conscient: 'Il répond à peine !', respire: 'Il siffle, très mal.', couleur: 'Il est tout rouge, plein de plaques.', aupres: 'Oui, je suis à côté de lui.', qualite: 'Je suis son ami.',
+          nom_appelant: 'Sofiane Amrani.', age: 'Il a 29 ans.', activite: 'On mangeait au restaurant, il a pris un plat aux crevettes.',
+          quoi: 'Il a mangé des crevettes, il a gonflé de partout, il a du mal à respirer et il est tombé par terre !',
+          allergies: 'Il est allergique aux crustacés, il me l\'avait dit, il ne savait pas qu\'il y en avait dans le plat.',
+          lieu: 'Au restaurant, en terrasse.', etage: 'Au rez-de-chaussée, en terrasse.', medecin: 'Je ne sais pas, moi.',
+          entourage: 'Oui, le serveur et le patron sont avec moi.', froid: 'Oui, ses mains sont froides.', palpitations: 'Je ne sais pas… son cœur bat super vite, je crois.',
+          dae: 'Le patron dit qu\'il y en a un à la pharmacie d\'à côté.',
+        },
       }),
       v('guepe', 'Piqûre d\'hyménoptère', 'TRAU12', 'P3', {
         pitch: 'Je me suis fait piquer par une guêpe, ma main gonfle.',

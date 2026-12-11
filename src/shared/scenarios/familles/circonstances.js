@@ -58,7 +58,7 @@ module.exports = [
           mieux: { reponses: { evolution: 'Il pleure moins sous l\'eau.' } },
           pire: { annonce: 'Il y a des grosses cloques partout !', reponses: { evolution: 'Les cloques grossissent, il hurle.' } },
         }),
-        r: { age: 'Il a 2 ans.', qualite: 'Je suis sa maman.', aupres: 'Oui.', sexe: 'Un petit garçon.' },
+        r: { age: 'Il a 2 ans.', qualite: 'Je suis sa maman.', aupres: 'Oui, je le tiens dans mes bras.', sexe: 'Un petit garçon.', nom_patient: 'Théo Huet.', activite: 'Il jouait dans la cuisine pendant que je faisais les pâtes.', entourage: 'Non, je suis toute seule avec lui.' },
       }),
       v('main', 'Brûlure de la main', 'CIRC02', 'P3', {
         bilan: 'Femme de 39 ans, brûlure du 1er degré de la paume par une poêle, 1 %, refroidie. Conseils, pharmacie.',
@@ -69,7 +69,7 @@ module.exports = [
         pitch: 'Mon mari s\'est brûlé le visage en allumant le barbecue !',
         bilan: 'Homme de 45 ans, retour de flamme (alcool à brûler), brûlures du visage 2e degré, sourcils et vibrisses brûlés, voix rauque. Risque d\'inhalation : SMUR.',
         flash: 'Brûlure faciale avec suspicion d\'atteinte des voies aériennes. SMUR.',
-        r: { qualite: 'Je suis sa femme.', sexe: 'Mon mari.', age: 'Il a 45 ans.', parole: 'Sa voix est bizarre, rauque.' },
+        r: { qualite: 'Je suis sa femme.', sexe: 'Mon mari.', age: 'Il a 45 ans.', parole: 'Sa voix est bizarre, rauque.', nom_patient: 'Patrick Huet.', activite: 'Il allumait le barbecue avec de l\'alcool à brûler.', aupres: 'Oui, je suis avec lui dans le jardin.', entourage: 'Les enfants sont là, ils pleurent.' },
       }),
       v('coup-de-soleil', 'Coup de soleil', 'CIRC02', 'P3', {
         bilan: 'Femme de 39 ans, coup de soleil étendu du dos, 1er degré, sans signe général. Conseils.',

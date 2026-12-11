@@ -38,7 +38,7 @@ module.exports = {
   'douleur-thoracique/embolie': { douleur_position: 'Ça fait plus mal quand il inspire.', voyage: 'Il revient d\'un long voyage en avion.' },
   'detresse-respiratoire/asthme': { ventoline: 'Il a pris six bouffées de Ventoline, ça ne fait rien !', levres_bleues: 'Elles commencent à bleuir.' },
   'detresse-respiratoire/bpco': { oxygene: 'Oui, il a de l\'oxygène à 2 litres.', fievre: 'Un peu, 38.' },
-  'detresse-respiratoire/quincke': { stylo_adrenaline: 'Je ne sais pas… je cherche dans son sac.', produit: 'Il a mangé des crevettes.' },
+  'detresse-respiratoire/quincke': { produit: 'Elle a mangé des crevettes, au restaurant.' },
   'detresse-respiratoire/bronchiolite': { ...BEBE, tonus: 'Il est fatigué, il ne joue plus.', temperature: '38,2.', mange_boit: 'Il boit moins de la moitié de ses biberons.' },
 
   // ---- Domicile / médical ----
@@ -72,6 +72,7 @@ module.exports = {
   'palpitations/infarctus': SCA,
   'allergie': { stylo_adrenaline: 'Non, je n\'en ai pas.', produit: 'J\'ai mangé des crevettes.' },
   'allergie/anaphylaxie': { stylo_adrenaline: 'Il en a un dans son sac !', produit: 'Il a mangé un plat aux crevettes.' },
+  'allergie/quincke': { stylo_adrenaline: 'Oui… j\'en ai un, on me l\'avait prescrit… il est dans mon sac.', produit: 'Des crevettes, au repas.' },
   'allergie/medicament': { produit: 'De l\'amoxicilline.' },
   'diabetique/hypo': HYPO,
   'diabetique/acidocetose': { glycemie_mesuree: 'L\'appareil affiche « HI », c\'est trop haut.', vomissements: 'Oui, plusieurs fois.' },

@@ -3,6 +3,7 @@
 // par secteur de garde.
 
 const geo = require('./geo');
+const ITINERAIRE = require('./itineraire');
 
 // Caractéristiques par type de moyen.
 //   declenchementS : délai avant le départ (alerte, habillage, départ)
@@ -270,7 +271,9 @@ const STATUTS_ENGAGEABLES = ['disponible', 'retour'];
 function positionVehicule(v, now) {
   const m = v.mission;
   if (m && STATUTS_EN_MOUVEMENT.includes(v.statut) && m.arriveeA > m.departA) {
-    return geo.interpoler(m.depart, m.arrivee, (now - m.departA) / (m.arriveeA - m.departA));
+    const f = (now - m.departA) / (m.arriveeA - m.departA);
+    // Tracé routier (itinéraire IGN) s'il est connu, sinon ligne droite.
+    return (m.trace && ITINERAIRE.pointSurTrace(m.trace, f)) || geo.interpoler(m.depart, m.arrivee, f);
   }
   return v.position;
 }

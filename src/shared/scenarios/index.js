@@ -24,6 +24,9 @@ const SCENARIOS = [
   ...require('./familles/appels-pro'),
   ...require('./familles/lignes'),
   ...require('./familles/nuit'),
+  ...require('./familles/sans-urgence'),
+  ...require('./familles/urgences-vraies'),
+  ...require('./familles/relatives'),
   ...require('./familles/novi'),
 ];
 
@@ -33,9 +36,10 @@ for (const s of SCENARIOS) {
   Object.assign(s.reponses, { ...(CIBLEES[s.id] || {}), ...s.reponses });
   for (const v of s.variantes) v.reponses = { ...(CIBLEES[`${s.id}/${v.id}`] || {}), ...v.reponses };
 }
-const { QUESTIONS } = require('../catalog');
+const { QUESTIONS, CONSIGNES } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
 const { COUCHE, profil, corriger, sans } = require('./coherence');
+const parole = require('./parole');
 
 function trouverScenario(id) {
   return SCENARIOS.find((s) => s.id === id) || null;
@@ -142,11 +146,19 @@ function etatClinique(scenarioId, varianteId, etat) {
  * clinique, variante, scénario, réponses banales, défaut du catalogue.
  */
 function reponseBrute(s, v, e, questionId) {
-  const couches = [e.reponses, v && v.reponses, s.reponses, s.bases && s.bases[sexeVictime(s, v)]];
+  const bases = appelantEstVictime(s, v) ? s.basesSoi : s.bases;
+  const couches = [e.reponses, v && v.reponses, s.reponses, bases && bases[sexeVictime(s, v)]];
   for (let i = 0; i < couches.length; i++) {
     const t = couches[i] && couches[i][questionId];
+    // « Que s'est-il passé ? » : la phrase d'accroche de la variante, si elle
+    // en a une propre (pas celle, générale, du scénario).
+    if (questionId === 'quoi' && i >= COUCHE.SCENARIO && v && v.pitch && (!t || t === s.pitch)) return { texte: v.pitch, couche: COUCHE.VARIANTE };
+    // Appelant qui ne peut pas parler (aphasie, chuchotements…) : tout ce
+    // que la variante ne précise pas reçoit la même « réponse ».
+    if (i >= COUCHE.SCENARIO && v && v.autresReponses) return { texte: v.autresReponses, couche: COUCHE.VARIANTE };
     if (t) return { texte: t, couche: i };
   }
+  if (v && v.autresReponses) return { texte: v.autresReponses, couche: COUCHE.VARIANTE };
   if (DEFAUTS.has(questionId)) {
     // Les réponses par défaut du catalogue parlent d'une femme (« elle »).
     const t = DEFAUTS.get(questionId);
@@ -154,6 +166,15 @@ function reponseBrute(s, v, e, questionId) {
     return { texte: h ? t.replace(/\belle\b/g, 'il').replace(/\bElle\b/g, 'Il') : t, couche: COUCHE.CATALOGUE };
   }
   return { texte: s.reponseParDefaut || 'Je ne sais pas…', couche: COUCHE.AUCUNE };
+}
+
+/**
+ * C'est la victime elle-même qui appelle (« C'est moi ») : la variante peut
+ * changer l'appelant (« Je suis son ami »).
+ */
+function appelantEstVictime(s, v) {
+  const qualite = sans((v && v.reponses.qualite) || s.reponses.qualite || '');
+  return /c'est moi|pour moi|moi-meme/.test(qualite);
 }
 
 /** Sexe de la victime ('H' ou 'F') : la variante peut changer celui du scénario. */
@@ -180,12 +201,128 @@ function profilVictime(s, v, etat) {
  * réponse par défaut — corrigée pour rester cohérente avec l'état de la
  * victime (voir coherence.js).
  */
-function reponse(scenarioId, varianteId, questionId, etat = null) {
+function reponse(scenarioId, varianteId, questionId, etat = null, random = null) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
   const e = etatClinique(scenarioId, varianteId, etat);
   const brute = reponseBrute(s, v, e, questionId);
-  return corriger(questionId, brute, profilVictime(s, v, etat));
+  const p = profilVictime(s, v, etat);
+  const derivee = deduire(s, v, e, questionId, brute, p);
+  if (derivee) return derivee;
+  const soi = appelantEstVictime(s, v);
+  let texte = corriger(questionId, brute, p);
+  // Réponse générale ou corrigée, alors que c'est la victime qui parle : « je ».
+  if (soi && (brute.couche >= COUCHE.BASE || texte !== brute.texte)) texte = parole.premierePersonne(texte);
+  // Réponse banale : une autre formulation, de même sens (moins mécanique).
+  return random && brute.couche >= COUCHE.BASE ? parole.varier(questionId, texte, p.g, random, soi) : texte;
+}
+
+const ANNEE = new Date().getFullYear();
+const MOTS_COEUR = /infarctus|stent|pontage|insuffisan\w* cardiaque|pacemaker|\bpile\b|arythmie|fibrillation|coeur fatigue|cardiaque|angine de poitrine|valve/;
+const MOTS_DIABETE = /diabet|insuline|metformine|diamicron|glucophage/;
+const MOTS_ANTICOAG = /previscan|eliquis|xarelto|coumadine|sintrom|pradaxa|lovenox|anticoagul/;
+
+/**
+ * Réponses déduites d'autres réponses plus précises, quand le scénario ne
+ * les écrit pas lui-même : « problème de cœur ? » d'après les antécédents,
+ * « diabétique ? » d'après le traitement, la date de naissance d'après l'âge
+ * donné par la variante… Retourne null si rien à déduire.
+ */
+function deduire(s, v, e, questionId, brute, p) {
+  // Un témoin appelle (la variante a changé l'appelant) : il n'est pas « le patient ».
+  if (questionId === 'aupres' && brute.couche >= COUCHE.SCENARIO && !appelantEstVictime(s, v) && /c'est moi/.test(sans(brute.texte))) {
+    return `Oui, je suis juste à côté ${p.g.il === 'elle' ? 'd\'elle' : 'de lui'}.`;
+  }
+  if (brute.couche < COUCHE.BASE) return null;
+  const R = (q) => reponseBrute(s, v, e, q);
+  const ant = R('antecedents');
+  const trt = R('traitement');
+  const connus = `${ant.couche <= COUCHE.SCENARIO ? sans(ant.texte) : ''} ${trt.couche <= COUCHE.SCENARIO ? sans(trt.texte) : ''}`;
+  if (questionId === 'cardiaque' && MOTS_COEUR.test(connus)) return `Oui. ${ant.couche <= COUCHE.SCENARIO ? ant.texte : trt.texte}`;
+  if (questionId === 'diabete' && MOTS_DIABETE.test(connus) && !/pas diabet|n'est pas diabet/.test(connus)) {
+    return `Oui, ${p.g.il} est diabétique.`;
+  }
+  if (questionId === 'anticoagulants' && MOTS_ANTICOAG.test(connus)) return `Oui. ${trt.texte}`;
+  if (questionId === 'naissance') {
+    // Âge donné par la variante, date de naissance par le scénario : on ajuste l'année.
+    const age = R('age');
+    const n = Number((/(\d+)\s*ans/.exec(sans(age.texte)) || [])[1]);
+    const m = /\b(19\d\d|20[0-2]\d)\b/.exec(brute.texte);
+    if (n && m && age.couche < brute.couche && Math.abs(ANNEE - Number(m[1]) - n) > 1) {
+      return brute.texte.replace(m[1], String(ANNEE - n - 1));
+    }
+  }
+  return null;
+}
+
+/**
+ * Réponse à une question et si elle est propre à la situation (écrite par le
+ * scénario, la variante ou l'état clinique) : seules celles-là sont dites
+ * spontanément ou en complément d'une autre réponse.
+ */
+function info(scenarioId, varianteId, questionId, etat = null) {
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  const e = etatClinique(scenarioId, varianteId, etat);
+  const brute = reponseBrute(s, v, e, questionId);
+  const texte = corriger(questionId, brute, profilVictime(s, v, etat));
+  return { texte, specifique: brute.couche <= COUCHE.SCENARIO && texte === brute.texte };
+}
+
+/** Faits sur la victime (traitement d'urgence, brûlure, lieu…), voir parole.js. */
+function faitsVictime(scenarioId, varianteId, etat = null) {
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  const p = profilVictime(s, v, etat);
+  const R = (q) => reponse(scenarioId, varianteId, q, etat);
+  return parole.faits(R, p, { lieuType: s.lieuType, traitementEcrit: consigneEcrite(s, v, etat, 'traitement') });
+}
+
+/** Réponse écrite par le scénario à une consigne (règle clinique ou texte), sinon null. */
+function consigneEcrite(s, v, etat, consigneId) {
+  const c = blocDe(s.id, v && v.id, etat);
+  const regle = c && c.regles.find((r) => r.consigne === consigneId && r.reponse && (r.de === etat || etat === null));
+  if (regle) return regle.reponse;
+  const e = etatClinique(s.id, v && v.id, etat);
+  return (e.consignes && e.consignes[consigneId]) || (v && v.consignes && v.consignes[consigneId]) || (s.consignes && s.consignes[consigneId]) || null;
+}
+
+/**
+ * Ce que répond l'appelant à une consigne : la réponse prévue par le
+ * scénario, sinon une réaction cohérente avec l'état de la victime (pas de
+ * « j'appuie, un, deux, trois » sur quelqu'un qui parle), sinon la réponse
+ * standard de la consigne.
+ */
+function reponseConsigne(scenarioId, varianteId, etat, consigneId) {
+  const effet = effetConsigne(scenarioId, varianteId, etat, consigneId);
+  if (effet.texte) return effet.texte;
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  if (v && v.autresReponses) return v.autresReponses;
+  // L'appelant n'est pas auprès de la victime : il ne peut pas faire les gestes.
+  const GESTES = ['rcp', 'dae', 'desobstruction', 'pls', 'compression', 'ne_pas_bouger', 'demi_assis', 'resucrer', 'traitement', 'refroidir', 'calme', 'jeun', 'surveiller'];
+  if (GESTES.includes(consigneId) && !appelantEstVictime(s, v) && /^non\b/.test(sans(reponse(scenarioId, varianteId, 'aupres', etat)))) {
+    const g = profilVictime(s, v, etat).g;
+    return `Mais je ne suis pas à côté d${g.il === 'il' ? 'e lui' : '\'elle'} ! Je ne peux rien faire d'ici, il faut envoyer quelqu'un !`;
+  }
+  const reaction = parole.reactionConsigne(consigneId, profilVictime(s, v, etat), faitsVictime(scenarioId, varianteId, etat));
+  if (reaction) return reaction;
+  const c = CONSIGNES.find((x) => x.id === consigneId);
+  if (!c) return 'D\'accord.';
+  const p = profilVictime(s, v, etat);
+  if (appelantEstVictime(s, v)) {
+    return c.reponse
+      .replace(/je ne la bouge pas/, 'je ne bouge plus')
+      .replace(/je la mets sur le côté/, 'je me mets sur le côté')
+      .replace(/je la mets sous l'eau/, 'je la passe sous l\'eau')
+      .replace(/je l'installe/, 'je m\'installe')
+      .replace(/je lui donne du sucre/, 'je prends du sucre')
+      .replace(/on y va avec la voiture/, 'je me fais emmener');
+  }
+  if (p && p.g && p.g.il === 'il') {
+    return c.reponse.replace(/je ne la bouge pas/, 'je ne le bouge pas').replace(/je la mets sur le côté/, 'je le mets sur le côté');
+  }
+  return c.reponse;
 }
 
 /** Ce que dit l'appelant quand l'ARM le rappelle. */
@@ -213,20 +350,9 @@ function effetConsigne(scenarioId, varianteId, etat, consigneId) {
     || (v && v.consignes && v.consignes[consigneId])
     || (s.consignes && s.consignes[consigneId])
     || null;
-  // Réorienter un patient grave sans secours : l'appelant proteste.
-  if (!texte && REORIENTATIONS.includes(consigneId) && estGrave(scenarioId, varianteId, etat)) {
-    return { texte: PROTESTATIONS[consigneId], vers: null };
-  }
+  // (réorienter un patient grave : l'appelant proteste, voir reponseConsigne)
   return { texte, vers: null };
 }
-
-// Consignes qui orientent le patient sans envoyer de moyen.
-const REORIENTATIONS = ['urgences_moyens', 'medecin_traitant', 'mmg'];
-const PROTESTATIONS = {
-  urgences_moyens: 'Quoi ?! Mais je ne peux pas l\'emmener, elle est vraiment très mal ! Vous n\'envoyez personne ?',
-  medecin_traitant: 'Le médecin traitant ?! Mais c\'est grave, là, maintenant ! Envoyez quelqu\'un !',
-  mmg: 'La maison médicale ?! Mais on ne peut pas bouger, c\'est trop grave ! Envoyez des secours !',
-};
 
 /** Règle d'aggravation déclenchée après `ecouleS` secondes dans l'état. */
 function regleTemporelle(scenarioId, varianteId, etat, ecouleS) {
@@ -264,9 +390,13 @@ module.exports = {
   etatClinique,
   reponse,
   reponseBrute,
+  info,
+  faitsVictime,
+  reponseConsigne,
   profilVictime,
   reponseContreAppel,
   sexeVictime,
+  appelantEstVictime,
   effetConsigne,
   regleTemporelle,
   estGrave,

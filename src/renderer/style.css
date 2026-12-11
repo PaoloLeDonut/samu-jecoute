@@ -692,6 +692,11 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 
 /* ---- Session hôte ---- */
 .barre-menu .menu-hote { margin-left: auto; color: #555; font-style: italic; }
+.barre-menu .menu-reglages { margin-left: auto; color: #555; }
+.barre-menu .menu-reglages ~ .menu-hote { margin-left: 0; }
+.panneau-reglages { width: 270px; }
+.panneau-reglages output { font-weight: bold; margin-left: 4px; }
+.panneau-reglages input[type=range] { width: 100%; }
 .barre-menu .menu-hote.pause::after { content: ' (pause)'; color: #c00000; font-weight: bold; }
 .panneau-hote {
   position: fixed; z-index: 950; width: 250px; padding: 6px 8px;
@@ -762,3 +767,8 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .btn-tri.actif.tri-IMP { background: #4aa84a; color: #fff; }
 .btn-tri.actif.tri-DCD { background: #333; color: #fff; }
 .rouge { color: #c00000; }
+
+.panneau-hote .ligne-heure { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.panneau-hote .ligne-heure input { font-size: 11px; }
+.novi-annonce { font-size: 11px; font-weight: bold; margin: 3px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.novi-attente { font-size: 11px; font-style: italic; color: #6a3d8f; margin-top: 3px; }

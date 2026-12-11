@@ -42,8 +42,14 @@ votre **fonction** :
   90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
   tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
   département (les communes peuplées sortent plus souvent).
-- **71 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
-  intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun,
+- **101 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+  intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun :
+  vraies urgences (pendaison, électrisation, plaie par arme, ensevelissement,
+  hémorragie digestive…), urgences relatives (syncope, tension, vertiges,
+  corps étranger, fièvre au retour de voyage…) et beaucoup d'appels sans
+  urgence (canulars, erreurs, renseignements, autre service, démarches
+  administratives, détresse sociale, appel pour annuler, appel silencieux
+  qui cache une vraie urgence…),
   dont des appels de professionnels : téléassistance, pompiers ou police sur
   place, accidents agricoles, appels erronés, et **transferts secondaires**
   (un service de soins demande un transfert : cardio, neuro, réa, pédiatrie,
@@ -53,7 +59,18 @@ votre **fonction** :
   agacé, dur d'oreille) et un même scénario ne revient pas tout de suite.
 - **Cohérence** : les réponses suivent l'état réel de la victime (une victime
   inconsciente ne « parle » pas, un randonneur blessé a mal là où il est
-  blessé…) ; un contrôle automatique vérifie tous les scénarios.
+  blessé…) et ne se contredisent pas entre elles : si la consigne « traitement
+  d'urgence » fait utiliser un stylo d'adrénaline, l'appelant dit aussi qu'il
+  en a un quand on demande les allergies ; même chose pour la Ventoline, le
+  diabète, les anticoagulants, l'âge et la date de naissance, le « je » quand
+  c'est la victime qui appelle, les gestes quand l'appelant n'est pas à côté…
+  Un audit automatique vérifie chaque scénario, variante et état.
+  `npm run fiches` écrit dans `fiches/` une fiche par scénario avec la
+  réponse de l'appelant à **chaque question et chaque consigne**.
+- **Paroles de l'appelant** : plusieurs formulations pour une même réponse,
+  des réponses plus longues ; parfois l'appelant enchaîne de lui-même sur un
+  détail lié, et pendant une urgence il ajoute des informations **sans qu'on
+  les lui demande** (« Attendez… il devient tout bleu ! »).
 - **Lieu** : la commune propose les 341 communes du département ; l'adresse
   propose les adresses de tout l'Hérault (géocodage IGN, **Internet
   nécessaire**) — une même rue apparaît dans chaque commune où elle existe.
@@ -108,8 +125,11 @@ votre **fonction** :
   seul** quand tous ses moyens sont en retour base ou disponibles et que plus
   personne n'est en ligne.
 - **Saisie** : tout ce qui est tapé passe en majuscules, avec les accents
-  « cassés » d'un vieux logiciel (BÃ‰ZIERS) ; chaque touche fait un bruit de
-  clavier (frappe et relâche, barre d'espace et Entrée plus graves). La recherche des communes et adresses comprend quand même.
+  « cassés » d'un vieux logiciel (BÃ‰ZIERS) ; chaque touche fait un vrai bruit
+  de clavier enregistré (quatre sons de touche, un pour la barre d'espace).
+  La recherche des communes et adresses comprend quand même.
+- **Réglages** (bouton en haut à droite, pour tous les joueurs) : volume des
+  touches et volume des notifications, de 0 à 200 %.
 - **Barre du haut** : nombre d'ARM et de MR connectés (détail au survol) ;
   barre d'état : votre poste (ARM-01, ARM-02, MR-01…).
 - **Transférer RM** : l'appel part en file d'attente du médecin régulateur.
@@ -118,14 +138,21 @@ votre **fonction** :
 - **Notifications** : arrivées SMUR, bilans, appels à réguler (MR),
   arrivées à l'hôpital, réponses des partenaires… s'affichent en bas à droite
   avec un son (clic : ouvre le dossier).
-- **Horloge de jeu, nuit et jour** : l'heure affichée est celle de la partie
-  (réglable par l'hôte : heure réelle ou début à 8 h, 12 h, 22 h, 3 h…). La
+- **Horloge de jeu, nuit et jour** : l'heure affichée est celle de la partie.
+  L'hôte la règle à tout moment (date et heure précises, raccourcis 8 h, 12 h,
+  20 h, 23 h, 3 h, ou heure réelle) : elle change chez tous les joueurs. La
   nuit (21 h – 7 h), les appels changent : sorties de boîte (alcool, rixe,
   GHB), personnes âgées seules, crises psychiatriques. Le bandeau en haut
   indique ☾ NUIT / ☀ JOUR et la météo.
 - **Saturation** : un appel qui sonne trop longtemps (ou un appelant laissé
-  trop longtemps en attente) est **perdu** : l'appelant raccroche… et rappelle
-  énervé un peu plus tard. Des SMUR deviennent parfois indisponibles (AR en
+  trop longtemps en attente) est **perdu** — environ 5 min pour une urgence,
+  15 à 25 min pour un appel moins urgent, jamais en attente du médecin
+  régulateur : l'appelant raccroche (sans notification)… et rappelle énervé
+  un peu plus tard.
+- **« Je vous laisse raccrocher »** : si la situation le permet, l'appelant
+  dit au revoir et l'appel se termine ; sinon il insiste pour rester en ligne
+  (arrêt cardiaque, personne n'a encore été envoyé, enfant seul, appelant
+  paniqué…). Des SMUR deviennent parfois indisponibles (AR en
   désinfection, équipage en pause…). Les **hélicoptères restent au sol la
   nuit** et par mauvais temps (orage, brouillard, vent violent : météo
   aléatoire ou réglée par l'hôte).
@@ -147,12 +174,19 @@ votre **fonction** :
 - **Lignes partenaires** : le **CODIS** appelle (« on a un VSAV sur un AVP,
   vous envoyez un SMUR ? ») — l'adresse est transmise et le VSAV est déjà sur
   place ; la **police** demande un médecin (garde à vue, décès à domicile,
-  blessé lors d'une interpellation…). La sonnerie est différente.
+  blessé lors d'une interpellation…). La sonnerie est différente. Quand une
+  VLSM et un VSAV sont sur place, c'est la VLSM seule qui demande le SMUR.
+- **Trajets** : les véhicules terrestres suivent le tracé des routes
+  (itinéraire IGN, **Internet nécessaire** ; à défaut, ligne droite) ; les
+  hélicoptères volent en ligne droite.
 - **Plan NOVI** (rare, ou déclenché par l'hôte) : accident de car, incendie
   d'immeuble, intoxication au CO, carambolage, intoxication alimentaire
   collective. Plusieurs témoins appellent. Le bouton **Plan NOVI** prévient
-  pompiers et police ; le premier moyen sur place fait le bilan des victimes,
-  un PMA se monte. Pour chaque victime : **tri** (UA, UR, impliqué, décédé),
+  pompiers et police ; le premier moyen sur place annonce le nombre
+  d'impliqués (« une quinzaine » s'ils sont nombreux, sinon le chiffre
+  exact) et le nombre d'UA, d'UR et d'impliqués, puis les **bilans
+  individuels** arrivent un par un, du plus grave au moins grave, et
+  remplissent le tableau ; un PMA se monte. Pour chaque victime : **tri** (UA, UR, impliqué, décédé),
   puis **évacuation** (véhicule, SMUR accompagnant, hôpital — attention à la
   capacité des hôpitaux). Une UA laissée trop longtemps sans évacuation
   décède. Bilan final : tri correct, décès évitables, délai de déclenchement.
@@ -242,6 +276,9 @@ parties.
   traitant, MMG, SOS Médecins, médecin de garde) et leurs horaires.
 - `src/shared/scenarios/appelants.js` (appelant perdu, enfant, étranger) et
   `degradation.js` (aggravation brutale en direct).
+- `src/shared/scenarios/parole.js` (formulations, « je », réactions aux
+  consignes, détails spontanés) et `audit.js` (contradictions entre faits).
+- `src/shared/itineraire.js` : tracé routier des trajets (IGN).
 - `src/shared/geo/` : communes et adresses réelles de l'Hérault, distances.
 - `src/shared/moyens.js` / `hopitaux.js` : flotte et établissements.
 - `src/server/` : serveur multijoueur (WebSocket) et serveur dédié

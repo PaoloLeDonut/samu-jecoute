@@ -19,6 +19,8 @@ const { motif } = require('../motifs');
  * @param {Array}  d.variantes       variantes (voir `variante`)
  */
 function scenario(d) {
+  // La victime qui appelle se connaît elle-même.
+  const connu = { ...d, patient: { ...d.patient, inconnu: false } };
   return {
     id: d.id,
     titre: d.titre,
@@ -28,6 +30,8 @@ function scenario(d) {
     // Réponses banales pour une victime homme ou femme (une variante peut
     // changer le sexe de la victime).
     bases: { H: reponsesBanales(d, 'H'), F: reponsesBanales(d, 'F') },
+    // Les mêmes, quand c'est la victime elle-même qui appelle (« je »).
+    basesSoi: { H: { ...reponsesBanales(connu, 'H'), ...reponsesBanalesSoi(d, 'H') }, F: { ...reponsesBanales(connu, 'F'), ...reponsesBanalesSoi(d, 'F') } },
     // Ce que l'auteur a écrit (âge, noms…) compte comme réponse du scénario.
     reponses: {
       age: d.patient.age,
@@ -161,6 +165,42 @@ function reponsesBanales(d, sexe) {
 }
 
 /**
+ * Réponses banales à la première personne : c'est la victime qui appelle.
+ * Seules celles qui parlent de la victime changent.
+ */
+function reponsesBanalesSoi(d, sexe) {
+  const h = sexe !== 'F';
+  const e = h ? '' : 'e';
+  return {
+    conscient: 'Oui, c\'est moi qui vous parle.',
+    respire: 'Oui, je respire.',
+    sexe: h ? 'Je suis un homme.' : 'Je suis une femme.',
+    yeux: 'Oui, bien sûr.',
+    parole: 'Oui, je vous parle normalement, non ?',
+    oriente: 'Oui, je sais où je suis.',
+    bouge: 'Oui, je bouge tout, des deux côtés.',
+    visage: 'Non, je ne crois pas.',
+    pc: 'Non, je n\'ai pas perdu connaissance.',
+    respire_normal: 'Oui, ça va de ce côté-là.',
+    phrases: 'Oui, vous voyez, j\'arrive à parler.',
+    position: `Je suis assis${e}.`,
+    couleur: 'Normale, je crois. Un peu pâle peut-être.',
+    douleur_ou: 'Je n\'ai pas mal à un endroit précis.',
+    douleur_type: 'Je ne sais pas trop.',
+    intensite: 'Pas beaucoup.',
+    hauteur: `Je ne suis pas tombé${e}.`,
+    se_lever: 'Oui, je peux marcher.',
+    enceinte: h ? 'Je suis un homme…' : 'Non, je ne pense pas.',
+    entourage: d.appelant.seul ? `Non, je suis tout${e} seul${e}.` : 'Oui, il y a quelqu\'un avec moi.',
+    aupres: 'C\'est moi le patient, c\'est pour moi que j\'appelle.',
+    nom_patient: d.patient.nom || `C'est moi : ${d.appelant.nom}`,
+    naissance: d.patient.naissance || 'Je ne sais plus… attendez… je suis un peu perdu, là.',
+    medecin: d.patient.medecin || 'Le docteur… je ne me souviens plus de son nom.',
+    ouvrir: 'Oui, je vous ouvrirai.',
+  };
+}
+
+/**
  * Variante : v('id', 'Titre', 'CARD01', 'P1', { pitch, r, bilan, flash, consignes, clinique, contreAppel })
  */
 function variante(id, titre, code, priorite, o = {}) {
@@ -177,6 +217,8 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.precisions ? { precisions: o.precisions } : {}),
     ...(o.novi ? { novi: o.novi } : {}),
     ...(o.prevenir ? { prevenir: o.prevenir } : {}),
+    // Réponse à tout ce que la variante ne précise pas (appelant qui ne peut pas parler).
+    ...(o.autres ? { autresReponses: o.autres } : {}),
     reponses: o.r || {},
   };
 }

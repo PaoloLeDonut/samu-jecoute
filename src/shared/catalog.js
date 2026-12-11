@@ -314,7 +314,7 @@ const CATEGORIES_QUESTIONS = [
       q('nb_victimes', 'Combien de victimes ?', 'Combien de personnes sont blessées ?', 'Une seule personne.'),
       q('cinetique', 'Violence du choc ?', 'Le choc a-t-il été violent ? À quelle vitesse ?', 'Ce n\'est pas un accident de ce genre.'),
       q('protection', 'Casque / ceinture ?', 'Portait-elle un casque, une ceinture de sécurité ?', 'Ce n\'est pas un accident de la route.'),
-      q('incarcere', 'Coincée ?', 'La victime est-elle coincée, incarcérée ?', 'Non, rien ne la bloque.'),
+      q('incarcere', 'Coincée ?', 'La victime est-elle coincée, incarcérée ?', 'Non, rien ne bloque.'),
       q('secours_place', 'Pompiers / police sur place ?', 'Y a-t-il déjà des pompiers ou la police sur place ?', 'Non, personne pour l\'instant.'),
     ],
   },

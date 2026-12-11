@@ -6,6 +6,7 @@
 //   npm run serveur -- --port 9000 --mot-de-passe secret
 
 const { GameEngine } = require('../shared/engine');
+const { creerServiceIGN } = require('../shared/itineraire');
 const { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT } = require('./serveur');
 
 function option(nom, defaut) {
@@ -14,7 +15,7 @@ function option(nom, defaut) {
 }
 
 async function main() {
-  const engine = new GameEngine();
+  const engine = new GameEngine({ itineraire: creerServiceIGN() });
   const port = Number(option('port', PORT_PAR_DEFAUT));
   const motDePasse = option('mot-de-passe', '');
   const heure = () => new Date().toLocaleTimeString('fr-FR');

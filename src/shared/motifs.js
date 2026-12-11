@@ -192,6 +192,7 @@ const CONSIGNES = [
   c('medecin_traitant', 'Contacter le médecin traitant', 'Contactez votre médecin traitant pour un rendez-vous, aujourd\'hui ou demain. Rappelez le 15 si ça s\'aggrave.', 'D\'accord, j\'appelle le docteur.'),
   c('mmg', 'Maison médicale de garde', 'Rendez-vous à la maison médicale de garde la plus proche, sans rendez-vous, ce soir. Rappelez le 15 si ça s\'aggrave.', 'D\'accord, on y va.'),
   c('accueil', 'Préparer l\'accueil des secours', 'Ouvrez la porte, allumez la lumière, attachez les animaux et envoyez quelqu\'un accueillir les secours.', 'D\'accord, je m\'en occupe.'),
+  c('raccrocher', 'Je vous laisse raccrocher', 'Bien, c\'est noté, on s\'occupe de vous. Je vous laisse raccrocher ; si quoi que ce soit change, vous rappelez le 15 tout de suite.', 'D\'accord, merci beaucoup. Au revoir.'),
   c('surveiller', 'Surveiller, rappeler si aggravation', 'Restez à côté, surveillez-la, et rappelez le 15 immédiatement si ça s\'aggrave.', 'D\'accord, je vous rappelle si besoin.'),
 ];
 
