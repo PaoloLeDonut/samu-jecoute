@@ -4,7 +4,8 @@
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    htmlBilans, majHTMLOrientation, gererClicBilan, delaiArriveeMs, STATUTS_ENGAGEABLES,
-   LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL */
+   LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL,
+   htmlPartenaires, gererClicPartenaires */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -57,6 +58,10 @@ $('bilans').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) gererClicBilan(b);
 });
+$('partenaires').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button:not(:disabled)');
+  if (b) gererClicPartenaires(b);
+});
 $('btn-engager').addEventListener('click', () => {
   const vehiculeId = $('choix-moyen').value;
   if (vehiculeId) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId, dossierId });
@@ -107,6 +112,7 @@ function rendu(nouvelEtat) {
   $('btn-raccrocher').disabled = !appel;
   $('btn-cloturer').disabled = termine || !!appel;
   $('btn-reouvrir').disabled = !termine;
+  majHTML($('partenaires'), htmlPartenaires(dossier, !termine));
 
   // Fiche : suit l'état tant qu'on n'est pas en train de la modifier.
   if (!enEdition) formulaire.remplir(dossier);

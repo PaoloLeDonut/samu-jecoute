@@ -130,7 +130,7 @@ async function demarrer(choix) {
       });
       infos = { mode: 'rejoindre', adresse: choix.adresse };
     } else {
-      const engine = new GameEngine();
+      const engine = new GameEngine({ hoteId: OPERATEUR_LOCAL });
       if (choix.mode === 'heberger') {
         const port = Number(choix.port) || PORT_PAR_DEFAUT;
         serveur = await demarrerServeur(engine, { port, motDePasse: choix.motDePasse || '' });

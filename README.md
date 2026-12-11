@@ -42,8 +42,18 @@ votre **fonction** :
   90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
   tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
   département (les communes peuplées sortent plus souvent).
-- **55 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
-  intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun.
+- **65 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+  intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun,
+  dont des appels de professionnels : téléassistance, pompiers ou police sur
+  place, accidents agricoles, appels erronés, et **transferts secondaires**
+  (un service de soins demande un transfert : cardio, neuro, réa, pédiatrie,
+  transfert simple). Pour un transfert, l'ARM transmet au MR qui choisit une
+  AR, une ASSU + VLM ou une ASSU seule ; l'adresse se localise en tapant le
+  nom de l'établissement. L'humeur de l'appelant varie (calme, paniqué,
+  agacé, dur d'oreille) et un même scénario ne revient pas tout de suite.
+- **Cohérence** : les réponses suivent l'état réel de la victime (une victime
+  inconsciente ne « parle » pas, un randonneur blessé a mal là où il est
+  blessé…) ; un contrôle automatique vérifie les 65 scénarios.
 - **Lieu** : la commune propose les 341 communes du département ; l'adresse
   propose les adresses de tout l'Hérault (géocodage IGN, **Internet
   nécessaire**) — une même rue apparaît dans chaque commune où elle existe.
@@ -54,7 +64,17 @@ votre **fonction** :
   code, libellé ou mots du langage courant.
 - **Questions** : 114 questions, dont des questions ciblées par pathologie
   (cœur/AVC, grossesse, enfant, intoxication, accident, psy, diabète/fièvre/
-  allergie).
+  allergie). Quand la situation le demande, un onglet **★ SITUATION PRÉCISE**
+  clignote avec des questions propres à l'appel (ex. ingestion de liquide
+  vaisselle : quelle quantité ? produit ? vomissements ?).
+- **Partenaires** : « Prévenir PN/GN » (police nationale ou gendarmerie selon
+  la commune), « Prévenir SP » (CTA-CODIS) : ils accusent réception au bout
+  de quelques dizaines de secondes. Sur une agression, un AVP, un incendie…
+  les équipes sur place le réclament s'ils n'ont pas été prévenus.
+- **SAUV Life** : « Alerter SAUV Life » prévient les citoyens sauveteurs
+  proches (application type SAUV Life / Staying Alive). En ville, quelqu'un
+  accepte souvent ; il arrive avant les secours et prend le massage cardiaque,
+  puis pose un DAE.
 - **Consignes** (RCP, DAE, désobstruction, PLS, compression, urgences par ses
   propres moyens, médecin traitant, maison médicale de garde…) : elles ont un
   effet sur le patient. Sans la bonne consigne à temps, l'état s'aggrave
@@ -71,7 +91,9 @@ votre **fonction** :
   place → bilan → transport → hôpital → retour base. Les délais de
   déclenchement et de trajet sont accélérés ×2.
 - **Bilans** : un moyen non médicalisé (VSAV, ASSU, VLSM) auprès d'un patient
-  grave sans SMUR envoie un **bilan flash** (demande de renfort) ; un VLM ou
+  grave sans SMUR envoie un **bilan flash** (demande de renfort) : on engage
+  un SMUR (le bilan disparaît et l'orientation est bloquée jusqu'au bilan du
+  VLM / AR) ou on répond « Pas de renfort SMUR » ; un VLM ou
   une AR ne demande jamais de SMUR. Puis un **seul bilan complet** par
   patient : celui du VLM / VLSM / AR s'il y en a un d'engagé, sinon celui du
   premier moyen sur place. Le niveau de détail dépend de l'équipe :
@@ -93,6 +115,12 @@ votre **fonction** :
 - **Transférer RM** : l'appel part en file d'attente du médecin régulateur.
 - **Fiche dossier** : clic sur un dossier → fenêtre dédiée (modifier,
   contre-appeler, engager un renfort, orienter, clôturer, réouvrir).
+- **Notifications** : arrivées SMUR, bilans, appels à réguler (MR),
+  arrivées à l'hôpital, réponses des partenaires… s'affichent en bas à droite
+  avec un son (clic : ouvre le dossier).
+- **Session hôte** (menu en haut à droite, en solo ou pour l'hôte) : vitesse
+  d'arrivée des appels (très calme → afflux massif), pause des appels,
+  « faire sonner un appel maintenant ».
 - **F8** (fenêtre 1) : simule un appel immédiatement (test).
 
 Fond de carte : IGN Plan (Géoplateforme, données ouvertes), via Leaflet.

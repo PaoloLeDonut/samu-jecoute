@@ -2,7 +2,7 @@
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
-   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR */
+   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -40,6 +40,10 @@ ui.suivant.addEventListener('click', () => envoyer({ type: 'APPEL_SUIVANT' }));
 ui.attente.addEventListener('click', () => envoyer({ type: 'METTRE_EN_ATTENTE' }));
 ui.rm.addEventListener('click', () => envoyer({ type: 'TRANSFERER_RM' }));
 ui.raccrocher.addEventListener('click', () => envoyer({ type: 'RACCROCHER' }));
+$('partenaires').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button:not(:disabled)');
+  if (b) gererClicPartenaires(b);
+});
 
 // F8 : simule un appel entrant immédiatement (pratique pour tester).
 document.addEventListener('keydown', (e) => {
@@ -107,14 +111,14 @@ function appelEnCours() {
   return op ? etat.appels.find((a) => a.id === op.appelActifId) : null;
 }
 
-function rendu(nouvelEtat, evenement) {
+function rendu(nouvelEtat) {
   etat = nouvelEtat;
   if (!formulaire) initialiser();
-  if (evenement && evenement.type === 'BILAN') bipBilan();
   const appel = appelEnCours();
   const dossier = appel && etat.dossiers.find((d) => d.id === appel.dossierId);
 
   renduBarre(appel);
+  majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel));
   renduDialogue(appel);
   renduFormulaire(dossier);
   renduMoyens(dossier);

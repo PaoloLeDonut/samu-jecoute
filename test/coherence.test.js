@@ -40,7 +40,7 @@ function contradictions({ s, v, etat, initial }) {
     si(/sur 10/.test(sans(R.intensite)), `inconscient mais intensité « ${R.intensite} »`);
   }
   if (conscience === 'normale' && !p.etouffe) {
-    si(/^non\b|ne dit rien|ne repond/.test(sans(R.parole)) && !/pas normalement|pas bien|bafouill|mal/.test(sans(R.parole)), `conscient mais parole « ${R.parole} »`);
+    si(/^non\b|ne dit rien|ne repond/.test(sans(R.parole)) && !/pas normalement|pas bien|bafouill|mal|aphas/.test(sans(R.parole)), `conscient mais parole « ${R.parole} »`);
   }
   if (respiration === 'absente' && !p.etouffe) {
     si(estOui(R.respire_normal), `ne respire pas mais respiration normale « ${R.respire_normal} »`);

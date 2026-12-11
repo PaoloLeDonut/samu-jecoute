@@ -86,7 +86,7 @@ body {
 /* ---- Barre d'outils ---- */
 .barre-outils {
   display: grid;
-  grid-template-columns: auto auto auto 1fr auto;
+  grid-template-columns: auto auto auto auto 1fr auto;
   gap: 4px;
   align-items: center;
   padding: 4px 5px;
@@ -649,3 +649,63 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 
 /* ---- Barre du haut : opérateurs connectés ---- */
 .barre-titre .effectifs { margin-left: auto; margin-right: 16px; font-weight: bold; letter-spacing: 1px; }
+
+/* ---- Partenaires : PN/GN, SP, SAUV Life ---- */
+.partenaires { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.btn-partenaire { padding: 3px 8px; }
+.btn-partenaire.fait { background: #dfe9d8; color: #1d5a1d; font-weight: bold; }
+.btn-partenaire.fait:disabled { color: #1d5a1d; text-shadow: none; }
+.btn-citoyens { background: #fbe3e3; }
+.btn-citoyens.recherche { background: #fff4c2; color: #6b5300; }
+.btn-citoyens.en_route { background: #ffe1b8; color: #7a3d00; }
+.btn-citoyens.sur_place, .btn-citoyens.rcp, .btn-citoyens.dae { background: #d4ecd4; color: #1d5a1d; }
+.btn-citoyens.aucun { background: #eee; color: #555; }
+.btn-citoyens:disabled { text-shadow: none; }
+
+/* ---- Bilans : attente SMUR, consignes ---- */
+.bilan.attente-smur { border-left-color: #d98200; background: #fff8ea; }
+.bilan.attente-smur .entete-bilan { color: #a35c00; }
+.consigne-bilan { margin: 2px 0; font-style: italic; color: #6b3d00; }
+.suite-bilan { margin: 2px 0; font-weight: bold; color: #1d5a1d; }
+
+/* ---- Notifications ---- */
+.notifications {
+  position: fixed; right: 8px; bottom: 30px; z-index: 900;
+  display: flex; flex-direction: column; gap: 4px; width: 290px; pointer-events: none;
+}
+.notif {
+  pointer-events: auto; padding: 5px 8px; font-size: 11px; line-height: 1.35;
+  background: #fffff0; border: 1px solid #555; border-left: 5px solid var(--marine);
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.3); animation: notif-entree 0.25s ease-out;
+  transition: opacity 0.6s, transform 0.6s;
+}
+.notif[data-dossier] { cursor: pointer; }
+.notif b { color: var(--marine); }
+.notif.sortie { opacity: 0; transform: translateX(30px); }
+.notif-smur { border-left-color: #c00000; } .notif-smur b { color: #c00000; }
+.notif-bilan_flash { border-left-color: #c00000; background: #fff0f0; } .notif-bilan_flash b { color: #c00000; }
+.notif-regulation { border-left-color: #d98200; background: #fff8ea; } .notif-regulation b { color: #a35c00; }
+.notif-demande { border-left-color: #7a2ca8; } .notif-demande b { color: #7a2ca8; }
+.notif-citoyen { border-left-color: #d0103a; } .notif-citoyen b { color: #d0103a; }
+.notif-hopital, .notif-cloture { border-left-color: #2b8a2b; } .notif-hopital b, .notif-cloture b { color: #1d5a1d; }
+@keyframes notif-entree { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+
+/* ---- Session hôte ---- */
+.barre-menu .menu-hote { margin-left: auto; color: #555; font-style: italic; }
+.barre-menu .menu-hote.pause::after { content: ' (pause)'; color: #c00000; font-weight: bold; }
+.panneau-hote {
+  position: fixed; z-index: 950; width: 250px; padding: 6px 8px;
+  display: flex; flex-direction: column; gap: 6px; font-size: 11px;
+  background: var(--gris); border: 1px solid;
+  border-color: var(--blanc) var(--ombre-fonce) var(--ombre-fonce) var(--blanc);
+  box-shadow: 2px 2px 4px rgba(0,0,0,0.4);
+}
+.panneau-hote[hidden] { display: none; }
+.panneau-hote label { display: flex; flex-direction: column; gap: 2px; }
+.panneau-hote label:has(input[type=checkbox]) { flex-direction: row; align-items: center; }
+.info-hote { color: #444; font-size: 10px; }
+
+/* ---- Questions : situation précise ---- */
+.categorie-precisions { font-weight: bold; color: #7a2ca8; }
+.categorie-precisions.nouveau { animation: precis-clignote 1s steps(2) infinite; }
+@keyframes precis-clignote { 50% { background: #f1dcff; } }

@@ -5,6 +5,7 @@
 const URL_GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
 const geo = require('../shared/geo');
 const { reparerAccents } = require('../shared/mojibake');
+const { HOPITAUX } = require('../shared/hopitaux');
 // Centre approximatif de l'Hérault, pour favoriser les résultats proches.
 const CENTRE = { lat: 43.6, lon: 3.6 };
 
@@ -15,9 +16,27 @@ const CENTRE = { lat: 43.6, lon: 3.6 };
  * @param {string} [options.commune] ne chercher que dans cette commune
  * @returns {Promise<Array<{label, adresse, commune, cp, lat, lon, type}>>}
  */
+/** Établissements de santé connus dont le nom contient la saisie (transferts). */
+function chercherEtablissements(q, commune) {
+  const plat = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const mots = plat(q).split(/[^a-z0-9]+/).filter((m) => m.length >= 2);
+  if (!mots.length) return [];
+  return HOPITAUX
+    .filter((h) => !commune || plat(h.commune) === plat(commune))
+    .filter((h) => { const n = plat(`${h.nom} ${h.court} ${h.commune}`); return mots.every((m) => n.includes(m)); })
+    .slice(0, 4)
+    .map((h) => ({ label: `${h.nom} (${h.commune})`, adresse: h.nom, commune: h.commune, cp: '', lat: h.lat, lon: h.lon, type: 'etablissement' }));
+}
+
 async function chercherAdresses(texte, fetchFn, options = {}) {
   const q = reparerAccents(String(texte || '')).trim().slice(0, 200);
   if (q.length < 3) return [];
+  const etablissements = chercherEtablissements(q, options.commune);
+  const adresses = await chercherAdressesIgn(q, fetchFn, options);
+  return [...etablissements, ...adresses].slice(0, 12);
+}
+
+async function chercherAdressesIgn(q, fetchFn, options) {
   // Tout le département (depcode) : la même rue sort dans chaque commune
   // où elle existe ; ou une seule commune si elle est connue.
   const c = options.commune ? geo.commune(options.commune) : null;

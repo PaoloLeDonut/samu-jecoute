@@ -62,7 +62,7 @@ const LIEU_DOULEUR = [
   [['DOUL01'], 'Dans le bas du dos.'],
   [['DOUL03'], 'Aux dents, toute la mâchoire.'],
   [['DOUL04'], 'À l\'œil.'],
-  [['NEUR05'], 'À la tête.'],
+  [['NEUR05', 'TOX02'], 'À la tête.'],
   [['TRAU04'], 'À la tête.'],
   [['TRAU06'], 'Au dos et au cou.'],
   [['OBS01', 'OBS02'], 'Au ventre, ce sont des contractions.'],
@@ -121,6 +121,8 @@ function profil(brut, v) {
   const age = brut('age');
   const f = /femme|fille|dame|\belle\b|mere|maman|grand-mere|mamie|soeur|epouse|copine|patiente/.test(sans(sexe.texte));
   const bebe = /bebe|nourrisson|\bmois\b|semaines|nouveau-ne/.test(sans(`${age.texte} ${sexe.texte}`));
+  const nAge = Number((/(\d+)\s*ans/.exec(sans(age.texte)) || [])[1]);
+  const enfant = bebe || /enfant|petit garcon|petite fille|gamin|\bado\b|adolescent/.test(sans(age.texte)) || (nAge > 0 && nAge < 15);
   const conscient = brut('conscient');
   const respire = brut('respire');
   const saigne = brut('saigne_abondamment');
@@ -159,12 +161,15 @@ function profil(brut, v) {
     lieuDouleur: (LIEU_DOULEUR.find(([codes]) => codes.includes(code)) || [])[1] || (partie && partie.lieu) || null,
     membreInferieur: !!partie && partie.zone === 'bas',
     bebe,
+    enfant,
+    decede: /decede|est mort|est morte/.test(sans(conscient.texte)),
     g,
     couches: {
       conscient: Math.min(conscient.couche, acr ? COUCHE.VARIANTE : 9),
       respire: Math.min(respire.couche, acr ? COUCHE.VARIANTE : 9),
       saigne: saigne.couche,
       ou_saigne: ouSaigne.couche,
+      age: age.couche,
       motif: COUCHE.VARIANTE,
     },
   };
@@ -180,6 +185,7 @@ const r = (q, driver, quand, incompatible, derive) => REGLES.push({ q, driver, q
 
 // -- Victime inconsciente --
 const inconsciente = (p) => p.conscience === 'aucune';
+const nInconscience = () => REGLES.length;
 r('yeux', 'conscient', inconsciente, (t) => estOui(t), ({ g }) => `Non, ils sont fermés, ${g.il} ne réagit pas.`);
 r('parole', 'conscient', inconsciente, (t) => !neSaitPas(t) && !estNon(t), ({ g }) => `Non, ${g.il} ne dit rien du tout.`);
 r('oriente', 'conscient', inconsciente, (t) => !neSaitPas(t), ({ g }) => `${g.Il} ne répond pas du tout !`);
@@ -197,6 +203,8 @@ for (const q of ['sourire', 'bras_leves', 'phrase_test']) {
 r('tonus', 'conscient', inconsciente, (t) => /normal|tonique|pas mou/.test(sans(t)), ({ g }) => `${g.Il} est tout mou${g.e === 'e' ? 'e' : ''}, ${g.il} ne réagit pas !`);
 r('mange_boit', 'conscient', inconsciente, (t) => estOui(t), ({ g }) => `Non, ${g.il} ne réagit pas, ${g.il} ne peut rien avaler !`);
 r('idees_noires', 'conscient', inconsciente, (t) => estNon(t) && !/jamais/.test(sans(t)), () => 'Je ne sais pas…');
+
+const FIN_INCONSCIENCE = nInconscience();
 
 // -- Conscience altérée (gémit, confus, somnolent) --
 const alteree = (p) => p.conscience === 'alteree';
@@ -258,6 +266,14 @@ r('chute', 'motif', (p) => /^TRAU0[1-3]$/.test(p.code), (t) => estNon(t), ({ g }
 r('hauteur', 'motif', (p) => /^TRAU0[13]$/.test(p.code), (t) => /pas tombe/.test(sans(t)), () => 'De sa hauteur.');
 r('hauteur', 'motif', (p) => p.code === 'TRAU02', (t) => /pas tombe/.test(sans(t)), () => 'De plusieurs mètres !');
 
+// -- Âge : un enfant n'est pas « un homme » --
+r('sexe', 'age', (p) => p.enfant, (t) => /^un homme\.$|^une femme\.$/.test(sans(t)), ({ g, bebe }) => {
+  if (bebe) return g.il === 'elle' ? 'Une petite fille, c\'est un bébé.' : 'Un petit garçon, c\'est un bébé.';
+  return g.il === 'elle' ? 'Une fille.' : 'Un garçon.';
+});
+
+REGLES.forEach((regle, i) => { regle.inconscience = i < FIN_INCONSCIENCE; });
+
 const PAR_QUESTION = new Map();
 for (const regle of REGLES) {
   if (!PAR_QUESTION.has(regle.q)) PAR_QUESTION.set(regle.q, []);
@@ -275,6 +291,8 @@ function corriger(q, brute, p) {
     if (!regle.quand(p)) continue;
     if (p.couches[regle.driver] >= brute.couche) continue;
     if (!regle.incompatible(brute.texte, p)) continue;
+    // Victime décédée : pas de « il ne répond pas », mais le constat.
+    if (regle.inconscience && p.decede) return `${p.g.Il} est décédé${p.g.e}…`;
     const texte = regle.derive(p);
     if (texte) return texte;
   }

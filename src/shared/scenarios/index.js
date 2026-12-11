@@ -20,6 +20,8 @@ const SCENARIOS = [
   ...require('./familles/circonstances'),
   ...require('./familles/toxpsy'),
   ...require('./familles/divers'),
+  ...require('./familles/transferts'),
+  ...require('./familles/appels-pro'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.
@@ -40,11 +42,44 @@ function trouverVariante(scenario, varianteId) {
   return (scenario && scenario.variantes.find((v) => v.id === varianteId)) || null;
 }
 
-/** Tire au sort un scénario et une de ses variantes. */
-function tirerScenario(random = Math.random) {
-  const scenario = SCENARIOS[Math.floor(random() * SCENARIOS.length)];
+/**
+ * Tire au sort un scénario et une de ses variantes, en évitant les
+ * scénarios tirés récemment (`recents` : liste d'ids).
+ */
+function tirerScenario(random = Math.random, recents = []) {
+  let scenario = null;
+  for (let essai = 0; essai < 8; essai++) {
+    scenario = SCENARIOS[Math.floor(random() * SCENARIOS.length)];
+    if (!recents.includes(scenario.id)) break;
+  }
   const variante = scenario.variantes[Math.floor(random() * scenario.variantes.length)];
   return { scenario, variante };
+}
+
+const PRECISIONS = require('./precisions');
+/**
+ * Questions de « situation précise » de l'appel : celles du scénario, puis
+ * celles de la variante (qui peuvent changer une réponse).
+ * @returns {Array<{id, label, texte, reponse}>}
+ */
+function precisions(scenarioId, varianteId) {
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  if (!s) return [];
+  const liste = new Map();
+  const ajouter = (source) => {
+    if (!source) return;
+    if (Array.isArray(source)) {
+      for (const p of source) liste.set(p.id, { ...liste.get(p.id), ...p });
+    } else {
+      for (const [id, reponse] of Object.entries(source)) if (liste.has(id)) liste.get(id).reponse = reponse;
+    }
+  };
+  ajouter(s.precisions);
+  ajouter(PRECISIONS[s.id]);
+  ajouter(v && v.precisions);
+  ajouter(v && PRECISIONS[`${s.id}/${v.id}`]);
+  return [...liste.values()].map((p) => ({ ...p, id: `p:${p.id}` }));
 }
 
 /** Phrase d'accroche de l'appelant. */
@@ -186,6 +221,7 @@ module.exports = {
   trouverScenario,
   trouverVariante,
   tirerScenario,
+  precisions,
   pitch,
   clinique,
   etatClinique,
