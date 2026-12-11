@@ -274,6 +274,9 @@ votre **fonction** :
   sonore de la salle (téléphones, radio), et petits **bugs** du vieux
   logiciel (bouton qui reste enfoncé, « Erreur clé d'identification ») — tout
   se coupe dans les Réglages.
+- **Changer de fonction** en cours de partie : menu *Réglages*, bouton
+  « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
+  en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
 Fond de carte : IGN Plan (Géoplateforme, données ouvertes), via Leaflet.
 

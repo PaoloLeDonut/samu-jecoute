@@ -134,6 +134,8 @@ class SessionReseau extends EventEmitter {
   }
 
   dispatch(action) {
+    // Changement de fonction : la reconnexion éventuelle doit garder la nouvelle.
+    if (action && action.type === 'CHANGER_FONCTION') this.identite.fonction = action.fonction === 'MR' ? 'MR' : 'ARM';
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'action', action }));
   }
 

@@ -886,3 +886,4 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .btn-consigne.btn-orienter { background: #2a6f9e; }
 .btn-consigne.btn-orienter.posee { background: #123f5e; }
 .btn-consigne.btn-orienter:disabled { background: var(--gris); color: var(--ombre); }
+.fonction-reglage { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; padding-top: 5px; border-top: 1px solid #b8b8b8; }

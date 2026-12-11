@@ -1667,3 +1667,22 @@ test('renseignements : l\'appelant remercie si la réponse est la bonne, sinon i
   avancer(5000);
   assert.match(derniere(), /3237.*[Mm]erci/);
 });
+
+test('réglages : passer d\'ARM à médecin régulateur pendant la partie (pas pendant un appel)', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'Test', prenom: 'Arm', fonction: 'ARM' });
+  const { appel } = decrocher(engine);
+  engine.dispatch('local', { type: 'CHANGER_FONCTION', fonction: 'MR' });
+  assert.strictEqual(engine.state.operateurs.local.fonction, 'ARM', 'appel en cours : refusé');
+  assert.match(engine.state.operateurs.local.message.texte, /Terminez l'appel/);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'CHANGER_FONCTION', fonction: 'MR' });
+  const op = engine.state.operateurs.local;
+  assert.strictEqual(op.fonction, 'MR');
+  assert.match(op.poste, /^MR-/);
+  assert.ok(engine.estMR('local'));
+  engine.dispatch('local', { type: 'CHANGER_FONCTION', fonction: 'ARM' });
+  assert.strictEqual(op.fonction, 'ARM');
+  assert.match(op.poste, /^ARM-/);
+  void appel;
+});

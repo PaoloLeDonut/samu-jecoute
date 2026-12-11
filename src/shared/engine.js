@@ -552,6 +552,7 @@ class GameEngine extends EventEmitter {
     const handler = {
       CONNEXION: () => this.connecter(operateurId, action),
       DECONNEXION: () => this.deconnecter(operateurId),
+      CHANGER_FONCTION: () => this.changerFonction(operateurId, action.fonction),
       APPEL_SUIVANT: () => this.appelSuivant(operateurId, action.appelId || null),
       PRENDRE_REGULATION: () => this.prendreRegulation(operateurId, action.appelId),
       METTRE_EN_ATTENTE: () => this.mettreEnAttente(operateurId),
@@ -610,14 +611,41 @@ class GameEngine extends EventEmitter {
     const retour = op.reseau === 'perdu';
     op.connecte = true;
     op.reseau = null;
-    // Poste : ARM-01, ARM-02, MR-01… dans l'ordre de connexion.
-    if (!op.poste || !op.poste.startsWith(op.fonction)) {
-      this.state.seq.postes = this.state.seq.postes || {};
-      const n = (this.state.seq.postes[op.fonction] || 0) + 1;
-      this.state.seq.postes[op.fonction] = n;
-      op.poste = `${op.fonction}-${String(n).padStart(2, '0')}`;
-    }
+    this.attribuerPoste(op);
     this.mainCourante(retour ? `${this.nomOperateur(operateurId)} reconnecté(e)` : `${this.nomOperateur(operateurId)} connecté(e) (${op.fonction})`);
+    this.changed();
+  }
+
+  /** Poste : ARM-01, ARM-02, MR-01… dans l'ordre de connexion. */
+  attribuerPoste(op) {
+    if (op.poste && op.poste.startsWith(op.fonction)) return;
+    this.state.seq.postes = this.state.seq.postes || {};
+    const n = (this.state.seq.postes[op.fonction] || 0) + 1;
+    this.state.seq.postes[op.fonction] = n;
+    op.poste = `${op.fonction}-${String(n).padStart(2, '0')}`;
+  }
+
+  /**
+   * Le joueur passe d'ARM à médecin régulateur (ou l'inverse) pendant la
+   * partie. Pas pendant un appel : il faut d'abord le terminer ou le mettre
+   * en attente.
+   */
+  changerFonction(operateurId, fonction) {
+    const op = this.state.operateurs[operateurId];
+    if (!op || !op.connecte) return;
+    const nouvelle = fonction === FONCTIONS.MR ? FONCTIONS.MR : FONCTIONS.ARM;
+    if (op.fonction === nouvelle) return;
+    if (this.appelActif(operateurId)) {
+      this.message(operateurId, 'Terminez l\'appel en cours, ou mettez-le en attente, avant de changer de fonction.');
+      return;
+    }
+    const avant = op.fonction;
+    op.fonction = nouvelle;
+    op.poste = null;
+    this.attribuerPoste(op);
+    const libelle = nouvelle === FONCTIONS.MR ? 'médecin régulateur' : 'ARM';
+    this.mainCourante(`${this.nomOperateur(operateurId)} passe de ${avant} à ${nouvelle} (poste ${op.poste})`);
+    this.message(operateurId, `Vous êtes maintenant ${libelle} (poste ${op.poste}).`);
     this.changed();
   }
 

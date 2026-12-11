@@ -204,6 +204,18 @@ function majBarreTitre(etat) {
     el.title = connectes.map((o) => `${o.poste || ''}  ${(o.nom || '').toUpperCase()} ${o.prenom || ''}`).join('\n');
   });
   document.body.classList.toggle('mode-mr', op.fonction === 'MR');
+  // Réglages : passer d'ARM à MR (ou l'inverse) pour la partie en cours.
+  const bouton = document.querySelector('[data-changer-fonction]');
+  if (bouton) {
+    const vers = op.fonction === 'MR' ? 'ARM' : 'MR';
+    const libelle = vers === 'MR' ? 'Passer médecin régulateur' : 'Passer ARM';
+    if (bouton.textContent !== libelle) bouton.textContent = libelle;
+    bouton.dataset.vers = vers;
+    bouton.disabled = !!op.appelActifId;
+    const actuelle = `Fonction : ${fonction} (${op.poste || '—'})`;
+    const span = document.querySelector('[data-fonction-actuelle]');
+    if (span.textContent !== actuelle) span.textContent = actuelle;
+  }
 }
 
 /** Résultats des cas pièges sur ce poste (localStorage). */
@@ -928,7 +940,9 @@ function initReglages() {
     <label class="case-reglage"><input type="checkbox" data-reglage-case="voix"> Voix des appelants (synthèse vocale)</label>
     ${curseur('volumeVoix', 'Volume des voix')}
     <label class="case-reglage"><input type="checkbox" data-reglage-case="bugs"> Petits bugs du logiciel (réalisme)</label>
-    <button type="button" class="btn btn-petit" data-essai>Essayer le son des touches</button>`;
+    <button type="button" class="btn btn-petit" data-essai>Essayer le son des touches</button>
+    <div class="fonction-reglage"><span data-fonction-actuelle>Fonction : —</span>
+      <button type="button" class="btn btn-petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>`;
   document.body.appendChild(panneau);
   const afficher = () => {
     for (const input of panneau.querySelectorAll('[data-reglage]')) {
@@ -958,6 +972,10 @@ function initReglages() {
   });
   panneau.addEventListener('change', (e) => {
     if (e.target.dataset && e.target.dataset.reglage === 'volumeClavier') sonTouche('a');
+  });
+  panneau.querySelector('[data-changer-fonction]').addEventListener('click', (e) => {
+    const vers = e.currentTarget.dataset.vers;
+    if (vers) window.samu.dispatch({ type: 'CHANGER_FONCTION', fonction: vers });
   });
   panneau.querySelector('[data-essai]').addEventListener('click', () => {
     'REGUL 15'.split('').forEach((c, i) => setTimeout(() => sonTouche(c), i * 110));
