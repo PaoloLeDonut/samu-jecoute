@@ -1,7 +1,7 @@
 {
   "name": "samu-centre15",
   "productName": "SAMU Centre 15",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Simulation de régulation d'appels SAMU Centre 15",
   "main": "src/main/main.js",
   "scripts": {

@@ -280,6 +280,13 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.5
+
+- **Boutons plus hauts** : questions réflexes et boutons de réorientation
+  plus hauts, plus faciles à cliquer (y compris sur petit écran).
+- Fenêtre dossier : les blocs consignes / réorienter / réflexes gardent leur
+  hauteur, c'est la zone entière qui défile.
+
 ### Nouveautés de la version 1.2.4
 
 - **Renseigner / réorienter mieux cadré** : côté MR, le bloc ne se retrouve

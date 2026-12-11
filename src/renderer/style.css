@@ -1044,3 +1044,12 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
   .questions-annexe .bloc-consignes, .questions-annexe .bloc-reflexes { padding: 1px 4px 3px; }
   .questions-annexe .consignes, .questions-annexe .reflexes { gap: 2px; }
 }
+/* Boutons réflexes et réorientation : assez hauts pour cliquer facilement. */
+.questions-annexe .btn-reflexe { min-height: 30px; font-size: 11px; }
+.questions-annexe .btn-orienter { min-height: 28px; }
+@media (max-height: 800px) {
+  .questions-annexe .btn-reflexe { min-height: 26px; font-size: 11px; }
+  .questions-annexe .btn-orienter { min-height: 24px; }
+}
+/* Fenêtre dossier : les blocs gardent leur hauteur, c'est la zone entière qui défile. */
+.zone-consignes-dossier #orienter, .zone-consignes-dossier #reflexes { flex: none; overflow: visible; }
