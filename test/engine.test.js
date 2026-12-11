@@ -2139,3 +2139,38 @@ test('patient grave : parfois une VLSM (infirmier) suffit, parfois le VSAV seul'
     assert.strictEqual(engine.besoinMedical(dossier), 'smur');
   }
 });
+
+test('appelant : peu de « dépêchez-vous », et une question reposée après « je ne sais pas » obtient une réponse', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  avancer(3000);
+  appel.humeur = 'panique';
+  for (let i = 0; i < 12; i++) { engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'conscient' }); avancer(2500); }
+  const presses = appel.dialogue.filter((l) => l.qui === 'APPELANT' && /Dépêchez|Faites vite/.test(l.texte)).length;
+  assert.ok(presses <= 2, `${presses} « dépêchez-vous »`);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'poids' });
+  avancer(2500);
+  assert.match(appel.dialogue.at(-1).texte, /sais pas/);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'poids' });
+  avancer(2500);
+  assert.match(appel.dialogue.at(-1).texte, /kilos/, 'il a réfléchi');
+  // Un témoin qui ne connaît pas la victime ne s'invente pas ses antécédents.
+  const scenarios = require('../src/shared/scenarios');
+  assert.strictEqual(scenarios.reponseRelance('acr-public', 'supermarche', 'antecedents'), null);
+  assert.strictEqual(scenarios.reponseRelance('chute-rue', 'avc', 'douleur_type'), null, 'pas de douleur inventée');
+});
+
+test('scénarios insolites : une centaine de variantes peu graves (VSAV ou ambulance)', () => {
+  const insolites = [
+    ...require('../src/shared/scenarios/familles/insolites'),
+    ...require('../src/shared/scenarios/familles/insolites-2'),
+  ];
+  const { SCENARIOS } = require('../src/shared/scenarios');
+  const variantes = insolites.flatMap((s) => s.variantes);
+  assert.strictEqual(variantes.length, 100);
+  for (const s of insolites) assert.ok(SCENARIOS.some((x) => x.id === s.id), s.id);
+  for (const v of variantes) {
+    assert.ok(['P2', 'P3'].includes(v.attendu.priorite), `${v.id} : ${v.attendu.priorite}`);
+    assert.ok(!/SMUR/.test(v.bilan), `${v.id} : pas de SMUR`);
+  }
+});

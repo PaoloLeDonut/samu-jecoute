@@ -38,6 +38,8 @@ const SCENARIOS = [
   ...require('./familles/dps'),
   ...require('./familles/lieux-publics'),
   ...require('./familles/lieux-publics-2'),
+  ...require('./familles/insolites'),
+  ...require('./familles/insolites-2'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.
@@ -275,6 +277,79 @@ function reponse(scenarioId, varianteId, questionId, etat = null, random = null)
 }
 
 const ANNEE = new Date().getFullYear();
+
+const NE_SAIT_PAS = /sais pas|sais plus|aucune idée|je ne (le|la) connais pas|pas la moindre idée/i;
+
+/**
+ * Question reposée alors que l'appelant avait dit « je ne sais pas » : le
+ * stress retombe, il réfléchit, regarde autour de lui ou demande à
+ * quelqu'un. Retourne une réponse plus précise si elle est plausible
+ * (null sinon : il ne sait vraiment pas, ou ne connaît pas la victime).
+ */
+function reponseRelance(scenarioId, varianteId, questionId, etat = null, random = Math.random) {
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  const p = profilVictime(s, v, etat);
+  const R = (q) => reponse(scenarioId, varianteId, q, etat);
+  const { il, Il } = p.g;
+  const soi = appelantEstVictime(s, v);
+  const inconnu = !soi && /connais pas/.test(sans(R('antecedents')));
+  const choisir = (l) => l[Math.floor(random() * l.length)];
+  const reflexion = choisir(['Attendez, je réfléchis… ', 'Pardon, j\'étais paniqué… ', 'Euh… oui, attendez… ', 'Je reprends mes esprits… ', '']);
+  const conscient = p.conscience !== 'aucune';
+  const age = Number((/(\d+)\s*ans/.exec(sans(R('age'))) || [])[1]);
+  switch (questionId) {
+    case 'heure_debut':
+    case 'debut': {
+      const depuis = R('depuis');
+      if (NE_SAIT_PAS.test(depuis)) return null;
+      return `${reflexion}${depuis.replace(/^(oui|non),?\s*/i, '').replace(/^./, (c) => c.toUpperCase())}`;
+    }
+    case 'naissance':
+      if (!age || inconnu) return null;
+      return `${reflexion}${soi ? 'Je suis' : `${Il} est`} de ${ANNEE - age - (random() < 0.5 ? 1 : 0)}${soi ? '' : ', je crois'}.`;
+    case 'poids': {
+      if (p.bebe) return `${reflexion}Dans les ${7 + Math.floor(random() * 5)} kilos, je dirais.`;
+      if (p.enfant && age) return `${reflexion}Je dirais ${Math.max(12, Math.round((age * 3 + 8) / 5) * 5)} kilos, à peu près.`;
+      const base = p.g.il === 'elle' ? 55 : 70;
+      const kilos = base + 5 * Math.floor(random() * 5);
+      if (inconnu) return `${reflexion}À vue d'œil, je dirais ${kilos} kilos.`;
+      return `${reflexion}${soi ? 'Je fais' : `${Il} fait`} à peu près ${kilos} kilos.`;
+    }
+    case 'dae': {
+      const lieu = s.lieuType;
+      if (['public', 'travail'].includes(lieu)) return `${reflexion}Ah si, il y en a un, à l'accueil ! Quelqu'un va le chercher.`;
+      if (lieu === 'rue') return `${reflexion}Je crois qu'il y en a un à la pharmacie, au coin de la rue.`;
+      return `${reflexion}Non, on n'en a pas ici, j'en suis sûr.`;
+    }
+    case 'douleur_type': {
+      if (!conscient || !p.douleur) return null;
+      const c = p.code;
+      const qui = soi ? 'Ça' : `${Il} dit que ça`;
+      if (/^CARD0[1-3]/.test(c)) return `${reflexion}${qui} serre, comme un poids sur la poitrine.`;
+      if (/^DIG|^OBS/.test(c)) return `${reflexion}${qui} tord, comme des crampes, par vagues.`;
+      if (/^TRAU|^AVP/.test(c)) return `${reflexion}${qui} lance, surtout quand ${soi ? 'je bouge' : `${il} bouge`}.`;
+      if (/^NEUR05|^DOUL/.test(c)) return `${reflexion}${qui} tape, ça pulse.`;
+      return `${reflexion}${qui} brûle un peu, c'est difficile à décrire.`;
+    }
+    default:
+      break;
+  }
+  // Histoire médicale : un proche finit par retrouver l'information.
+  if (FORMULATIONS.HISTOIRE.includes(questionId) && !inconnu) {
+    const trt = R('traitement');
+    const ant = R('antecedents');
+    if (['antecedents', 'traitement'].includes(questionId)) {
+      const autre = questionId === 'antecedents' ? trt : ant;
+      if (!NE_SAIT_PAS.test(autre)) return `${choisir(['Attendez, je regarde ses ordonnances… ', 'Je viens de trouver ses papiers… ', reflexion])}${autre}`;
+      return `${reflexion}Je ne crois pas qu'${il} ait quelque chose de particulier, ${il} ne prend rien.`;
+    }
+    if (['allergies', 'operation', 'deja_arrive', 'vaccins', 'voyage', 'tabac'].includes(questionId)) {
+      return `${reflexion}${choisir(['Non, je ne crois pas.', 'Non, pas que je sache.', 'Non, rien de ce côté-là.'])}`;
+    }
+  }
+  return null;
+}
 const MOTS_COEUR = /infarctus|stent|pontage|insuffisan\w* cardiaque|pacemaker|\bpile\b|arythmie|fibrillation|coeur fatigue|cardiaque|angine de poitrine|valve/;
 const MOTS_DIABETE = /diabet|insuline|metformine|diamicron|glucophage/;
 const MOTS_ANTICOAG = /previscan|eliquis|xarelto|coumadine|sintrom|pradaxa|lovenox|anticoagul/;
@@ -495,6 +570,8 @@ module.exports = {
   appelantEstVictime,
   effetConsigne,
   situationActuelle,
+  reponseRelance,
+  NE_SAIT_PAS,
   regleTemporelle,
   estGrave,
   bilan,

@@ -42,7 +42,7 @@ votre **fonction** :
   90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
   tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
   département (les communes peuplées sortent plus souvent).
-- **112 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+- **152 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
   intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun :
   vraies urgences (pendaison, électrisation, plaie par arme, ensevelissement,
   hémorragie digestive…), urgences relatives (syncope, tension, vertiges,
@@ -279,6 +279,20 @@ votre **fonction** :
 - **Changer de fonction** en cours de partie : menu *Réglages*, bouton
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
+
+### Nouveautés de la version 1.1.10
+
+- **Appelants moins stressés** : nettement moins de « dépêchez-vous » (au plus deux fois par appel) et moins d'appelants paniqués.
+- **Reposer une question** : un appelant qui a répondu « je ne sais pas » sous le coup du stress répond souvent quand on lui repose la question (heure de début, date de naissance, poids, défibrillateur, type de douleur, antécédents, traitement…). Un témoin qui ne connaît pas la victime continue de ne pas savoir.
+- **100 nouveaux scénarios insolites et peu graves**, où un VSAV, une ambulance ou un simple conseil suffit. Ils sont répartis en 20 familles :
+  - animaux : morsure de chien, vipère, méduse, chute de cheval, griffure de chat ;
+  - bricolage et jardinage : cloueuse, tronçonneuse, colle forte dans l'œil ;
+  - objets coincés ou avalés : bague, aimants, pile bouton, petit pois dans le nez, tête dans les barreaux ;
+  - loisirs : trampoline, trottinette, paddle, karting, parapentiste dans un arbre ;
+  - soirées : EVJF, mascotte en plein soleil, fontaine, bougies d'anniversaire ;
+  - personnes âgées : coincée dans la baignoire, fauteuil releveur, champignons de cueillette (avec le centre antipoison) ;
+  - touristes, métiers, enfants, accidents domestiques, personnes coincées (ascenseur, toilettes, menottes), cuisine, transports, campagne, fêtes de famille, adolescents, école et bureau, pêche et mer, nuit, petits pépins du quotidien (hoquet, fermeture éclair, cire chaude…).
+- **Fenêtre 2** : la case « Bilans des moyens sur place » est plus grande, et « État des moyens » plus petite.
 
 ### Nouveautés des versions 1.1.6 à 1.1.9
 

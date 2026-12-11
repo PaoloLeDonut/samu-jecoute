@@ -75,7 +75,7 @@ const MOTIFS_FDO = /^(VIOL\d\d|TRAU1[01]|PSY0[23]|TOX04|AVP0[1-6]|SSE02|DIV06)$/
 const MOTIFS_SP = /^(AVP0[3-6]|CIRC0[47]|CIRC1[0-2]|TOX0[27]|SSE0[23]|CIRC08)$/;
 const PRENOMS_CITOYENS = ['Julien', 'Sarah', 'Thomas', 'Camille', 'Nicolas', 'Léa', 'Mehdi', 'Inès', 'Antoine', 'Manon', 'Karim', 'Chloé'];
 // Humeur de l'appelant, tirée à chaque appel : ses réponses changent de ton.
-const HUMEURS = [['normale', 52], ['panique', 22], ['agace', 11], ['sourd', 3], ['calme', 12]];
+const HUMEURS = [['normale', 60], ['panique', 13], ['agace', 8], ['sourd', 3], ['calme', 16]];
 // Patience de l'appelant avant de raccrocher (ms) : appel qui sonne, mis en
 // attente, en attente du médecin régulateur. Il rappelle ensuite, énervé.
 // Patience d'un appelant qui attend (sonnerie ou mise en attente) avant de
@@ -1152,15 +1152,22 @@ class GameEngine extends EventEmitter {
   }
 
   /** Ton de l'appelant selon son humeur (panique, agacé, dur d'oreille). */
-  avecHumeur(humeur, texte) {
+  avecHumeur(humeur, texte, appel = null) {
     const choisir = (liste) => liste[Math.floor(this.random() * liste.length)];
     const t = String(texte);
+    // « Dépêchez-vous », « vous envoyez quelqu'un ? » : une ou deux fois par appel, pas à chaque réponse.
+    const presse = () => {
+      if (!appel) return this.random() < 0.1;
+      if ((appel.presse || 0) >= 2 || this.random() >= 0.12) return false;
+      appel.presse = (appel.presse || 0) + 1;
+      return true;
+    };
     if (humeur === 'panique') {
-      const debut = this.random() < 0.35 ? choisir(['Euh… ', 'Je… je sais pas… attendez… ', 'Mon Dieu… ', 'Attendez, attendez… ']) : '';
-      const fin = this.random() < 0.25 ? choisir([' Faites vite, s\'il vous plaît !', ' Dépêchez-vous !', ' J\'ai peur…']) : '';
+      const debut = this.random() < 0.2 ? choisir(['Euh… ', 'Mon Dieu… ', 'Attendez, attendez… ', 'Oh là là… ']) : '';
+      const fin = presse() ? choisir([' Faites vite, s\'il vous plaît !', ' Dépêchez-vous !', ' J\'ai peur…']) : '';
       return `${debut}${t}${fin}`;
     }
-    if (humeur === 'agace' && this.random() < 0.3) {
+    if (humeur === 'agace' && presse()) {
       return `${t}${choisir([' Vous envoyez quelqu\'un, oui ?!', ' Mais pourquoi toutes ces questions ?!', ' Ça fait trois fois que je vous le dis !'])}`;
     }
     if (humeur === 'sourd' && this.random() < 0.3) {
@@ -1396,12 +1403,20 @@ class GameEngine extends EventEmitter {
     const question = precise || catalog.QUESTIONS.find((q) => q.id === questionId);
     if (!question) return;
     this.ligne(appel, this.parleur(operateurId), question.texte);
-    if (!appel.questionsPosees.includes(questionId)) appel.questionsPosees.push(questionId);
+    const reposee = appel.questionsPosees.includes(questionId);
+    if (!reposee) appel.questionsPosees.push(questionId);
     this.changed();
     // La réponse est calculée au moment où l'appelant parle : son état a pu changer.
     this.plusTard(appel, () => {
       const dossier = this.trouverDossier(appel.dossierId);
       let reponse = this.reponseAppelant(appel, dossier, questionId);
+      // Question reposée après un « je ne sais pas » : il a réfléchi, il sait.
+      appel.nePasSavoir = appel.nePasSavoir || [];
+      if (reposee && !precise && appel.nePasSavoir.includes(questionId) && !appel.trait && !this.tapotements(appel)) {
+        const mieux = scenarios.reponseRelance(appel.scenarioId, appel.varianteId, questionId, this.etatPatient(dossier), this.random);
+        if (mieux) reponse = mieux;
+      }
+      if (scenarios.NE_SAIT_PAS.test(reponse) && !appel.nePasSavoir.includes(questionId)) appel.nePasSavoir.push(questionId);
       // Appelant qui minimise : la vérité ne sort que si l'on insiste.
       let ment = false;
       if (appel.minimise && appel.minimise.includes(questionId)) {
@@ -1421,7 +1436,7 @@ class GameEngine extends EventEmitter {
         const suite = this.enchainer(appel, dossier, questionId);
         if (suite) reponse = `${reponse} ${suite}`;
       }
-      this.ligne(appel, 'APPELANT', this.texte(appel, this.avecHumeur(appel.humeur, reponse)));
+      this.ligne(appel, 'APPELANT', this.texte(appel, reposee ? reponse : this.avecHumeur(appel.humeur, reponse, appel)));
       appel.parleA = this.now();
       appel.nbReponses = (appel.nbReponses || 0) + 1;
       if (dossier) this.precisionsAdresse(dossier, questionId, reponse, appel);
