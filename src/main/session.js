@@ -51,20 +51,41 @@ class SessionReseau extends EventEmitter {
    * @param {string} adresse  « 192.168.1.20 », « 192.168.1.20:8015 » ou « ws://… »
    * @param {object} identite { nom, prenom, fonction, motDePasse }
    * @param {number} [delaiMs]
+   * @param {object} [o] { reessaiMs, reconnexionMaxMs } : reconnexion automatique
    */
-  static connecter(adresse, identite, delaiMs = 15000) {
+  static async connecter(adresse, identite, delaiMs = 15000, o = {}) {
+    let url = String(adresse || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (!/^wss?:\/\//.test(url)) url = `ws://${url}`;
+    if (!/:\d+(\/|$)/.test(url.replace(/^wss?:\/\//, ''))) url += ':8015';
+    const session = new SessionReseau(url, identite, delaiMs, o);
+    await session.ouvrir();
+    return session;
+  }
+
+  constructor(url, identite, delaiMs, o = {}) {
+    super();
+    this.url = url;
+    this.identite = identite;
+    this.delaiMs = delaiMs;
+    this.reessaiMs = o.reessaiMs ?? 3000;
+    this.reconnexionMaxMs = o.reconnexionMaxMs ?? 300000;
+    this.ws = null;
+    this.jeton = null;
+    this.etat = null;
+    this.referentiel = null;
+    this.ferme = false;
+  }
+
+  /** Ouvre la connexion (première fois ou reconnexion avec le jeton). */
+  ouvrir() {
+    const lisible = this.url.replace(/^wss?:\/\//, '');
     return new Promise((resolve, reject) => {
-      let url = String(adresse || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      if (!/^wss?:\/\//.test(url)) url = `ws://${url}`;
-      if (!/:\d+(\/|$)/.test(url.replace(/^wss?:\/\//, ''))) url += ':8015';
-      const lisible = url.replace(/^wss?:\/\//, '');
       let fini = false;
-      const echec = (e) => { if (!fini) { fini = true; clearTimeout(minuteur); reject(new Error(expliquer(e, lisible))); } };
       let ws;
-      try { ws = new WebSocket(url, { handshakeTimeout: delaiMs }); } catch (e) { reject(new Error(`Adresse invalide : ${adresse}`)); return; }
-      const session = new SessionReseau(ws);
-      const minuteur = setTimeout(() => { ws.terminate(); echec({ code: 'DELAI' }); }, delaiMs + 1000);
-      ws.on('open', () => ws.send(JSON.stringify({ t: 'bonjour', version: VERSION, ...identite })));
+      const echec = (e) => { if (!fini) { fini = true; clearTimeout(minuteur); reject(new Error(expliquer(e, lisible))); } };
+      try { ws = new WebSocket(this.url, { handshakeTimeout: this.delaiMs }); } catch (e) { reject(new Error(`Adresse invalide : ${lisible}`)); return; }
+      const minuteur = setTimeout(() => { ws.terminate(); echec({ code: 'DELAI' }); }, this.delaiMs + 1000);
+      ws.on('open', () => ws.send(JSON.stringify({ t: 'bonjour', version: VERSION, ...this.identite, ...(this.jeton ? { jeton: this.jeton } : {}) })));
       ws.on('error', echec);
       ws.on('message', (donnees) => {
         let msg;
@@ -72,39 +93,61 @@ class SessionReseau extends EventEmitter {
         if (msg.t === 'bienvenue') {
           fini = true;
           clearTimeout(minuteur);
-          Object.assign(session, { operateurId: msg.operateurId, referentiel: msg.referentiel, etat: msg.etat });
-          resolve(session);
+          Object.assign(this, { ws, operateurId: msg.operateurId, jeton: msg.jeton || this.jeton, referentiel: msg.referentiel, etat: msg.etat });
+          ws.on('close', () => this.coupure(ws));
+          resolve(this);
+          this.emit('etat', msg.etat, null);
         } else if (msg.t === 'refus') {
           fini = true;
           clearTimeout(minuteur);
           reject(new Error(msg.raison));
         } else if (msg.t === 'etat') {
-          session.etat = msg.etat;
-          session.emit('etat', msg.etat, null);
-        } else if (msg.t === 'evenement' && session.etat) {
-          session.emit('etat', session.etat, msg.evenement);
+          this.etat = msg.etat;
+          this.emit('etat', msg.etat, null);
+        } else if (msg.t === 'evenement' && this.etat) {
+          this.emit('etat', this.etat, msg.evenement);
         }
       });
     });
   }
 
-  constructor(ws) {
-    super();
-    this.ws = ws;
-    this.etat = null;
-    this.referentiel = null;
-    ws.on('close', () => this.emit('deconnecte'));
+  /** Connexion coupée sans le vouloir : on réessaie un moment. */
+  async coupure(ws) {
+    if (this.ferme || ws !== this.ws) return;
+    this.ws = null;
+    this.emit('reseau', { etat: 'perdu' });
+    const debut = Date.now();
+    while (!this.ferme && Date.now() - debut < this.reconnexionMaxMs) {
+      await new Promise((ok) => setTimeout(ok, this.reessaiMs));
+      if (this.ferme) return;
+      try {
+        await this.ouvrir();
+        this.emit('reseau', { etat: 'retabli' });
+        return;
+      } catch (e) {
+        // Refus définitif (version, mot de passe) : inutile d'insister.
+        if (/Versions différentes|Mot de passe/.test(e.message)) break;
+        this.emit('reseau', { etat: 'perdu', tentativeDepuisMs: Date.now() - debut });
+      }
+    }
+    if (!this.ferme) this.emit('deconnecte');
   }
 
   dispatch(action) {
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'action', action }));
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'action', action }));
   }
 
   getEtat() { return this.etat; }
 
   getReferentiel() { return this.referentiel; }
 
-  fermer() { this.ws.close(); }
+  fermer() {
+    this.ferme = true;
+    if (this.ws) {
+      if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'au_revoir' }));
+      this.ws.close();
+    }
+  }
 }
 
 module.exports = { SessionLocale, SessionReseau };

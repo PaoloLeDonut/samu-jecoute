@@ -50,6 +50,16 @@ function scenario(d) {
     soignant: !!d.soignant,
     // Partenaires déjà sur place ('SP', 'FDO') : ce sont eux qui appellent.
     ...(d.deja ? { deja: d.deja } : {}),
+    // Type de lieu (domicile, rue, route…), pour les appelants perdus.
+    lieuType: (d.lieu && d.lieu.type) || 'domicile',
+    // Ligne partenaire (CODIS, POLICE) : l'appel n'arrive pas sur le 15.
+    ...(d.ligne ? { ligne: d.ligne } : {}),
+    // Moyen des partenaires déjà sur place (un VSAV pour le CODIS).
+    ...(d.surPlace ? { surPlace: d.surPlace } : {}),
+    // Plus fréquent la nuit ('nuit') ou le jour ('jour').
+    ...(d.moment ? { moment: d.moment } : {}),
+    // Jamais tiré au hasard (afflux de victimes, déclenché à part).
+    ...(d.rare ? { rare: true } : {}),
   };
 }
 
@@ -165,6 +175,8 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.contreAppel ? { reponseContreAppel: o.contreAppel } : {}),
     ...(o.clinique ? { clinique: o.clinique } : {}),
     ...(o.precisions ? { precisions: o.precisions } : {}),
+    ...(o.novi ? { novi: o.novi } : {}),
+    ...(o.prevenir ? { prevenir: o.prevenir } : {}),
     reponses: o.r || {},
   };
 }

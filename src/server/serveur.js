@@ -4,19 +4,25 @@
 // exactement comme en solo.
 //
 // Protocole (messages JSON) :
-//   client → serveur  { t: 'bonjour', nom, prenom, fonction, motDePasse?, version }
+//   client → serveur  { t: 'bonjour', nom, prenom, fonction, motDePasse?, version, jeton? }
 //                     { t: 'action', action: { type, ... } }
-//   serveur → client  { t: 'bienvenue', operateurId, referentiel, etat }
+//   serveur → client  { t: 'bienvenue', operateurId, jeton, referentiel, etat }
 //                     { t: 'refus', raison }
 //                     { t: 'etat', etat }            (au plus toutes les 200 ms)
 //                     { t: 'evenement', evenement }  (bilan reçu, etc.)
+//
+// Reconnexion : le client garde le jeton reçu ; s'il revient avec (coupure
+// réseau), il retrouve le même poste, son appel en cours et ses dossiers.
+// Sans retour au bout de GRACE_MS, le joueur est déconnecté pour de bon.
 
 const os = require('os');
+const crypto = require('crypto');
 const http = require('http');
 const { WebSocketServer } = require('ws');
 const { version: VERSION } = require('../../package.json');
 
 const PORT_PAR_DEFAUT = 8015;
+const GRACE_MS = 90000;
 
 /**
  * @param {import('../shared/engine').GameEngine} engine
@@ -39,8 +45,12 @@ function demarrerServeur(engine, o = {}) {
   });
   const wss = new WebSocketServer({ server: serveurHttp, maxPayload: 256 * 1024 });
   const joueurs = new Set();
+  const graceMs = o.graceMs ?? GRACE_MS;
+  // jeton → { operateurId, ws, minuteur } : un joueur, même déconnecté un moment.
+  const sessions = new Map();
   let seq = 0;
   let minuteur = null;
+  let arrete = false; // serveur en cours d'arrêt : plus de délai de reconnexion
 
   const envoyer = (ws, msg) => { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
   const diffuser = (msg) => { const texte = JSON.stringify(msg); for (const ws of joueurs) envoyer(ws, texte); };
@@ -75,25 +85,58 @@ function demarrerServeur(engine, o = {}) {
           ws.close();
           return;
         }
-        ws.operateurId = `J${++seq}`;
+        const ancienne = typeof msg.jeton === 'string' ? sessions.get(msg.jeton) : null;
+        let jeton = msg.jeton;
+        if (ancienne) {
+          // Retour après une coupure : même opérateur, rien n'est perdu.
+          clearTimeout(ancienne.minuteur);
+          if (ancienne.ws && ancienne.ws !== ws) {
+            ancienne.ws.remplace = true;
+            joueurs.delete(ancienne.ws);
+            ancienne.ws.terminate();
+          }
+          ws.operateurId = ancienne.operateurId;
+        } else {
+          ws.operateurId = `J${++seq}`;
+          jeton = crypto.randomBytes(16).toString('hex');
+        }
+        ws.jeton = jeton;
+        sessions.set(jeton, { operateurId: ws.operateurId, ws, minuteur: null });
         joueurs.add(ws);
         engine.dispatch(ws.operateurId, {
           type: 'CONNEXION', nom: msg.nom, prenom: msg.prenom, fonction: msg.fonction,
         });
         envoyer(ws, {
-          t: 'bienvenue', operateurId: ws.operateurId, referentiel: engine.getReferentiel(), etat: engine.getState(),
+          t: 'bienvenue', operateurId: ws.operateurId, jeton, referentiel: engine.getReferentiel(), etat: engine.getState(),
         });
-        journal(`${msg.prenom || ''} ${msg.nom || ''} (${msg.fonction}) connecté depuis ${ip}`);
+        journal(`${msg.prenom || ''} ${msg.nom || ''} (${msg.fonction}) ${ancienne ? 'reconnecté' : 'connecté'} depuis ${ip}`);
+      } else if (msg.t === 'au_revoir' && ws.operateurId) {
+        ws.depart = true; // départ volontaire : pas d'attente de reconnexion
       } else if (msg.t === 'action' && ws.operateurId && msg.action && typeof msg.action.type === 'string') {
         // Un joueur n'agit qu'en son nom : l'identifiant vient de la connexion.
         engine.dispatch(ws.operateurId, msg.action);
       }
     });
     ws.on('close', () => {
-      if (!ws.operateurId) return;
+      if (!ws.operateurId || ws.remplace) return;
       joueurs.delete(ws);
-      engine.dispatch(ws.operateurId, { type: 'DECONNEXION' });
-      journal(`${ws.operateurId} déconnecté`);
+      if (arrete) return;
+      const session = sessions.get(ws.jeton);
+      if (!session || session.ws !== ws) return;
+      if (ws.depart) {
+        sessions.delete(ws.jeton);
+        engine.dispatch(ws.operateurId, { type: 'DECONNEXION' });
+        journal(`${ws.operateurId} déconnecté`);
+        return;
+      }
+      // Coupure : on garde le poste un moment, le joueur va sans doute revenir.
+      session.ws = null;
+      engine.dispatch(ws.operateurId, { type: 'PERTE_CONNEXION' });
+      session.minuteur = setTimeout(() => {
+        engine.dispatch(ws.operateurId, { type: 'DECONNEXION' });
+        journal(`${ws.operateurId} déconnecté`);
+      }, graceMs);
+      journal(`${ws.operateurId} : connexion perdue`);
     });
     ws.on('error', () => {});
   });
@@ -114,8 +157,10 @@ function demarrerServeur(engine, o = {}) {
         port: serveurHttp.address().port,
         joueurs: () => [...joueurs].map((ws) => ws.operateurId),
         fermer: () => new Promise((fin) => {
+          arrete = true;
           clearInterval(battement);
           clearTimeout(minuteur);
+          for (const x of sessions.values()) clearTimeout(x.minuteur);
           engine.off('change', surChangement);
           for (const ws of wss.clients) ws.terminate();
           wss.close(() => serveurHttp.close(() => fin()));

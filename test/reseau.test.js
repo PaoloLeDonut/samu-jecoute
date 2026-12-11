@@ -78,3 +78,32 @@ test('multijoueur : page de test dans un navigateur, erreurs compréhensibles', 
   // Port fermé : « aucune partie hébergée ».
   await assert.rejects(SessionReseau.connecter(`127.0.0.1:${serveur.port}`, { nom: 'X', prenom: 'Y', fonction: 'ARM' }), /aucune partie/);
 });
+
+test('multijoueur : reconnexion automatique sans perdre l\'appel en cours', async () => {
+  const engine = new GameEngine({ premierAppelMs: 1e12, premiereRotationMs: 1e12 });
+  const serveur = await demarrerServeur(engine, { port: 0, intervalleMs: 20, graceMs: 5000 });
+  const arm = await SessionReseau.connecter(`127.0.0.1:${serveur.port}`, { nom: 'Durand', prenom: 'Léa', fonction: 'ARM' }, 15000, { reessaiMs: 50 });
+  const reseau = [];
+  arm.on('reseau', (r) => reseau.push(r.etat));
+  try {
+    const id = arm.operateurId;
+    engine.genererAppel();
+    arm.dispatch({ type: 'APPEL_SUIVANT' });
+    await attendre(() => engine.state.operateurs[id].appelActifId);
+    const appelId = engine.state.operateurs[id].appelActifId;
+    // Coupure brutale du réseau (pas d'« au revoir »).
+    arm.ws.terminate();
+    await attendre(() => reseau.includes('retabli'));
+    assert.deepStrictEqual(reseau.slice(0, 1), ['perdu']);
+    assert.strictEqual(arm.operateurId, id, 'même opérateur après reconnexion');
+    assert.strictEqual(engine.state.operateurs[id].appelActifId, appelId, 'appel conservé');
+    assert.strictEqual(engine.trouverAppel(appelId).statut, 'prise_en_charge');
+    assert.strictEqual(Object.keys(engine.state.operateurs).filter((k) => k !== 'local').length, 1);
+    // Départ volontaire : l'appel est libéré tout de suite.
+    arm.fermer();
+    await attendre(() => engine.trouverAppel(appelId).statut !== 'prise_en_charge', 1000);
+  } finally {
+    arm.fermer();
+    await serveur.fermer();
+  }
+});

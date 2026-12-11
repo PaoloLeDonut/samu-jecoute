@@ -1,16 +1,18 @@
 // Outils communs aux deux fenêtres : horloge, formatage, abonnement à l'état.
-/* global saisieProgiciel, window, document */
+/* global saisieProgiciel, window, document, HORAIRES */
 
 const pad2 = (n) => String(n).padStart(2, '0');
+// Heure de jeu = heure réelle + décalage choisi par l'hôte (début de nuit…).
+let DECALAGE = 0;
 
 function formatHeure(ms, avecSecondes = false) {
-  const d = new Date(ms);
+  const d = new Date(ms + DECALAGE);
   const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   return avecSecondes ? `${hm}:${pad2(d.getSeconds())}` : hm;
 }
 
 function formatDate(ms) {
-  const d = new Date(ms);
+  const d = new Date(ms + DECALAGE);
   return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
@@ -33,6 +35,8 @@ const LIBELLES_STATUT_APPEL = {
   regulation: 'Attente RM',
   termine: 'Terminé',
 };
+/** Statut affiché d'un appel (un appel perdu : l'appelant a raccroché). */
+const libelleStatutAppel = (a) => (a.perdu ? 'Perdu (raccroché)' : LIBELLES_STATUT_APPEL[a.statut]);
 
 const LIBELLES_TYPE_APPEL = { initial: 'Appel initial', rappel: 'Rappel', contre_appel: 'Contre-appel' };
 
@@ -85,32 +89,88 @@ const estMR = (etat) => { const op = moi(etat); return !!op && op.fonction === '
 // ---- Clavier : son des touches et saisie « progiciel » ----
 
 let audioClavier = null;
-/** Petit clic de clavier mécanique (bruit blanc très court). */
-function sonTouche() {
+let sonsClavier = null;
+
+/**
+ * Sons de clavier mécanique, fabriqués une fois : l'enfoncement (clic de
+ * l'interrupteur, choc de la touche en butée, résonance du boîtier) et le
+ * relâchement, plus sourd et plus grave pour la barre d'espace et Entrée.
+ */
+function fabriquerSonsClavier(ctx) {
+  const sr = ctx.sampleRate;
+  const tampon = (dureeS, fn) => {
+    const b = ctx.createBuffer(1, Math.floor(sr * dureeS), sr);
+    const d = b.getChannelData(0);
+    let bas = 0;
+    let haut = 0;
+    let precedent = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr;
+      const bruit = Math.random() * 2 - 1;
+      bas += (bruit - bas) * 0.08; // bruit filtré (grave)
+      haut = bruit - precedent; // bruit dérivé (aigu, « clic »)
+      precedent = bruit;
+      d[i] = fn(t, bruit, bas, haut);
+    }
+    // Normalisation.
+    let max = 0;
+    for (let i = 0; i < d.length; i++) max = Math.max(max, Math.abs(d[i]));
+    if (max) for (let i = 0; i < d.length; i++) d[i] /= max;
+    return b;
+  };
+  const env = (t, debut, tau) => (t < debut ? 0 : Math.exp(-(t - debut) / tau));
+  const enfoncement = (grave) => {
+    const f = (grave ? 120 : 190) + Math.random() * 50; // résonance du boîtier
+    const choc = 0.006 + Math.random() * 0.004; // la touche touche le fond
+    return tampon(0.09, (t, bruit, bas, haut) => 0.5 * haut * env(t, 0, 0.0012)
+      + 0.9 * haut * env(t, choc, 0.0018)
+      + (grave ? 1.6 : 1.1) * bas * env(t, choc, grave ? 0.014 : 0.008)
+      + 0.45 * Math.sin(2 * Math.PI * f * t) * env(t, choc, grave ? 0.03 : 0.018)
+      + (grave ? 0.25 * bruit * env(t, choc + 0.012, 0.006) : 0)); // cliquetis du stabilisateur
+  };
+  const relachement = (grave) => tampon(0.05, (t, bruit, bas, haut) => 0.6 * haut * env(t, 0, 0.0015)
+    + 0.8 * bas * env(t, 0.001, grave ? 0.01 : 0.005)
+    + 0.25 * Math.sin(2 * Math.PI * (grave ? 140 : 230) * t) * env(t, 0.001, 0.012));
+  return {
+    bas: Array.from({ length: 6 }, () => enfoncement(false)),
+    haut: Array.from({ length: 4 }, () => relachement(false)),
+    basGrave: Array.from({ length: 3 }, () => enfoncement(true)),
+    hautGrave: Array.from({ length: 2 }, () => relachement(true)),
+  };
+}
+
+const TOUCHES_GRAVES = [' ', 'Enter', 'Backspace', 'Tab', 'Delete'];
+
+/** Joue un son de touche : `bas` (enfoncée) ou `haut` (relâchée). */
+function sonTouche(sens = 'bas', touche = '') {
   try {
     audioClavier = audioClavier || new AudioContext();
     const ctx = audioClavier;
-    const duree = 0.025;
-    const tampon = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duree), ctx.sampleRate);
-    const d = tampon.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+    sonsClavier = sonsClavier || fabriquerSonsClavier(ctx);
+    const grave = TOUCHES_GRAVES.includes(touche);
+    const liste = sonsClavier[`${sens}${grave ? 'Grave' : ''}`];
     const source = ctx.createBufferSource();
-    source.buffer = tampon;
-    source.playbackRate.value = 0.85 + Math.random() * 0.3;
+    source.buffer = liste[Math.floor(Math.random() * liste.length)];
+    source.playbackRate.value = 0.94 + Math.random() * 0.12;
     const filtre = ctx.createBiquadFilter();
-    filtre.type = 'bandpass';
-    filtre.frequency.value = 1800 + Math.random() * 1200;
+    filtre.type = 'lowpass';
+    filtre.frequency.value = 5500 + Math.random() * 2500;
     const gain = ctx.createGain();
-    gain.gain.value = 0.35;
+    gain.gain.value = (sens === 'bas' ? 0.32 : 0.13) * (grave ? 1.2 : 1) * (0.85 + Math.random() * 0.3);
     source.connect(filtre).connect(gain).connect(ctx.destination);
     source.start();
   } catch {
     // pas de son disponible : tant pis
   }
 }
+const MODIFICATEURS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'];
 document.addEventListener('keydown', (e) => {
-  if (e.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
-  sonTouche();
+  if (e.repeat || MODIFICATEURS.includes(e.key)) return;
+  sonTouche('bas', e.key);
+}, true);
+document.addEventListener('keyup', (e) => {
+  if (MODIFICATEURS.includes(e.key)) return;
+  sonTouche('haut', e.key);
 }, true);
 
 /** Champs où l'on tape du texte (pas les mots de passe ni les nombres). */
@@ -160,7 +220,9 @@ function abonner(rendu) {
   let dernier = null;
   const appliquer = (etat, evenement) => {
     dernier = etat;
+    DECALAGE = (etat.horloge && etat.horloge.decalageMs) || 0;
     majBarreTitre(etat);
+    majContexte(etat);
     majNotifications(etat);
     majSessionHote(etat);
     if (REF) rendu(etat, evenement || null);
@@ -177,6 +239,47 @@ function abonner(rendu) {
     if (dernier) majSessionHote(dernier);
   });
   setInterval(() => dernier && REF && rendu(dernier, null), 1000);
+  if (window.samu.onReseau) window.samu.onReseau(majReseau);
+}
+
+/** Jour ou nuit, météo (les hélicoptères ne volent pas toujours). */
+function majContexte(etat) {
+  const barre = document.querySelector('.barre-titre');
+  if (!barre || !etat.meteo) return;
+  let el = barre.querySelector('.contexte-jeu');
+  if (!el) {
+    el = document.createElement('span');
+    el.className = 'contexte-jeu';
+    barre.insertBefore(el, barre.querySelector('.horloge'));
+  }
+  const texte = `${etat.nuit ? '☾ NUIT' : '☀ JOUR'} — ${etat.meteo.label}${etat.meteo.vol && !etat.nuit ? '' : ' — HÉLICOS AU SOL'}`;
+  if (el.textContent !== texte) el.textContent = texte;
+  el.classList.toggle('nuit', !!etat.nuit);
+  el.classList.toggle('alerte-meteo', !etat.meteo.vol);
+  el.title = etat.nuit ? 'Nuit : les hélicoptères ne volent pas, le médecin traitant et SOS Médecins sont moins joignables.'
+    : etat.meteo.vol ? 'Hélicoptères disponibles' : 'Mauvais temps : hélicoptères au sol';
+  document.body.classList.toggle('nuit', !!etat.nuit);
+}
+
+/** Bandeau « connexion perdue, reconnexion… » (partie en réseau). */
+function majReseau(r) {
+  let el = document.querySelector('.bandeau-reseau');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'bandeau-reseau';
+    document.body.appendChild(el);
+  }
+  clearTimeout(majReseau.minuteur);
+  if (r.etat === 'retabli') {
+    el.textContent = 'Connexion à l\'hôte rétablie.';
+    el.classList.add('retabli');
+    majReseau.minuteur = setTimeout(() => { el.hidden = true; }, 3000);
+  } else {
+    el.hidden = false;
+    el.classList.remove('retabli');
+    const s = Math.round((r.tentativeDepuisMs || 0) / 1000);
+    el.textContent = `Connexion à l'hôte perdue — reconnexion en cours${s ? ` (${s} s)` : ''}… Votre poste, votre appel et vos dossiers sont conservés.`;
+  }
 }
 
 // ---- Géographie (mêmes calculs que le moteur, pour l'affichage) ----
@@ -228,7 +331,7 @@ function htmlDialogue(lignes) {
     const h = `<span class="horodatage">[${formatHeure(l.a, true)}]</span>`;
     return l.qui === 'SYSTEME'
       ? `<p class="ligne systeme">${h} *** ${echapper(l.texte)} ***</p>`
-      : `<p class="ligne ${l.qui.toLowerCase()}">${h} <b>${l.qui} :</b> ${echapper(l.texte)}</p>`;
+      : `<p class="ligne ${l.qui.toLowerCase()} ${l.urgent ? 'urgent' : ''}">${h} <b>${l.qui} :</b> ${echapper(l.texte)}</p>`;
   }).join('');
 }
 
@@ -273,6 +376,13 @@ function htmlOrientation(d, vehicules) {
 function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) {
   const blocs = [];
   for (const d of dossiers) {
+    if (d.novi && (tous || !d.novi.termineA)) blocs.push(htmlNovi(d, etat, avecDossier));
+    if (d.effecteur && ['en_route', 'sur_place'].includes(d.effecteur.statut)) {
+      const e = d.effecteur;
+      blocs.push(`<div class="bilan effecteur-en-cours">
+        <div class="entete-bilan"><span>${echapper(e.nom)} — ${e.statut === 'en_route' ? `visite à domicile, arrivée vers ${formatHeure(e.arriveeA)}` : 'sur place, examen en cours'}</span>
+        ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div></div>`);
+    }
     const aOrienter = etat.vehicules.filter((v) => v.dossierId === d.id && ['bilan', 'sur_place'].includes(v.statut));
     const bilans = d.bilans.filter((b) => tous || !b.traite).slice().reverse();
     // Une seule décision d'orientation par dossier, sous le dernier bilan
@@ -291,11 +401,13 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
     }
     for (const b of bilans) {
       const flash = b.type === 'flash';
-      blocs.push(`<div class="bilan ${flash ? 'flash' : ''} ${b.niveau || ''} ${b.traite ? 'traite' : ''}">
+      const titre = { flash: 'BILAN FLASH', complet: 'BILAN COMPLET', novi: 'BILAN DE RECONNAISSANCE', effecteur: 'VISITE MÉDICALE' }[b.type] || 'BILAN';
+      blocs.push(`<div class="bilan ${flash ? 'flash' : ''} ${b.type === 'novi' ? 'flash bilan-novi' : ''} ${b.niveau || ''} ${b.traite ? 'traite' : ''}">
         <div class="entete-bilan">
-          <span>${formatHeure(b.a, true)} — BILAN ${flash ? 'FLASH' : 'COMPLET'} — ${echapper(b.vehicule)}${b.niveau === 'medical' ? ' (médical)' : b.niveau === 'infirmier' ? ' (infirmier)' : ''}</span>
+          <span>${formatHeure(b.a, true)} — ${titre} — ${echapper(b.vehicule)}${b.niveau === 'medical' && b.type !== 'effecteur' ? ' (médical)' : b.niveau === 'infirmier' ? ' (infirmier)' : ''}</span>
           ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}
           ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort SMUR</button>` : ''}
+          ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
         <div class="texte-bilan">${echapper(b.texte)}</div>
         ${flash && !b.traite ? '<div class="consigne-bilan"><b>Demande de renfort SMUR :</b> engagez un VLM, une AR ou un VLSM (le bilan disparaîtra et c\'est l\'équipe médicale qui demandera l\'orientation), ou refusez le renfort.</div>' : ''}
@@ -313,7 +425,13 @@ function majHTMLOrientation(el, html) {
     const c = o.querySelector('[data-smur-transporte]');
     return [o.dataset.orientation, { hopital: o.querySelector('select').value, smur: c ? c.checked : null }];
   }));
+  // Listes du tableau NOVI (moyen, accompagnant, hôpital de chaque victime).
+  const garder = new Map([...el.querySelectorAll('select[data-garder]')].map((x) => [x.dataset.garder, x.value]));
   majHTML(el, html);
+  el.querySelectorAll('select[data-garder]').forEach((x) => {
+    const v = garder.get(x.dataset.garder);
+    if (v && [...x.options].some((o) => o.value === v)) x.value = v;
+  });
   el.querySelectorAll('[data-orientation]').forEach((o) => {
     const val = choix.get(o.dataset.orientation);
     if (!val) return;
@@ -344,7 +462,101 @@ function gererClicBilan(b) {
     window.samu.dispatch({ type: 'REFUSER_SMUR', dossierId: b.dataset.dossierBilan, bilanId: b.dataset.acquitter });
     return true;
   }
+  if (b.dataset.trier) {
+    window.samu.dispatch({ type: 'TRIER_VICTIME', dossierId: b.dataset.dossierNovi, victimeId: b.dataset.victime, categorie: b.dataset.trier });
+    return true;
+  }
+  if (b.dataset.evacuer || b.dataset.laisserVictime) {
+    const ligne = b.closest('[data-ligne-victime]');
+    const val = (k) => { const x = ligne && ligne.querySelector(`[data-champ="${k}"]`); return x ? x.value : ''; };
+    window.samu.dispatch({
+      type: 'EVACUER_VICTIME',
+      dossierId: b.dataset.dossierNovi,
+      victimeId: b.dataset.victime,
+      vehiculeId: b.dataset.evacuer ? val('vehicule') : null,
+      accompagnantId: b.dataset.evacuer ? val('accompagnant') || null : null,
+      hopitalId: b.dataset.evacuer ? val('hopital') : null,
+    });
+    return true;
+  }
+  if (b.dataset.decision) {
+    window.samu.dispatch({ type: 'DECISION_MEDICALE', decision: b.dataset.decision, dossierId: b.dataset.dossierCible });
+    return true;
+  }
   return gererClicPartenaires(b);
+}
+
+// ---- Plan NOVI : tableau des victimes ----
+
+const LIBELLES_TRI = { UA: 'UA', UR: 'UR', IMP: 'Impl.', DCD: 'DCD' };
+const TITRES_TRI = {
+  UA: 'Urgence absolue : à évacuer en priorité, médicalisée', UR: 'Urgence relative : évacuation différée',
+  IMP: 'Impliqué : indemne, pas d\'évacuation sanitaire', DCD: 'Décédé',
+};
+
+/** Tableau des victimes d'un afflux : tri et évacuation une par une. */
+function htmlNovi(d, etat, avecDossier) {
+  const n = d.novi;
+  const lien = avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : '';
+  const etatPlan = n.declareA ? `Plan NOVI déclenché à ${formatHeure(n.declareA)}${n.pmaPret ? ' — PMA opérationnel' : n.pmaA ? ' — PMA en cours de montage' : ''}`
+    : 'Plan NOVI non déclenché';
+  if (!n.reconnaissanceA) {
+    return `<div class="bilan novi"><div class="entete-bilan"><span>AFFLUX DE VICTIMES — ${echapper(n.titre.split(' — ')[0])} — ${etatPlan}</span>${lien}</div>
+      <div class="texte-bilan">Nombre de victimes inconnu : en attente du premier moyen sur place. Engagez plusieurs moyens et déclenchez le plan NOVI si besoin.</div></div>`;
+  }
+  const surPlace = etat.vehicules.filter((v) => v.dossierId === d.id && ['sur_place', 'bilan'].includes(v.statut));
+  const transports = surPlace.filter((v) => REF.typesMoyens[v.type].transporte);
+  const accompagnants = surPlace.filter((v) => !REF.typesMoyens[v.type].transporte && (REF.typesMoyens[v.type].medicalise || v.type === 'VLSM'));
+  const hopitaux = d.localisation ? hopitauxProches(d.localisation).slice(0, 10) : [];
+  const optHop = hopitaux.map(({ h, km }) => `<option value="${h.id}">${echapper(h.court)} — ${km.toFixed(0)} km</option>`).join('');
+  const optTransport = transports.map((v) => `<option value="${v.id}">${echapper(v.nom)}${REF.typesMoyens[v.type].medicalise ? ' (médicalisé)' : ''}</option>`).join('');
+  const optAcc = `<option value="">sans accompagnant</option>${accompagnants.map((v) => `<option value="${v.id}">+ ${echapper(v.nom)}</option>`).join('')}`;
+  const restantes = n.victimes.filter((x) => x.statut === 'sur_place').length;
+  const lignes = n.victimes.map((x) => {
+    const tri = CATEGORIES_TRI.map((c) => `<button type="button" class="btn btn-petit btn-tri tri-${c} ${x.tri === c ? 'actif' : ''}"
+      data-trier="${c}" data-victime="${x.id}" data-dossier-novi="${d.id}" title="${TITRES_TRI[c]}" ${x.statut === 'sur_place' ? '' : 'disabled'}>${LIBELLES_TRI[c]}</button>`).join('');
+    let action;
+    if (x.statut === 'sur_place') {
+      action = `<select data-champ="vehicule" data-garder="${d.id}-${x.id}-v" ${optTransport ? '' : 'disabled'}>${optTransport || '<option value="">aucun moyen de transport sur place</option>'}</select>
+        <select data-champ="accompagnant" data-garder="${d.id}-${x.id}-a">${optAcc}</select>
+        <select data-champ="hopital" data-garder="${d.id}-${x.id}-h">${optHop}</select>
+        <button type="button" class="btn btn-petit" data-evacuer="1" data-victime="${x.id}" data-dossier-novi="${d.id}" ${optTransport && x.tri ? '' : 'disabled'}>Évacuer</button>
+        <button type="button" class="btn btn-petit" data-laisser-victime="1" data-victime="${x.id}" data-dossier-novi="${d.id}" ${x.tri ? '' : 'disabled'}
+          title="Impliqué laissé sur place, ou décès constaté">${x.tri === 'DCD' ? 'Constater' : 'Laisser'}</button>`;
+    } else {
+      action = {
+        evacuee: `Évacuée : ${echapper(x.vehicule)} → ${echapper(x.hopital)}`,
+        laisse: 'Laissée sur place',
+        decede: x.evitable ? '<b class="rouge">Décédée faute d\'évacuation</b>' : 'Décès constaté',
+      }[x.statut];
+    }
+    return `<tr data-ligne-victime="${x.id}" class="${x.statut !== 'sur_place' ? 'grise' : ''}">
+      <td class="mono">${x.id}</td><td class="desc-victime">${echapper(x.desc)}</td><td class="tri">${tri}</td><td class="action-victime">${action}</td></tr>`;
+  }).join('');
+  const ev = n.evaluation;
+  const bilanFin = ev ? `<div class="suite-bilan">Bilan : tri correct ${ev.bienTriees}/${ev.victimes}, ${ev.deces} décès évitable(s), ${ev.uaSansMedical} UA sans médicalisation, ${ev.declare ? `plan déclenché après ${ev.delaiDeclarationMin} min` : 'plan NOVI jamais déclenché'}.</div>` : '';
+  return `<div class="bilan novi">
+    <div class="entete-bilan"><span>PLAN NOVI — ${echapper(n.titre)} — ${etatPlan} — ${restantes} victime(s) à prendre en charge</span>${lien}</div>
+    <table class="table table-novi"><tbody>${lignes}</tbody></table>${bilanFin}
+  </div>`;
+}
+const CATEGORIES_TRI = ['UA', 'UR', 'IMP', 'DCD'];
+
+// ---- Décision médicale sans moyen (médecin régulateur) ----
+
+/** Boutons de décision du médecin régulateur : conseil, effecteurs libéraux. */
+function htmlDecisions(d, etat, actif) {
+  if (!estMR(etat) || typeof HORAIRES === 'undefined') return '';
+  const date = new Date(Date.now() + DECALAGE);
+  const commune = d ? ((d.localisation && d.localisation.commune) || d.circonstances.commune || '') : '';
+  const ok = !!d && actif && d.statut !== 'termine';
+  const boutons = Object.entries(HORAIRES.EFFECTEURS).map(([type, e]) => {
+    const disp = HORAIRES.disponibilite(type, date, commune);
+    const choisi = d && d.decision && d.decision.type === type;
+    return `<button type="button" class="btn btn-petit btn-decision ${choisi ? 'fait' : ''} ${disp.ouvert ? '' : 'ferme'}" data-decision="${type}"
+      ${d ? `data-dossier-cible="${d.id}"` : ''} ${ok && disp.ouvert ? '' : 'disabled'} title="${echapper(`${e.label}${disp.raison ? ` — ${disp.raison}` : ''}`)}">${echapper(e.court)}</button>`;
+  }).join('');
+  return `<span class="titre-decisions">DÉCISION MÉDICALE :</span>${boutons}`;
 }
 
 const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI'];
@@ -372,7 +584,9 @@ function htmlPartenaires(d, actif = true) {
   const c = d && d.citoyens;
   return `${bouton('FDO', 'PN/GN', p.FDO)}${bouton('SP', 'SP', p.SP)}
     <button type="button" class="btn btn-partenaire btn-citoyens ${c ? `fait ${c.statut}` : ''}" data-citoyens ${d ? `data-dossier-cible="${d.id}"` : ''}
-      ${ok && !c ? '' : 'disabled'} title="Alerter les citoyens sauveteurs proches (application SAUV Life / Staying Alive) : utile en cas d'arrêt cardiaque">${c ? ETATS_CITOYENS[c.statut] : 'Alerter SAUV Life'}</button>`;
+      ${ok && !c ? '' : 'disabled'} title="Alerter les citoyens sauveteurs proches (application SAUV Life / Staying Alive) : utile en cas d'arrêt cardiaque">${c ? ETATS_CITOYENS[c.statut] : 'Alerter SAUV Life'}</button>
+    <button type="button" class="btn btn-partenaire btn-novi ${d && d.noviDeclareA ? 'fait' : ''}" data-novi ${d ? `data-dossier-cible="${d.id}"` : ''}
+      ${ok && !(d && d.noviDeclareA) ? '' : 'disabled'} title="Déclencher le plan NOVI (nombreuses victimes) : DSM, PMA, alerte des hôpitaux">${d && d.noviDeclareA ? 'NOVI ✔' : 'Plan NOVI'}</button>`;
 }
 
 function gererClicPartenaires(b) {
@@ -382,6 +596,14 @@ function gererClicPartenaires(b) {
   }
   if (b.dataset.citoyens !== undefined) {
     window.samu.dispatch({ type: 'ALERTER_CITOYENS', dossierId: b.dataset.dossierCible });
+    return true;
+  }
+  if (b.dataset.novi !== undefined) {
+    window.samu.dispatch({ type: 'DECLENCHER_NOVI', dossierId: b.dataset.dossierCible });
+    return true;
+  }
+  if (b.dataset.decision) {
+    window.samu.dispatch({ type: 'DECISION_MEDICALE', decision: b.dataset.decision, dossierId: b.dataset.dossierCible });
     return true;
   }
   return false;
@@ -403,6 +625,9 @@ const SONS_NOTIF = {
   demande: { onde: 'square', notes: [[880, 0, 0.12], [660, 0.16, 0.2]], volume: 0.05 },
   citoyen: { onde: 'sine', notes: [[740, 0, 0.12], [988, 0.13, 0.12], [740, 0.26, 0.2]], volume: 0.1 },
   cloture: { onde: 'sine', notes: [[440, 0, 0.2], [330, 0.2, 0.3]], volume: 0.07 },
+  perdu: { onde: 'sawtooth', notes: [[392, 0, 0.18], [311, 0.2, 0.35]], volume: 0.06 },
+  novi: { onde: 'square', notes: [[988, 0, 0.12], [740, 0.14, 0.12], [988, 0.28, 0.12], [740, 0.42, 0.12], [988, 0.56, 0.25]], volume: 0.06 },
+  meteo: { onde: 'triangle', notes: [[330, 0, 0.3], [262, 0.3, 0.4]], volume: 0.08 },
 };
 
 function jouerNotif(type) {
@@ -431,6 +656,7 @@ function jouerNotif(type) {
 const TITRES_NOTIF = {
   smur: 'SMUR SUR PLACE', arrivee: 'SUR PLACE', bilan_flash: 'BILAN FLASH', bilan: 'BILAN', hopital: 'ARRIVÉE HÔPITAL',
   regulation: 'À RÉGULER', partenaire: 'PARTENAIRE', demande: 'DEMANDE', citoyen: 'SAUV LIFE', cloture: 'CLÔTURE',
+  perdu: 'APPEL PERDU', novi: 'PLAN NOVI', meteo: 'MÉTÉO',
 };
 
 /** Affiche les nouvelles notifications (et les sonne dans la fenêtre principale). */
@@ -492,7 +718,15 @@ function initSessionHote() {
     <label>Arrivée des appels
       <select data-rythme>${RYTHMES.map(([r, l]) => `<option value="${r}">${l} (×${r})</option>`).join('')}</select></label>
     <label><input type="checkbox" data-pause> Mettre les appels en pause</label>
+    <label>Heure de jeu
+      <select data-heure><option value="">— inchangée —</option><option value="reelle">Heure réelle</option>
+      ${[8, 12, 17, 20, 22, 0, 3, 6].map((h) => `<option value="${h}">Commencer à ${pad2(h)} h 00${h >= 21 || h < 7 ? ' (nuit)' : ''}</option>`).join('')}</select></label>
+    <label>Météo
+      <select data-meteo><option value="">— inchangée —</option><option value="clair">Temps clair</option>
+      <option value="orage">Orages (hélicos au sol)</option><option value="brouillard">Brouillard (hélicos au sol)</option>
+      <option value="vent">Vent violent (hélicos au sol)</option></select></label>
     <button type="button" class="btn btn-petit" data-appel-immediat>Faire sonner un appel maintenant</button>
+    <button type="button" class="btn btn-petit" data-novi-immediat title="Accident de car, incendie d'immeuble, intoxication collective…">Déclencher un afflux de victimes (NOVI)</button>
     <div class="info-hote"></div>`;
   document.body.appendChild(panneau);
   entree.addEventListener('click', () => {
@@ -508,6 +742,17 @@ function initSessionHote() {
     window.samu.dispatch({ type: 'REGLER_SESSION', pause: e.target.checked });
   });
   panneau.querySelector('[data-appel-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_APPEL' }));
+  panneau.querySelector('[data-novi-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_NOVI' }));
+  panneau.querySelector('[data-heure]').addEventListener('change', (e) => {
+    if (e.target.value === '') return;
+    window.samu.dispatch({ type: 'REGLER_SESSION', heureDebut: e.target.value === 'reelle' ? 'reelle' : Number(e.target.value) });
+    e.target.value = '';
+  });
+  panneau.querySelector('[data-meteo]').addEventListener('change', (e) => {
+    if (e.target.value === '') return;
+    window.samu.dispatch({ type: 'REGLER_SESSION', meteo: e.target.value });
+    e.target.value = '';
+  });
   document.addEventListener('pointerdown', (e) => {
     if (!panneau.hidden && !e.target.closest('.panneau-hote') && !e.target.closest('.menu-hote')) panneau.hidden = true;
   });

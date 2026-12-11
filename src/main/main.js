@@ -124,8 +124,13 @@ async function demarrer(choix) {
   try {
     if (choix.mode === 'rejoindre') {
       session = await SessionReseau.connecter(choix.adresse, { ...identite, motDePasse: choix.motDePasse || '' });
+      // Coupure : reconnexion automatique (bandeau dans les fenêtres) ;
+      // on n'abandonne qu'après plusieurs minutes sans réponse de l'hôte.
+      session.on('reseau', (r) => {
+        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('jeu:reseau', r);
+      });
       session.on('deconnecte', () => {
-        dialog.showMessageBoxSync({ type: 'warning', title: 'REGUL15', message: 'La connexion au serveur de jeu a été perdue.' });
+        dialog.showMessageBoxSync({ type: 'warning', title: 'REGUL15', message: 'La connexion au serveur de jeu a été perdue et n\'a pas pu être rétablie.' });
         app.quit();
       });
       infos = { mode: 'rejoindre', adresse: choix.adresse };

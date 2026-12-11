@@ -3,7 +3,7 @@
 // éditer ; contre-appel, clôture et réouverture.
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
-   htmlBilans, majHTMLOrientation, gererClicBilan, delaiArriveeMs, STATUTS_ENGAGEABLES,
+   htmlBilans, majHTMLOrientation, gererClicBilan, htmlDecisions, estMR, libelleStatutAppel, delaiArriveeMs, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL,
    htmlPartenaires, gererClicPartenaires */
 
@@ -54,9 +54,13 @@ $('moyens').addEventListener('click', (e) => {
   const b = e.target.closest('[data-liberer]');
   if (b) envoyer({ type: 'LIBERER_MOYEN', vehiculeId: b.dataset.liberer });
 });
-$('bilans').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
+$('bilans').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button:not(:disabled)');
   if (b) gererClicBilan(b);
+});
+$('decisions').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button:not(:disabled)');
+  if (b) gererClicPartenaires(b);
 });
 $('partenaires').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
@@ -113,6 +117,8 @@ function rendu(nouvelEtat) {
   $('btn-cloturer').disabled = termine || !!appel;
   $('btn-reouvrir').disabled = !termine;
   majHTML($('partenaires'), htmlPartenaires(dossier, !termine));
+  $('decisions').hidden = !estMR(etat);
+  majHTML($('decisions'), htmlDecisions(dossier, etat, !termine));
 
   // Fiche : suit l'état tant qu'on n'est pas en train de la modifier.
   if (!enEdition) formulaire.remplir(dossier);
@@ -143,7 +149,7 @@ function renduAppels(dossier) {
   const el = $('appels');
   el.innerHTML = appels.map((a) => `
     <div class="entete-appel">${LIBELLES_TYPE_APPEL[a.type]} — ${echapper(a.telephone)} — reçu à ${formatHeure(a.recuA, true)}
-      — <i>${LIBELLES_STATUT_APPEL[a.statut]}</i></div>
+      — <i>${libelleStatutAppel(a)}</i></div>
     ${htmlDialogue(a.dialogue)}`).join('');
   el.scrollTop = el.scrollHeight;
 }

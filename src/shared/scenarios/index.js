@@ -22,6 +22,9 @@ const SCENARIOS = [
   ...require('./familles/divers'),
   ...require('./familles/transferts'),
   ...require('./familles/appels-pro'),
+  ...require('./familles/lignes'),
+  ...require('./familles/nuit'),
+  ...require('./familles/novi'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.
@@ -42,16 +45,36 @@ function trouverVariante(scenario, varianteId) {
   return (scenario && scenario.variantes.find((v) => v.id === varianteId)) || null;
 }
 
+// Moment de la journée où un scénario est plus fréquent (en plus du champ
+// `moment` des scénarios) : la nuit, alcool, psychiatrie, personnes âgées
+// seules ; le jour, travail, sport, transferts programmés.
+const MOMENTS = {
+  nuit: ['alcool', 'drogue', 'suicide', 'agitation', 'peur-mourir', 'confusion-agee', 'chute-personne-agee',
+    'voisin-ne-repond-pas', 'agression', 'medecin-garde', 'nourrisson-pleure', 'bebe-fievre', 'dyspnee-agee', 'appel-police'],
+  jour: ['accident-travail', 'agricole', 'accident-sport', 'randonnee', 'canicule', 'materiel-medical', 'transfert-simple',
+    'transfert-pedia', 'teleassistance', 'chute-hauteur', 'noyade'],
+};
+const momentDe = (s) => s.moment || (MOMENTS.nuit.includes(s.id) ? 'nuit' : MOMENTS.jour.includes(s.id) ? 'jour' : null);
+
+/** Poids d'un scénario au tirage selon le moment (jour ou nuit). */
+function poidsScenario(s, nuit) {
+  if (s.rare) return 0;
+  const m = momentDe(s);
+  if (nuit) return m === 'nuit' ? 3 : m === 'jour' ? 0.25 : 1;
+  return m === 'nuit' ? 0.6 : m === 'jour' ? 1.5 : 1;
+}
+
 /**
  * Tire au sort un scénario et une de ses variantes, en évitant les
- * scénarios tirés récemment (`recents` : liste d'ids).
+ * scénarios tirés récemment (`recents` : liste d'ids) ; la nuit, les
+ * appels de nuit sortent plus souvent.
  */
-function tirerScenario(random = Math.random, recents = []) {
-  let scenario = null;
-  for (let essai = 0; essai < 8; essai++) {
-    scenario = SCENARIOS[Math.floor(random() * SCENARIOS.length)];
-    if (!recents.includes(scenario.id)) break;
-  }
+function tirerScenario(random = Math.random, recents = [], { nuit = false } = {}) {
+  const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsScenario(s, nuit) > 0);
+  const liste = candidats.length ? candidats : SCENARIOS.filter((s) => !s.rare);
+  const total = liste.reduce((t, s) => t + poidsScenario(s, nuit), 0);
+  let r = random() * total;
+  const scenario = liste.find((s) => (r -= poidsScenario(s, nuit)) < 0) || liste[liste.length - 1];
   const variante = scenario.variantes[Math.floor(random() * scenario.variantes.length)];
   return { scenario, variante };
 }
@@ -95,9 +118,22 @@ function clinique(scenarioId, varianteId) {
   return (v && v.clinique) || null;
 }
 
+const degradation = require('./degradation');
+/**
+ * Bloc clinique qui décrit cet état : celui de la variante, ou le bloc
+ * générique d'aggravation brutale (états « gen_… »).
+ */
+function blocDe(scenarioId, varianteId, etat) {
+  if (degradation.estGenerique(etat)) {
+    const s = trouverScenario(scenarioId);
+    return degradation.blocGenerique(sexeVictime(s, trouverVariante(s, varianteId)));
+  }
+  return clinique(scenarioId, varianteId);
+}
+
 /** Description d'un état clinique de la variante ({} si aucun). */
 function etatClinique(scenarioId, varianteId, etat) {
-  const c = clinique(scenarioId, varianteId);
+  const c = blocDe(scenarioId, varianteId, etat);
   return (c && etat && c.etats[etat]) || {};
 }
 
@@ -169,7 +205,7 @@ function reponseContreAppel(scenarioId, varianteId, etat = null) {
 function effetConsigne(scenarioId, varianteId, etat, consigneId) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
-  const c = clinique(scenarioId, varianteId);
+  const c = blocDe(scenarioId, varianteId, etat);
   const regle = c && c.regles.find((r) => r.de === etat && r.consigne === consigneId);
   if (regle) return { texte: regle.reponse || null, vers: regle.vers || null };
   const e = etatClinique(scenarioId, varianteId, etat);
@@ -194,7 +230,7 @@ const PROTESTATIONS = {
 
 /** Règle d'aggravation déclenchée après `ecouleS` secondes dans l'état. */
 function regleTemporelle(scenarioId, varianteId, etat, ecouleS) {
-  const c = clinique(scenarioId, varianteId);
+  const c = blocDe(scenarioId, varianteId, etat);
   return (c && c.regles.find((r) => r.de === etat && r.apresS != null && ecouleS >= r.apresS)) || null;
 }
 
@@ -221,6 +257,7 @@ module.exports = {
   trouverScenario,
   trouverVariante,
   tirerScenario,
+  momentDe,
   precisions,
   pitch,
   clinique,
@@ -229,6 +266,7 @@ module.exports = {
   reponseBrute,
   profilVictime,
   reponseContreAppel,
+  sexeVictime,
   effetConsigne,
   regleTemporelle,
   estGrave,

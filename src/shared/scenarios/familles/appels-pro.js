@@ -56,6 +56,8 @@ module.exports = [
     patient: { sexe: 'H', age: 'Il a 55 ans.', nom: 'Monsieur Didier Bousquet.' },
     lieu: { type: 'domicile', acces: 'Le VSAV est garé devant.' },
     soignant: true,
+    ligne: 'CODIS',
+    surPlace: 'VSAV',
     deja: ['SP'],
     reponses: {
       aupres: 'Oui, je suis à côté de la victime.',
@@ -98,6 +100,7 @@ module.exports = [
     patient: { sexe: 'H', age: 'Il a 30 ans environ.', inconnu: true },
     lieu: { type: 'rue', acces: 'Le véhicule de police est garé devant.' },
     soignant: true,
+    ligne: 'POLICE',
     deja: ['FDO'],
     reponses: { danger: 'Non, on maîtrise la situation.', autres_secours: 'Non, on vous appelle d\'abord.', entourage: 'Mes collègues sont là.' },
     variantes: [

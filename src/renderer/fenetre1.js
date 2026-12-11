@@ -2,7 +2,7 @@
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
-   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires */
+   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -41,6 +41,10 @@ ui.attente.addEventListener('click', () => envoyer({ type: 'METTRE_EN_ATTENTE' }
 ui.rm.addEventListener('click', () => envoyer({ type: 'TRANSFERER_RM' }));
 ui.raccrocher.addEventListener('click', () => envoyer({ type: 'RACCROCHER' }));
 $('partenaires').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button:not(:disabled)');
+  if (b) gererClicPartenaires(b);
+});
+$('decisions').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
   if (b) gererClicPartenaires(b);
 });
@@ -111,14 +115,18 @@ function appelEnCours() {
   return op ? etat.appels.find((a) => a.id === op.appelActifId) : null;
 }
 
-function rendu(nouvelEtat) {
+function rendu(nouvelEtat, evenement) {
   etat = nouvelEtat;
   if (!formulaire) initialiser();
   const appel = appelEnCours();
   const dossier = appel && etat.dossiers.find((d) => d.id === appel.dossierId);
+  // L'appelant crie une aggravation : alarme.
+  if (evenement && evenement.type === 'INTERRUPTION' && appel && evenement.appelId === appel.id) alarme();
 
   renduBarre(appel);
   majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel));
+  $('decisions').hidden = !estMR(etat);
+  majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
   renduDialogue(appel);
   renduFormulaire(dossier);
   renduMoyens(dossier);
@@ -154,18 +162,22 @@ function renduBarre(appel) {
   const n = entrants.length;
   ui.suivant.hidden = mr;
   ui.rm.hidden = mr;
-  ui.compteur.textContent = mr
+  // Lignes partenaires (CODIS, police) : signalées à part.
+  const lignes = [...new Set(entrants.filter((a) => a.ligne).map((a) => a.ligne))];
+  ui.compteur.textContent = (mr
     ? `${n} APPEL${n > 1 ? 'S' : ''} À RÉGULER`
-    : `${n} APPEL${n > 1 ? 'S' : ''} EN ATTENTE`;
+    : `${n} APPEL${n > 1 ? 'S' : ''} EN ATTENTE`) + (lignes.length ? ` — LIGNE ${lignes.join(' + ')}` : '');
   ui.compteur.classList.toggle('sonne', n > 0);
+  ui.compteur.classList.toggle('ligne-partenaire', lignes.length > 0);
   ui.suivant.disabled = !!appel || n === 0;
   ui.attente.disabled = !appel;
   ui.rm.disabled = !appel;
   ui.raccrocher.disabled = !appel;
 
-  const plusRecent = entrants.reduce((m, a) => Math.max(m, a.transfereRmA || a.recuA), 0);
+  const recent = entrants.reduce((m, a) => ((a.transfereRmA || a.recuA) > ((m && (m.transfereRmA || m.recuA)) || 0) ? a : m), null);
+  const plusRecent = recent ? recent.transfereRmA || recent.recuA : 0;
   if (plusRecent > dernierAppelEntrant) {
-    sonnerie();
+    sonnerie(!!recent.ligne);
     dernierAppelEntrant = plusRecent;
   }
 }
@@ -211,7 +223,8 @@ function renduDialogue(appel) {
     }
     return;
   }
-  const type = appel.type === 'contre_appel' ? 'CONTRE-APPEL — ' : '';
+  const type = (appel.type === 'contre_appel' ? 'CONTRE-APPEL — ' : appel.type === 'rappel' ? 'RAPPEL — ' : '')
+    + (appel.ligne ? `LIGNE ${appel.ligne} — ` : '');
   ui.infoAppel.textContent = `— ${type}${appel.telephone} — ${formatDuree(Date.now() - appel.decrocheA)}`;
   if (appel.dialogue.length === nbLignesDialogue && ui.dialogue.dataset.appel === appel.id) return;
   ui.dialogue.dataset.appel = appel.id;
@@ -262,6 +275,7 @@ function renduMoyens(dossier) {
   majHTML(ui.moyens, lignes.slice(0, 150).map(({ v, ici, engageable, delai, km }) => {
     let action = '';
     let statut = LIBELLES_STATUT_VEHICULE[v.statut];
+    if (v.raison && v.statut === 'indisponible') statut += ` (${v.raison.split(' :')[0].split(',')[0].toUpperCase()})`;
     let arrivee = delai != null ? `${Math.round(delai / 60000)} min` : '';
     if (ici) {
       action = `<button class="btn btn-petit" data-liberer="${v.id}" title="Désengager le moyen">Désengager</button>`;
@@ -274,7 +288,7 @@ function renduMoyens(dossier) {
     return `<tr data-vehicule="${v.id}" class="cliquable ${ici ? 'selection' : ''} ${!engageable && !ici ? 'grise' : ''}">
       <td title="${echapper(v.type)}">${echapper(v.nom)}</td>
       <td class="base" title="${echapper(v.base)}">${echapper(v.base)}</td>
-      <td><span class="statut-vehicule ${v.statut}">${statut}</span></td>
+      <td><span class="statut-vehicule ${v.statut}" title="${echapper(v.raison || '')}">${statut}</span></td>
       <td class="eta">${km != null && Number.isFinite(km) ? `${km < 10 ? km.toFixed(1) : Math.round(km)} km` : ''}</td>
       <td class="eta">${arrivee}</td>
       <td class="cellule-action">${action}</td>
@@ -285,15 +299,16 @@ function renduMoyens(dossier) {
 // ---- Son ---------------------------------------------------------------
 
 let audio = null;
-function sonnerie() {
+/** Sonnerie d'appel entrant (plus grave et triple pour une ligne partenaire). */
+function sonnerie(partenaire = false) {
   try {
     audio = audio || new AudioContext();
     const t = audio.currentTime;
-    [0, 0.25].forEach((decalage) => {
+    (partenaire ? [0, 0.18, 0.36] : [0, 0.25]).forEach((decalage) => {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       osc.type = 'square'; // bip "vieux PC"
-      osc.frequency.value = 880;
+      osc.frequency.value = partenaire ? 620 : 880;
       gain.gain.setValueAtTime(0.0001, t + decalage);
       gain.gain.exponentialRampToValueAtTime(0.06, t + decalage + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + decalage + 0.2);
@@ -303,6 +318,29 @@ function sonnerie() {
     });
   } catch {
     // pas de son disponible : on ignore
+  }
+}
+
+/** Alarme : l'appelant annonce une aggravation brutale. */
+function alarme() {
+  try {
+    audio = audio || new AudioContext();
+    const t = audio.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1200, t + i * 0.22);
+      osc.frequency.linearRampToValueAtTime(800, t + i * 0.22 + 0.2);
+      gain.gain.setValueAtTime(0.0001, t + i * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.05, t + i * 0.22 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.2);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t + i * 0.22);
+      osc.stop(t + i * 0.22 + 0.21);
+    }
+  } catch {
+    // pas de son disponible
   }
 }
 

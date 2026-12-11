@@ -709,3 +709,56 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .categorie-precisions { font-weight: bold; color: #7a2ca8; }
 .categorie-precisions.nouveau { animation: precis-clignote 1s steps(2) infinite; }
 @keyframes precis-clignote { 50% { background: #f1dcff; } }
+
+/* ---- Jour / nuit, météo ---- */
+.contexte-jeu { margin-left: auto; margin-right: 12px; font-weight: bold; padding: 0 6px; }
+.contexte-jeu.nuit { color: #c8d4ff; }
+.contexte-jeu.alerte-meteo { color: #ffd34d; }
+.barre-titre .effectifs + .contexte-jeu { margin-left: 12px; }
+
+/* ---- Réseau ---- */
+.bandeau-reseau {
+  position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 1000;
+  padding: 6px 14px; background: #c41a1a; color: #fff; font-weight: bold; font-size: 12px;
+  border: 1px solid #600; box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+}
+.bandeau-reseau.retabli { background: #2b8a2b; border-color: #164d16; }
+.bandeau-reseau[hidden] { display: none; }
+
+/* ---- Dialogue : interruption de l'appelant ---- */
+.ligne.urgent { background: #ffe0e0; color: #900; font-weight: bold; border-left: 4px solid #c00000; padding-left: 4px;
+  animation: urgent-clignote 0.6s steps(2) 4; }
+@keyframes urgent-clignote { 50% { background: #ff9c9c; } }
+
+/* ---- Lignes partenaires ---- */
+.compteur.ligne-partenaire { color: #ffb000; }
+.badge-ligne { font-size: 9px; font-weight: bold; padding: 0 3px; background: #7a2ca8; color: #fff; }
+.statut-appel.perdu { color: #c00000; font-weight: bold; }
+
+/* ---- Décision médicale (MR) ---- */
+.decisions { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding: 3px 4px; margin: 2px 0;
+  background: #eef3fb; border: 1px solid #9fb3d6; }
+.decisions[hidden] { display: none; }
+.titre-decisions { font-weight: bold; color: var(--marine); font-size: 10px; margin-right: 2px; }
+.btn-decision.fait { background: #dfe9d8; color: #1d5a1d; font-weight: bold; }
+.btn-decision.ferme { text-decoration: line-through; }
+.btn-novi { background: #f3e4fb; }
+.btn-novi.fait { background: #7a2ca8; color: #fff; }
+.btn-novi.fait:disabled { color: #fff; text-shadow: none; }
+.bilan.effecteur-en-cours { border-left-color: #2b8a2b; background: #f1faf1; }
+
+/* ---- Plan NOVI ---- */
+.bilan.novi { border-left-color: #7a2ca8; background: #fbf5ff; }
+.bilan.novi .entete-bilan { color: #5a1d80; }
+.table-novi { width: 100%; font-size: 10px; margin-top: 3px; }
+.table-novi td { padding: 2px 3px; vertical-align: middle; border-bottom: 1px solid #e2d3ee; }
+.table-novi .desc-victime { min-width: 180px; }
+.table-novi .tri { white-space: nowrap; }
+.table-novi .action-victime { white-space: normal; min-width: 220px; }
+.table-novi select { font-size: 10px; max-width: 110px; margin: 1px 0; }
+.btn-tri { padding: 0 5px; font-size: 10px; }
+.btn-tri.actif.tri-UA { background: #c41a1a; color: #fff; }
+.btn-tri.actif.tri-UR { background: #e6c619; }
+.btn-tri.actif.tri-IMP { background: #4aa84a; color: #fff; }
+.btn-tri.actif.tri-DCD { background: #333; color: #fff; }
+.rouge { color: #c00000; }

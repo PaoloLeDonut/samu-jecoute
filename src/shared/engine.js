@@ -14,6 +14,9 @@ const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire')
 const geo = require('./geo');
 const { HOPITAUX, LIBELLES_SERVICES } = require('./hopitaux');
 const moyens = require('./moyens');
+const horaires = require('./horaires');
+const appelants = require('./scenarios/appelants');
+const degradation = require('./scenarios/degradation');
 
 const { STATUT_VEHICULE, TYPES_MOYENS } = moyens;
 const familleSP = (type) => moyens.FAMILLES.SP.includes(type);
@@ -60,6 +63,33 @@ const MOTIFS_SP = /^(AVP0[3-6]|CIRC0[47]|CIRC1[0-2]|TOX0[27]|SSE0[23]|CIRC08)$/;
 const PRENOMS_CITOYENS = ['Julien', 'Sarah', 'Thomas', 'Camille', 'Nicolas', 'Léa', 'Mehdi', 'Inès', 'Antoine', 'Manon', 'Karim', 'Chloé'];
 // Humeur de l'appelant, tirée à chaque appel : ses réponses changent de ton.
 const HUMEURS = [['normale', 45], ['panique', 25], ['agace', 12], ['sourd', 8], ['calme', 10]];
+// Patience de l'appelant avant de raccrocher (ms) : appel qui sonne, mis en
+// attente, en attente du médecin régulateur. Il rappelle ensuite, énervé.
+const PATIENCE_MS = { sonnerie: [75000, 150000], attente: [100000, 180000], regulation: [180000, 300000] };
+const RAPPEL_APRES_PERTE_MS = [20000, 50000];
+// Météo : les hélicoptères restent au sol par mauvais temps.
+const METEOS = {
+  clair: { label: 'Temps clair', vol: true, duree: [900000, 2400000] },
+  orage: { label: 'Orages', vol: false, duree: [360000, 900000] },
+  brouillard: { label: 'Brouillard', vol: false, duree: [360000, 900000] },
+  vent: { label: 'Vent violent (tramontane)', vol: false, duree: [360000, 900000] },
+};
+const RAISONS_SMUR_INDISPO = ['Transfert inter-hospitalier en cours', 'Désinfection du véhicule', 'Équipe en renfort au déchocage',
+  'Ravitaillement, pause de l\'équipe'];
+const INDISPO_SMUR_MS = [240000, 600000];
+// Décision médicale sans moyen : probabilité que l'appelant rappelle (état
+// qui s'aggrave ou qui ne passe pas), selon la priorité réelle.
+const RAPPEL_CONSEIL = {
+  P0: () => 1, P1: () => 1,
+  P2: (decision) => ({ urgences_moyens: 0.1, mmg: 0.35, medecin_traitant: 0.35 }[decision] ?? 0.6),
+  P3: () => 0.08,
+};
+// Plan NOVI : délais avant aggravation des victimes non évacuées.
+const NOVI_UA_MS = 1080000; // une urgence absolue sans médicalisation
+const NOVI_UA_SMUR_MS = 2100000; // avec une équipe médicale sur place
+const NOVI_UR_MS = 1800000; // une urgence relative qui s'aggrave
+const NOVI_PMA_MS = 240000; // mise en place du poste médical avancé
+const CATEGORIES_NOVI = ['UA', 'UR', 'IMP', 'DCD'];
 
 class GameEngine extends EventEmitter {
   /**
@@ -82,6 +112,12 @@ class GameEngine extends EventEmitter {
     // Opérateur hôte de la partie : lui seul règle la session (rythme des appels).
     this.hoteId = opts.hoteId || null;
     this.recents = []; // derniers scénarios tirés (pour varier)
+    // Variété : appelants particuliers, aggravations brutales, afflux de victimes.
+    this.traits = opts.traits ?? true;
+    this.probaDegradation = opts.probaDegradation ?? 0.2;
+    this.probaNovi = opts.probaNovi ?? 0.015;
+    this.patienceMs = opts.patienceMs || PATIENCE_MS;
+    this.prevus = []; // appels à venir : rappels après raccroché, témoins d'un afflux
     this.state = {
       appels: [],
       dossiers: [],
@@ -91,6 +127,9 @@ class GameEngine extends EventEmitter {
       mainCourante: [], // événements généraux (disponibilité des moyens…)
       notifications: [], // alertes affichées aux joueurs (arrivée SMUR, bilan…)
       reglages: { rythmeAppels: 1, pause: false },
+      // Heure de jeu = heure réelle + décalage (l'hôte choisit l'heure de début).
+      horloge: { decalageMs: opts.decalageMs || 0 },
+      meteo: { type: 'clair', depuisA: this.now(), jusquA: this.now() + METEOS.clair.duree[0] },
     };
     this.prochainAppelA = this.now() + (opts.premierAppelMs ?? 3000);
     this.prochaineRotationA = this.now() + (opts.premiereRotationMs ?? ROTATION_MOYENS_MS[0]);
@@ -108,11 +147,18 @@ class GameEngine extends EventEmitter {
 
   tick() {
     let change = false;
+    if (this.majMeteo()) change = true;
+    if (this.majIndisponibilites()) change = true;
+    if (this.gererAttentes()) change = true;
     for (const v of this.state.vehicules) if (v.mission && this.avancerVehicule(v)) change = true;
     for (const d of this.state.dossiers) if (d.clinique && this.evolutionClinique(d)) change = true;
     for (const d of this.state.dossiers) {
       if (d.citoyens && this.avancerCitoyens(d)) change = true;
       if (d.prevenus && this.reponsesPartenaires(d)) change = true;
+      if (d.degradation && this.declencherDegradation(d)) change = true;
+      if (d.effecteur && this.avancerEffecteur(d)) change = true;
+      if (d.suivi && this.suiviConseil(d)) change = true;
+      if (d.novi && this.avancerNovi(d)) change = true;
     }
     // Clôture automatique : tous les moyens ont fini leur mission (retour
     // base ou disponibles) et plus personne n'est en ligne.
@@ -160,7 +206,164 @@ class GameEngine extends EventEmitter {
       notifications: this.state.notifications,
       reglages: this.state.reglages,
       hoteId: this.hoteId,
+      horloge: this.state.horloge,
+      meteo: { ...this.state.meteo, label: METEOS[this.state.meteo.type].label, vol: METEOS[this.state.meteo.type].vol },
+      nuit: this.estNuit(),
     };
+  }
+
+  // ---- Heure de jeu, nuit, météo ----------------------------------------
+
+  /** Date de jeu (heure réelle décalée selon le réglage de l'hôte). */
+  dateJeu(ms = this.now()) {
+    return new Date(ms + this.state.horloge.decalageMs);
+  }
+
+  estNuit() {
+    return horaires.estNuit(this.dateJeu());
+  }
+
+  /** La météo change de temps en temps ; renvoie true si elle a changé. */
+  majMeteo() {
+    const m = this.state.meteo;
+    if (this.now() < m.jusquA) return false;
+    const nuit = this.estNuit();
+    const r = this.random();
+    // Brouillard plus fréquent la nuit et au petit matin.
+    const type = r < 0.7 ? 'clair' : r < 0.8 ? 'orage' : r < (nuit ? 0.95 : 0.9) ? 'brouillard' : 'vent';
+    const [min, max] = METEOS[type].duree;
+    const avant = m.type;
+    Object.assign(m, { type, depuisA: this.now(), jusquA: this.now() + min + this.random() * (max - min) });
+    if (type === avant) return false;
+    const texte = METEOS[type].vol ? `Météo : ${METEOS[type].label.toLowerCase()}, les hélicoptères peuvent voler`
+      : `Météo : ${METEOS[type].label.toLowerCase()} sur le département, hélicoptères au sol`;
+    this.mainCourante(texte);
+    this.notifier('meteo', texte);
+    return true;
+  }
+
+  /**
+   * Indisponibilités temporaires : hélicoptères (nuit, météo) et équipes
+   * SMUR immobilisées (transfert, désinfection…) qui reviennent.
+   */
+  majIndisponibilites() {
+    let change = false;
+    const meteo = METEOS[this.state.meteo.type];
+    const raisonAero = this.estNuit() ? 'Nuit : vol impossible' : !meteo.vol ? `Météo : ${meteo.label.toLowerCase()}` : null;
+    for (const v of this.state.vehicules) {
+      if (moyens.FAMILLES.AERO.includes(v.type)) {
+        if (raisonAero && v.statut === STATUT_VEHICULE.DISPONIBLE && !v.dossierId) {
+          Object.assign(v, { statut: STATUT_VEHICULE.INDISPONIBLE, raison: raisonAero, depuisA: this.now() });
+          this.mainCourante(`${v.nom} indisponible — ${raisonAero}`);
+          change = true;
+        } else if (v.raison && v.statut === STATUT_VEHICULE.INDISPONIBLE) {
+          if (!raisonAero) {
+            Object.assign(v, { statut: STATUT_VEHICULE.DISPONIBLE, raison: null, depuisA: this.now() });
+            this.mainCourante(`${v.nom} de nouveau disponible`);
+            change = true;
+          } else if (v.raison !== raisonAero) {
+            v.raison = raisonAero;
+            change = true;
+          }
+        }
+      } else if (v.retourDispoA && this.now() >= v.retourDispoA) {
+        Object.assign(v, { statut: STATUT_VEHICULE.DISPONIBLE, raison: null, retourDispoA: null, depuisA: this.now() });
+        this.mainCourante(`${v.nom} de nouveau disponible`);
+        change = true;
+      }
+    }
+    return change;
+  }
+
+  // ---- Attente des appelants : ils raccrochent, puis rappellent --------------
+
+  /** Appelants qui attendent trop longtemps (sonnerie, attente, file RM). */
+  gererAttentes() {
+    let change = false;
+    const now = this.now();
+    for (const a of this.state.appels) {
+      if (a.patienceA && now >= a.patienceA && [STATUT_APPEL.ENTRANT, STATUT_APPEL.EN_ATTENTE, STATUT_APPEL.REGULATION].includes(a.statut)) {
+        this.perdreAppel(a);
+        change = true;
+      }
+    }
+    for (const p of this.prevus.filter((x) => now >= x.a)) {
+      this.prevus.splice(this.prevus.indexOf(p), 1);
+      p.fn();
+      change = true;
+    }
+    return change;
+  }
+
+  /** Délai de patience de l'appelant pour cette attente. */
+  patience(appel, attente) {
+    const [min, max] = this.patienceMs[attente];
+    // Un professionnel patiente plus ; un appelant paniqué raccroche plus vite.
+    const facteur = appel.ligne ? 2 : appel.humeur === 'panique' ? 0.75 : appel.humeur === 'calme' ? 1.3 : 1;
+    return this.now() + (min + this.random() * (max - min)) * facteur;
+  }
+
+  /** L'appelant raccroche : appel perdu, il rappellera. */
+  perdreAppel(appel) {
+    const attente = Math.round((this.now() - (appel.attenteDepuisA || appel.recuA)) / 1000);
+    const duree = `${Math.floor(attente / 60)} min ${String(attente % 60).padStart(2, '0')}`;
+    const ou = appel.statut === STATUT_APPEL.ENTRANT ? 'sans réponse' : appel.statut === STATUT_APPEL.EN_ATTENTE ? 'en attente' : 'en attente du médecin régulateur';
+    this.ligne(appel, 'SYSTEME', `L'appelant a raccroché (${duree} ${ou})`);
+    this.terminerAppel(appel);
+    appel.perdu = true;
+    appel.patienceA = null;
+    const dossier = this.trouverDossier(appel.dossierId);
+    if (dossier) {
+      this.journal(dossier, `Appel perdu : l'appelant a raccroché après ${duree} ${ou}`);
+      if (dossier.statut === STATUT_DOSSIER.ATTENTE_RM) dossier.statut = STATUT_DOSSIER.ACTIF;
+    }
+    const texte = `Appel perdu ${appel.telephone} : raccroché après ${duree} ${ou}`;
+    this.mainCourante(texte);
+    this.notifier('perdu', texte, { dossierId: dossier && dossier.id });
+    if ((appel.tentative || 1) >= 3) return;
+    const [min, max] = RAPPEL_APRES_PERTE_MS;
+    this.prevus.push({ a: this.now() + min + this.random() * (max - min), fn: () => this.rappelerApresPerte(appel) });
+  }
+
+  /** L'appelant qui a raccroché rappelle, énervé (même situation, même dossier). */
+  rappelerApresPerte(ancien) {
+    const dossier = this.trouverDossier(ancien.dossierId);
+    if (dossier && (dossier.statut === STATUT_DOSSIER.TERMINE
+      || this.state.appels.some((a) => a.dossierId === dossier.id && a !== ancien && a.statut !== STATUT_APPEL.TERMINE))) return;
+    const mr = this.seulementMR();
+    const appel = this.nouvelAppel({
+      telephone: ancien.telephone,
+      type: dossier ? TYPE_APPEL.RAPPEL : TYPE_APPEL.INITIAL,
+      statut: mr && dossier ? STATUT_APPEL.REGULATION : STATUT_APPEL.ENTRANT,
+      scenarioId: ancien.scenarioId,
+      varianteId: ancien.varianteId,
+    });
+    Object.assign(appel, {
+      lieu: ancien.lieu, trait: ancien.trait, ligne: ancien.ligne, tentative: (ancien.tentative || 1) + 1,
+      humeur: ancien.ligne ? 'calme' : 'agace',
+    });
+    if (appel.statut === STATUT_APPEL.REGULATION) appel.transfereRmA = this.now();
+    appel.patienceA = this.patience(appel, mr && dossier ? 'regulation' : 'sonnerie');
+    const debut = ancien.ligne ? 'Bonjour, c\'est encore nous, la communication a coupé tout à l\'heure.'
+      : this.choisir(['Allô ?! Ça fait des minutes que j\'attends, ça a coupé !', 'Enfin ! Ça sonnait dans le vide, j\'ai dû rappeler !',
+        'Allô ?! C\'est la deuxième fois que j\'appelle, personne ne répond !']);
+    appel.pitch = `${debut} ${dossier ? 'C\'est pour le même problème, vous envoyez quelqu\'un ou pas ?!' : this.pitchAppel(appel)}`;
+    if (dossier) {
+      appel.dossierId = dossier.id;
+      dossier.appelIds.push(appel.id);
+      this.journal(dossier, 'L\'appelant rappelle après avoir raccroché');
+      if (mr) dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
+    }
+    this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+  }
+
+  choisir(liste) {
+    return liste[Math.floor(this.random() * liste.length)];
+  }
+
+  /** Phrase d'accroche de l'appelant (selon son trait). */
+  pitchAppel(appel) {
+    return this.texte(appel, appel.pitchTrait || scenarios.pitch(appel.scenarioId, appel.varianteId));
   }
 
   /** Données fixes (listes, communes, hôpitaux…), envoyées une seule fois. */
@@ -226,6 +429,12 @@ class GameEngine extends EventEmitter {
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
       ALERTER_CITOYENS: () => this.alerterCitoyens(operateurId, action.dossierId),
       REGLER_SESSION: () => this.reglerSession(operateurId, action),
+      DECISION_MEDICALE: () => this.decisionMedicale(operateurId, action.dossierId, action.decision),
+      DECLENCHER_NOVI: () => this.declencherNovi(operateurId, action.dossierId),
+      TRIER_VICTIME: () => this.trierVictime(operateurId, action.dossierId, action.victimeId, action.categorie),
+      EVACUER_VICTIME: () => this.evacuerVictime(operateurId, action),
+      SIMULER_NOVI: () => this.simulerNovi(operateurId),
+      PERTE_CONNEXION: () => this.perteConnexion(operateurId),
       LIBERER_MOYEN: () => this.libererMoyen(action.vehiculeId),
       CLOTURER_DOSSIER: () => this.cloturerDossier(action.dossierId, `Clôturé par ${this.nomOperateur(operateurId)}`),
       REOUVRIR_DOSSIER: () => this.reouvrirDossier(action.dossierId),
@@ -249,7 +458,9 @@ class GameEngine extends EventEmitter {
     op.nom = String(nom || '').trim().slice(0, 40);
     op.prenom = String(prenom || '').trim().slice(0, 40);
     op.fonction = fonction === FONCTIONS.MR ? FONCTIONS.MR : FONCTIONS.ARM;
+    const retour = op.reseau === 'perdu';
     op.connecte = true;
+    op.reseau = null;
     // Poste : ARM-01, ARM-02, MR-01… dans l'ordre de connexion.
     if (!op.poste || !op.poste.startsWith(op.fonction)) {
       this.state.seq.postes = this.state.seq.postes || {};
@@ -257,7 +468,7 @@ class GameEngine extends EventEmitter {
       this.state.seq.postes[op.fonction] = n;
       op.poste = `${op.fonction}-${String(n).padStart(2, '0')}`;
     }
-    this.mainCourante(`${this.nomOperateur(operateurId)} connecté(e) (${op.fonction})`);
+    this.mainCourante(retour ? `${this.nomOperateur(operateurId)} reconnecté(e)` : `${this.nomOperateur(operateurId)} connecté(e) (${op.fonction})`);
     this.changed();
   }
 
@@ -270,6 +481,8 @@ class GameEngine extends EventEmitter {
       this.ligne(appel, 'SYSTEME', 'Opérateur déconnecté : appel remis en attente');
       appel.statut = op.fonction === FONCTIONS.MR ? STATUT_APPEL.REGULATION : STATUT_APPEL.EN_ATTENTE;
       appel.operateurId = null;
+      appel.attenteDepuisA = this.now();
+      appel.patienceA = this.patience(appel, op.fonction === FONCTIONS.MR ? 'regulation' : 'attente');
       const dossier = this.trouverDossier(appel.dossierId);
       if (dossier && op.fonction === FONCTIONS.MR && dossier.statut === STATUT_DOSSIER.ACTIF) {
         dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
@@ -277,6 +490,7 @@ class GameEngine extends EventEmitter {
     }
     op.appelActifId = null;
     op.connecte = false;
+    op.reseau = null;
     this.mainCourante(`${this.nomOperateur(operateurId)} déconnecté(e)`);
     this.changed();
   }
@@ -305,15 +519,23 @@ class GameEngine extends EventEmitter {
     return connectes.length > 0 && connectes.every((o) => o.fonction === FONCTIONS.MR);
   }
 
-  /** Tire le scénario d'un nouvel appel, en évitant les plus récents. */
+  /** Tire le scénario d'un nouvel appel, en évitant les plus récents (la nuit : appels de nuit). */
   tirerScenario() {
-    const tirage = scenarios.tirerScenario(this.random, this.recents);
+    const tirage = scenarios.tirerScenario(this.random, this.recents, { nuit: this.estNuit() });
     this.recents = [tirage.scenario.id, ...this.recents].slice(0, 12);
     return tirage;
   }
 
-  genererAppel() {
-    const { scenario, variante } = this.tirerScenario();
+  /** Afflux de victimes en cours (un seul à la fois). */
+  noviActif() {
+    return this.state.dossiers.some((d) => d.novi && !d.novi.termineA && d.statut !== STATUT_DOSSIER.TERMINE)
+      || this.state.appels.some((a) => a.novi && a.statut !== STATUT_APPEL.TERMINE);
+  }
+
+  genererAppel(tirage = null) {
+    // Rarement, un afflux de victimes (plan NOVI).
+    if (!tirage && this.probaNovi > 0 && !this.noviActif() && this.random() < this.probaNovi) return this.genererNovi();
+    const { scenario, variante } = tirage || this.tirerScenario();
     const appel = this.nouvelAppel({
       telephone: this.numeroAleatoire(),
       type: TYPE_APPEL.INITIAL,
@@ -321,9 +543,72 @@ class GameEngine extends EventEmitter {
       scenarioId: scenario.id,
       varianteId: variante.id,
     });
+    this.preparerAppel(appel, scenario, variante);
+    this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+    return appel;
+  }
+
+  /** Lieu, humeur, ligne et profil particulier de l'appelant d'un nouvel appel. */
+  preparerAppel(appel, scenario, variante) {
     appel.lieu = this.lieuScenario(scenario);
     appel.humeur = this.tirerHumeur(scenario);
-    this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+    if (scenario.ligne) appel.ligne = scenario.ligne;
+    if (variante.novi) appel.novi = true;
+    if (this.traits) {
+      const profil = scenarios.profilVictime(scenario, variante, null);
+      appel.trait = appelants.tirerTrait({
+        scenario, profil, random: this.random,
+        reponse: (q) => scenarios.reponse(scenario.id, variante.id, q, null),
+      });
+      if (appel.trait) {
+        const p = appelants.pitchTrait(appel.trait, scenarios.pitch(scenario.id, variante.id), profil);
+        if (p) appel.pitchTrait = p;
+        // Un enfant ou un étranger n'est pas « panique » ou « sourd » : son trait suffit.
+        if (appel.trait.type !== 'perdu') appel.humeur = 'normale';
+      }
+    }
+    if (appel.statut === STATUT_APPEL.ENTRANT) appel.patienceA = this.patience(appel, 'sonnerie');
+  }
+
+  /**
+   * Réponse de l'appelant à une question (catalogue ou « situation
+   * précise »), selon l'état actuel de la victime et le profil de l'appelant.
+   */
+  reponseAppelant(appel, dossier, questionId) {
+    const etat = this.etatPatient(dossier);
+    const precise = String(questionId).startsWith('p:')
+      ? scenarios.precisions(appel.scenarioId, appel.varianteId).find((p) => p.id === questionId) : null;
+    const brute = precise ? precise.reponse : scenarios.reponse(appel.scenarioId, appel.varianteId, questionId, etat);
+    if (!appel.trait) return brute;
+    const s = scenarios.trouverScenario(appel.scenarioId);
+    const profil = scenarios.profilVictime(s, scenarios.trouverVariante(s, appel.varianteId), etat);
+    return appelants.transformer(appel.trait, questionId, brute, profil, this.random);
+  }
+
+  /**
+   * Afflux de victimes : l'appel initial, puis d'autres témoins qui
+   * appellent pour le même événement.
+   */
+  genererNovi(varianteId = null) {
+    const scenario = scenarios.trouverScenario('novi');
+    const variante = (varianteId && scenarios.trouverVariante(scenario, varianteId)) || this.choisir(scenario.variantes);
+    const tirage = { scenario, variante };
+    const appel = this.seulementMR() ? this.genererAppelRegulation(tirage) : this.genererAppel(tirage);
+    const nb = 2 + Math.floor(this.random() * 2);
+    for (let i = 0; i < nb; i++) {
+      this.prevus.push({
+        a: this.now() + 20000 + this.random() * 60000,
+        fn: () => {
+          if (this.seulementMR()) return;
+          const t = this.genererAppel(tirage);
+          Object.assign(t, { lieu: appel.lieu, doublon: true, novi: false, trait: null, pitchTrait: null });
+          t.pitch = this.choisir(['Allô ? Il y a eu un énorme accident ici, il y a des blessés partout !',
+            'Oui, bonjour, je vous appelle parce qu\'il y a plein de victimes, je sais pas si quelqu\'un vous a prévenus !',
+            'Venez vite, il y a des gens blessés, c\'est horrible !', 'Allô ? Je suis à côté, il y a énormément de blessés, envoyez du monde !']);
+        },
+      });
+    }
+    this.mainCourante('Événement à victimes multiples en cours (premier appel)');
     return appel;
   }
 
@@ -365,8 +650,9 @@ class GameEngine extends EventEmitter {
    * Appel déjà traité par un ARM « automatique » et transféré au médecin
    * régulateur : dossier pré-rempli (lieu localisé, motif, priorité estimée).
    */
-  genererAppelRegulation() {
-    const { scenario, variante } = this.tirerScenario();
+  genererAppelRegulation(tirage = null) {
+    if (!tirage && this.probaNovi > 0 && !this.noviActif() && this.random() < this.probaNovi) return this.genererNovi();
+    const { scenario, variante } = tirage || this.tirerScenario();
     const appel = this.nouvelAppel({
       telephone: this.numeroAleatoire(),
       type: TYPE_APPEL.INITIAL,
@@ -374,15 +660,15 @@ class GameEngine extends EventEmitter {
       scenarioId: scenario.id,
       varianteId: variante.id,
     });
-    appel.lieu = this.lieuScenario(scenario);
-    appel.humeur = this.tirerHumeur(scenario);
+    this.preparerAppel(appel, scenario, variante);
+    appel.patienceA = this.patience(appel, 'regulation');
     appel.decrocheA = this.now();
     appel.transfereRmA = this.now();
     const dossier = this.creerDossier(appel, 'ARM-AUTO');
     appel.dossierId = dossier.id;
-    const rep = (q) => this.texte(appel, scenarios.reponse(scenario.id, variante.id, q, this.etatPatient(dossier)));
+    const rep = (q) => this.texte(appel, this.reponseAppelant(appel, dossier, q));
     this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
-    this.ligne(appel, 'APPELANT', scenarios.pitch(scenario.id, variante.id));
+    this.ligne(appel, 'APPELANT', this.pitchAppel(appel));
     this.ligne(appel, 'ARM', 'Quelle est l\'adresse exacte, et la commune ?');
     this.ligne(appel, 'APPELANT', `${rep('adresse')} ${rep('commune')}`);
     this.ligne(appel, 'ARM', 'Est-ce que la personne est consciente ? Est-ce qu\'elle respire ?');
@@ -401,7 +687,7 @@ class GameEngine extends EventEmitter {
     };
     dossier.regulation.motif = variante.attendu.motif;
     dossier.regulation.priorite = variante.attendu.priorite;
-    dossier.regulation.resume = `ARM : « ${scenarios.pitch(scenario.id, variante.id)} »`;
+    dossier.regulation.resume = `ARM : « ${this.pitchAppel(appel)} »`;
     dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
     dossier.transfertRmA = this.now();
     this.journal(dossier, 'Transféré en régulation médicale par l\'ARM');
@@ -425,7 +711,7 @@ class GameEngine extends EventEmitter {
     this.ligne(appel, 'SYSTEME', `Pris en régulation par ${this.nomOperateur(operateurId)}`);
     this.ligne(appel, 'MR', 'Bonjour, je suis le médecin régulateur. Je vous écoute, que se passe-t-il ?');
     this.changed();
-    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', scenarios.pitch(appel.scenarioId, appel.varianteId)));
+    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
 
   appelSuivant(operateurId) {
@@ -439,9 +725,7 @@ class GameEngine extends EventEmitter {
     if (!appel.dossierId) appel.dossierId = this.creerDossier(appel, operateurId).id;
     this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
     this.changed();
-    this.plusTard(appel, () => this.ligne(
-      appel, 'APPELANT', appel.pitch || scenarios.pitch(appel.scenarioId, appel.varianteId),
-    ));
+    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
 
   mettreEnAttente(operateurId) {
@@ -451,6 +735,8 @@ class GameEngine extends EventEmitter {
     this.ligne(appel, 'SYSTEME', 'Appel mis en attente');
     appel.statut = STATUT_APPEL.EN_ATTENTE;
     appel.operateurId = null;
+    appel.attenteDepuisA = this.now();
+    appel.patienceA = this.patience(appel, 'attente');
     this.operateur(operateurId).appelActifId = null;
     this.changed();
   }
@@ -473,8 +759,12 @@ class GameEngine extends EventEmitter {
     this.terminerAppel(appel);
     // Sans moyen engagé, le dossier n'a plus de raison de rester ouvert.
     const dossier = this.trouverDossier(appel.dossierId);
-    if (dossier && dossier.statut === STATUT_DOSSIER.ACTIF && this.moyensDuDossier(dossier.id).length === 0) {
-      this.cloturerDossier(dossier.id, this.estMR(operateurId) ? 'Conseil médical, sans moyen' : 'Sans moyen engagé');
+    const effecteurEnCours = dossier && dossier.effecteur && !['termine'].includes(dossier.effecteur.statut);
+    if (dossier && dossier.statut === STATUT_DOSSIER.ACTIF && this.moyensDuDossier(dossier.id).length === 0
+      && !effecteurEnCours && !(dossier.novi && !dossier.novi.termineA)) {
+      const fin = dossier.decision ? `Régulation médicale : ${dossier.decision.label}`
+        : this.estMR(operateurId) ? 'Conseil médical, sans moyen' : 'Sans moyen engagé';
+      this.cloturerDossier(dossier.id, fin);
     }
     this.changed();
   }
@@ -488,6 +778,8 @@ class GameEngine extends EventEmitter {
     appel.statut = STATUT_APPEL.REGULATION;
     appel.operateurId = null;
     appel.transfereRmA = this.now();
+    appel.attenteDepuisA = this.now();
+    appel.patienceA = this.patience(appel, 'regulation');
     this.operateur(operateurId).appelActifId = null;
     const dossier = this.trouverDossier(appel.dossierId);
     if (dossier && dossier.statut !== STATUT_DOSSIER.TERMINE) {
@@ -513,6 +805,7 @@ class GameEngine extends EventEmitter {
     appel.dossierId = dossier.id;
     appel.lieu = dossier.lieuReel;
     appel.humeur = dossier.humeur;
+    appel.trait = dossier.trait || null;
     appel.decrocheA = this.now();
     this.prendreEnCharge(operateurId, appel);
     dossier.appelIds.push(appel.id);
@@ -540,9 +833,7 @@ class GameEngine extends EventEmitter {
     this.changed();
     // La réponse est calculée au moment où l'appelant parle : son état a pu changer.
     this.plusTard(appel, () => {
-      const reponse = precise ? precise.reponse : scenarios.reponse(
-        appel.scenarioId, appel.varianteId, questionId, this.etatPatient(this.trouverDossier(appel.dossierId)),
-      );
+      const reponse = this.reponseAppelant(appel, this.trouverDossier(appel.dossierId), questionId);
       this.ligne(appel, 'APPELANT', this.texte(appel, this.avecHumeur(appel.humeur, reponse)));
     });
   }
@@ -563,7 +854,13 @@ class GameEngine extends EventEmitter {
     this.plusTard(appel, () => {
       const etat = this.etatPatient(dossier);
       const effet = scenarios.effetConsigne(appel.scenarioId, appel.varianteId, etat, consigneId);
-      this.ligne(appel, 'APPELANT', this.texte(appel, effet.texte || consigne.reponse));
+      let texte = effet.texte || consigne.reponse;
+      if (appel.trait) {
+        const s = scenarios.trouverScenario(appel.scenarioId);
+        const profil = scenarios.profilVictime(s, scenarios.trouverVariante(s, appel.varianteId), etat);
+        texte = appelants.consigneTrait(appel.trait, consigneId, profil) || texte;
+      }
+      this.ligne(appel, 'APPELANT', this.texte(appel, texte));
       if (effet.vers && dossier && this.etatPatient(dossier) === etat) this.changerEtat(dossier, effet.vers, null);
     });
   }
@@ -724,6 +1021,10 @@ class GameEngine extends EventEmitter {
     const v0 = vehiculeId && this.trouverVehicule(vehiculeId);
     const dossier = this.trouverDossier(dossierId || (v0 && v0.dossierId));
     if (!dossier) return;
+    if (dossier.novi && !dossier.novi.termineA) {
+      this.message(operateurId, 'Plan NOVI : triez et évacuez les victimes une par une dans le tableau des victimes.');
+      return;
+    }
     const surPlace = this.moyensDuDossier(dossier.id)
       .filter((v) => [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
     if (!surPlace.length) return;
@@ -870,6 +1171,7 @@ class GameEngine extends EventEmitter {
       // Questions de situation précise propres à l'appel (sans les réponses).
       precisions: scenarios.precisions(scenarioId, varianteId).map(({ id, label, texte }) => ({ id, label, texte })),
     };
+    if (statut === STATUT_APPEL.ENTRANT) appel.patienceA = this.patience(appel, 'sonnerie');
     this.state.appels.push(appel);
     return appel;
   }
@@ -882,6 +1184,7 @@ class GameEngine extends EventEmitter {
   }
 
   prendreEnCharge(operateurId, appel) {
+    appel.patienceA = null;
     appel.statut = STATUT_APPEL.PRISE_EN_CHARGE;
     appel.operateurId = operateurId;
     this.operateur(operateurId).appelActifId = appel.id;
@@ -889,7 +1192,7 @@ class GameEngine extends EventEmitter {
 
   creerDossier(appel, operateurId) {
     const n = ++this.state.seq.dossier;
-    const d = new Date(this.now());
+    const d = this.dateJeu();
     const pad = (x, l = 2) => String(x).padStart(l, '0');
     const dossier = {
       id: `D${n}`,
@@ -923,9 +1226,57 @@ class GameEngine extends EventEmitter {
     }
     const cl = scenarios.clinique(appel.scenarioId, appel.varianteId);
     if (cl) dossier.clinique = { etat: cl.initial, depuisA: this.now(), historique: [{ a: this.now(), etat: cl.initial }] };
+    if (appel.trait) dossier.trait = appel.trait;
     this.state.dossiers.push(dossier);
     this.journal(dossier, 'Création du dossier');
+    const v = scenarios.trouverVariante(sc, appel.varianteId);
+    // Aggravation brutale possible pendant l'appel (victime grave, consciente).
+    if (!cl && sc && v && this.probaDegradation > 0 && !sc.soignant && !sc.ligne && !v.novi && !appel.doublon) {
+      const p = scenarios.profilVictime(sc, v, null);
+      if (p.grave && p.conscience !== 'aucune' && p.respiration !== 'absente' && !p.decede && !p.etouffe
+        && this.random() < this.probaDegradation) {
+        dossier.degradation = { a: this.now() + 45000 + this.random() * 95000 };
+      }
+    }
+    // Afflux de victimes : les victimes à trier et à évacuer.
+    if (v && v.novi && !appel.doublon) this.creerNovi(dossier, v.novi);
+    // Ligne partenaire : l'adresse est transmise, un VSAV peut déjà être sur place.
+    if (sc && sc.ligne && appel.lieu) {
+      Object.assign(dossier.circonstances, { adresse: appel.lieu.adresse, commune: appel.lieu.commune });
+      dossier.localisation = {
+        lat: appel.lieu.lat, lon: appel.lieu.lon, commune: appel.lieu.commune, precision: 'adresse',
+        libelle: `${appel.lieu.adresse}, ${appel.lieu.commune}`,
+      };
+      this.journal(dossier, `Adresse transmise par le ${sc.ligne === 'CODIS' ? 'CTA-CODIS' : 'service appelant'} : ${dossier.localisation.libelle}`);
+      if (sc.surPlace) this.placerMoyenPartenaire(dossier, sc.surPlace);
+    }
     return dossier;
+  }
+
+  /**
+   * Le CODIS appelle avec un VSAV déjà sur les lieux : le plus proche
+   * disponible est engagé, sur place, et passe son bilan tout de suite.
+   */
+  placerMoyenPartenaire(dossier, type) {
+    const lieu = dossier.localisation;
+    const v = this.state.vehicules
+      .filter((x) => x.type === type && x.statut === STATUT_VEHICULE.DISPONIBLE && !x.dossierId)
+      .sort((a, b) => geo.distanceKm(a.position, lieu) - geo.distanceKm(b.position, lieu))[0];
+    if (!v) return;
+    const now = this.now();
+    Object.assign(v, { statut: STATUT_VEHICULE.EN_ROUTE, dossierId: dossier.id, depuisA: now, position: { lat: lieu.lat, lon: lieu.lon } });
+    v.mission = {
+      dossierId: dossier.id, depart: { lat: lieu.lat, lon: lieu.lon }, arrivee: { lat: lieu.lat, lon: lieu.lon },
+      departA: now, arriveeA: now, hopitalId: null, flashA: null, bilanA: null, finA: null,
+    };
+    dossier.moyens.push({
+      vehiculeId: v.id, nom: v.nom, type: v.type, engageA: now, departA: now, arriveeA: now, surPlaceA: null, hopital: null, libereA: null, parPartenaire: true,
+    });
+    this.journal(dossier, `${v.nom} engagé par le CTA-CODIS, déjà sur les lieux`);
+    this.arriverSurPlace(v, dossier);
+    // Le bilan est transmis tout de suite (c'est l'objet de l'appel).
+    if (v.mission.flashA) v.mission.flashA = now;
+    else v.mission.bilanA = now;
   }
 
   journal(dossier, texte) {
@@ -938,8 +1289,11 @@ class GameEngine extends EventEmitter {
 
   /** Réponse différée de l'appelant, seulement s'il est toujours en ligne. */
   plusTard(appel, fn) {
+    // Si l'appelant a été interrompu (aggravation soudaine), il ne répond
+    // plus à ce qu'on lui demandait avant.
+    const coupure = appel.coupure || 0;
     this.schedule(() => {
-      if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE) return;
+      if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || (appel.coupure || 0) !== coupure) return;
       fn();
       this.changed();
     }, DELAI_REPONSE_MS);
@@ -1051,6 +1405,10 @@ class GameEngine extends EventEmitter {
     const smur = BILANTEURS.includes(v.type);
     this.notifier(smur ? 'smur' : 'arrivee', `${v.nom} sur place — dossier ${dossier.numero}`, { dossierId: dossier.id });
     this.demandesPartenaires(v, dossier);
+    if (dossier.novi) {
+      this.reconnaissanceNovi(v, dossier);
+      return;
+    }
     const tirer = ([min, max]) => now + min + this.random() * (max - min);
     // Victime grave sans équipe médicale : bilan flash avec demande de SMUR.
     const etat = this.etatPatient(dossier);
@@ -1060,6 +1418,22 @@ class GameEngine extends EventEmitter {
       m.flashA = tirer(BILAN_FLASH_MS);
     }
     m.bilanA = tirer(BILAN_COMPLET_MS);
+  }
+
+  /** Premier moyen sur un afflux : bilan de reconnaissance (nombre de victimes). */
+  reconnaissanceNovi(v, dossier) {
+    const novi = dossier.novi;
+    if (novi.reconnaissanceA) return;
+    novi.reconnaissanceA = this.now();
+    const n = novi.victimes.length;
+    const texte = `Bilan de reconnaissance : ${novi.titre.split(' — ')[0]}, ${n} victimes dont plusieurs graves. `
+      + `${novi.declareA ? 'Plan NOVI déclenché : ' : 'Demande de déclenchement du plan NOVI, '}renforts SMUR et moyens de transport nécessaires. Victimes à trier et à évacuer.`;
+    dossier.bilans.push({
+      id: `B${++this.state.seq.bilan}`, a: this.now(), vehiculeId: v.id, vehicule: v.nom, type: 'novi', texte, niveau: null, demande: 'Renforts', traite: false,
+    });
+    this.journal(dossier, `${v.nom} : bilan de reconnaissance, ${n} victimes`);
+    this.notifier('novi', `${v.nom} : ${n} victimes sur place — dossier ${dossier.numero}`, { dossierId: dossier.id });
+    this.emit('change', { type: 'BILAN', dossierId: dossier.id });
   }
 
   emettreBilan(v, dossier, type) {
@@ -1150,6 +1524,8 @@ class GameEngine extends EventEmitter {
   terminerSiFini(dossier) {
     if (!dossier || dossier.statut !== STATUT_DOSSIER.ACTIF || dossier.moyens.length === 0) return false;
     if (this.moyensDuDossier(dossier.id).length) return false;
+    if (dossier.novi && !dossier.novi.termineA) return false;
+    if (dossier.effecteur && ['en_route', 'sur_place'].includes(dossier.effecteur.statut)) return false;
     const enLigne = this.state.appels.some((a) => a.dossierId === dossier.id
       && [STATUT_APPEL.PRISE_EN_CHARGE, STATUT_APPEL.EN_ATTENTE, STATUT_APPEL.ENTRANT].includes(a.statut));
     if (enLigne) return false;
@@ -1190,8 +1566,12 @@ class GameEngine extends EventEmitter {
     const appels = this.state.appels.filter((a) => a.dossierId === dossier.id);
     const enLigne = appels.find((a) => a.statut === STATUT_APPEL.PRISE_EN_CHARGE);
     if (enLigne) {
-      this.ligne(enLigne, 'APPELANT', this.texte(enLigne, annonce));
-      this.changed();
+      // L'appelant coupe la conversation : il n'attend pas la question suivante.
+      const grave = scenarios.estGrave(dossier.scenarioId, dossier.varianteId, vers);
+      enLigne.coupure = (enLigne.coupure || 0) + 1;
+      enLigne.dialogue.push({ a: this.now(), qui: 'APPELANT', texte: this.texte(enLigne, annonce), urgent: grave });
+      this.journal(dossier, `Aggravation pendant l'appel : « ${this.texte(enLigne, annonce)} »`);
+      this.changed(grave ? { type: 'INTERRUPTION', appelId: enLigne.id, dossierId: dossier.id } : null);
       return;
     }
     // Appelant en attente ou qui sonne déjà : il ne peut pas rappeler.
@@ -1208,6 +1588,7 @@ class GameEngine extends EventEmitter {
     rappel.dossierId = dossier.id;
     rappel.lieu = dossier.lieuReel;
     rappel.humeur = dossier.humeur;
+    rappel.trait = dossier.trait || null;
     rappel.pitch = `C'est encore moi, je vous ai appelés tout à l'heure ! ${annonce}`;
     dossier.appelIds.push(rappel.id);
     this.journal(dossier, 'L\'appelant rappelle');
@@ -1324,7 +1705,7 @@ class GameEngine extends EventEmitter {
   /** La victime est-elle en arrêt cardiaque en ce moment ? */
   enArret(dossier) {
     const etat = this.etatPatient(dossier);
-    if (etat) return /^acr/.test(etat) && etat !== 'acr_dae';
+    if (etat) return /^(gen_)?acr/.test(etat) && !/acr_dae$/.test(etat);
     const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
     return !!v && /^ACR0[1-4]/.test(v.attendu.motif);
   }
@@ -1390,10 +1771,373 @@ class GameEngine extends EventEmitter {
     return false;
   }
 
+  // ---- Aggravation brutale pendant l'appel ---------------------------------------
+
+  /** La victime fait un arrêt cardiaque (« Attendez… il ne respire plus ! »). */
+  declencherDegradation(dossier) {
+    if (dossier.secoursA || dossier.statut === STATUT_DOSSIER.TERMINE) {
+      dossier.degradation = null;
+      return false;
+    }
+    if (this.now() < dossier.degradation.a) return false;
+    dossier.degradation = null;
+    const s = scenarios.trouverScenario(dossier.scenarioId);
+    const sexe = scenarios.sexeVictime(s, scenarios.trouverVariante(s, dossier.varianteId));
+    dossier.clinique = { etat: 'gen_pre', depuisA: this.now(), historique: [] };
+    this.changerEtat(dossier, 'gen_acr', this.choisir(degradation.annonces(sexe)));
+    return true;
+  }
+
+  // ---- Décision du médecin régulateur sans moyen de secours ----------------------
+
+  /**
+   * Conseil médical ou orientation vers un effecteur libéral : médecin
+   * traitant, SOS Médecins, médecin de garde, maison médicale de garde,
+   * pharmacie, urgences par ses propres moyens.
+   */
+  decisionMedicale(operateurId, dossierId, decision) {
+    const eff = horaires.EFFECTEURS[decision];
+    if (!eff) return;
+    if (!this.estMR(operateurId)) {
+      this.message(operateurId, 'Seul le médecin régulateur prend une décision médicale : transférez l\'appel au MR.');
+      return;
+    }
+    const dossier = this.dossierCible(operateurId, dossierId);
+    if (!dossier) return;
+    const commune = (dossier.localisation && dossier.localisation.commune) || dossier.circonstances.commune || '';
+    const dispo = horaires.disponibilite(decision, this.dateJeu(), commune);
+    if (!dispo.ouvert) {
+      this.message(operateurId, `${eff.label} : ${dispo.raison}.`);
+      return;
+    }
+    if (eff.visite && !dossier.localisation) {
+      this.message(operateurId, 'Visite impossible : le lieu n\'est pas localisé.');
+      return;
+    }
+    const appel = this.appelActif(operateurId);
+    const enLigne = appel && appel.dossierId === dossier.id ? appel : null;
+    const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+    const grave = scenarios.estGrave(dossier.scenarioId, dossier.varianteId, this.etatPatient(dossier));
+    const delaiS = eff.visite ? eff.visite[0] + this.random() * (eff.visite[1] - eff.visite[0]) : 0;
+    const visiteMin = Math.max(10, Math.round(delaiS / 60 / 5) * 5 * 2);
+    const textes = {
+      conseil: 'Voici ce que je vous conseille : du paracétamol, un gramme, jusqu\'à trois fois par jour, du repos et boire de l\'eau. Surveillez, et rappelez le 15 immédiatement si ça s\'aggrave.',
+      pharmacie: 'Vous pouvez aller à la pharmacie de garde : appelez le 3237 pour la trouver. Rappelez-nous si ça s\'aggrave.',
+      medecin_traitant: 'Appelez votre médecin traitant pour qu\'il vous voie aujourd\'hui. Si ça s\'aggrave d\'ici là, rappelez le 15.',
+      mmg: 'Allez à la maison médicale de garde la plus proche, sans rendez-vous. Rappelez le 15 si ça s\'aggrave.',
+      urgences_moyens: 'Il faut être vu aux urgences, mais vous pouvez y aller par vos propres moyens, accompagné. Ne conduisez pas vous-même.',
+      sos: `Je vous envoie un médecin de SOS Médecins à domicile, il sera là d'ici ${visiteMin} minutes environ. Rappelez si ça s'aggrave avant.`,
+      pdsa: `Le médecin de garde va passer vous voir, d'ici ${visiteMin} minutes environ. Rappelez le 15 si ça s'aggrave.`,
+    };
+    dossier.decision = { type: decision, label: eff.label, a: this.now(), par: this.nomOperateur(operateurId) };
+    this.journal(dossier, `Décision médicale (${dossier.decision.par}) : ${eff.label}`);
+    if (enLigne) {
+      this.ligne(enLigne, 'MR', textes[decision]);
+      const proteste = grave && decision !== 'urgences_moyens'
+        ? (eff.visite ? 'Un médecin ? Mais c\'est grave, là ! Il faut une ambulance, tout de suite !'
+          : 'Quoi ?! Mais c\'est grave, vous n\'envoyez personne ?!')
+        : this.choisir(['D\'accord, merci docteur.', 'Très bien, je fais comme ça. Merci.', 'D\'accord… et je vous rappelle si ça ne va pas.']);
+      this.plusTard(enLigne, () => this.ligne(enLigne, 'APPELANT', proteste));
+    }
+    dossier.suivi = null;
+    if (eff.visite) {
+      // La nuit, SOS Médecins est débordé : délais plus longs.
+      const facteur = decision === 'sos' && this.estNuit() ? 1.5 : 1;
+      const noms = decision === 'sos' ? ['Dr Benoît', 'Dr Lacombe', 'Dr Ait-Ali', 'Dr Rey'] : ['Dr Granier', 'Dr Vidal', 'Dr Pons', 'Dr Mas'];
+      dossier.effecteur = {
+        type: decision, nom: `${eff.court} (${this.choisir(noms)})`, statut: 'en_route', engageA: this.now(),
+        arriveeA: this.now() + delaiS * 1000 * facteur * this.echelleTrajets, bilanA: null,
+      };
+      this.journal(dossier, `${dossier.effecteur.nom} : visite à domicile, arrivée vers ${this.heure(dossier.effecteur.arriveeA)}`);
+    } else {
+      // Sans visite : l'appelant rappellera peut-être (selon la gravité réelle).
+      const priorite = (v && v.attendu.priorite) || 'P3';
+      const p = grave ? 1 : (RAPPEL_CONSEIL[priorite] || RAPPEL_CONSEIL.P3)(decision);
+      if (this.random() < p) {
+        const [min, max] = grave ? [60000, 150000] : priorite === 'P2' ? [150000, 300000] : [200000, 400000];
+        dossier.suivi = { rappelA: this.now() + min + this.random() * (max - min), grave };
+      }
+    }
+    this.changed();
+  }
+
+  /** Visite de SOS Médecins ou du médecin de garde. */
+  avancerEffecteur(dossier) {
+    const e = dossier.effecteur;
+    const now = this.now();
+    if (dossier.statut === STATUT_DOSSIER.TERMINE || e.statut === 'termine') return false;
+    if (e.statut === 'en_route' && now >= e.arriveeA) {
+      e.statut = 'sur_place';
+      e.bilanA = now + (120000 + this.random() * 120000) * this.echelleTrajets;
+      if (!dossier.secoursA) dossier.secoursA = now;
+      this.journal(dossier, `${e.nom} sur place`);
+      this.notifier('arrivee', `${e.nom} sur place — dossier ${dossier.numero}`, { dossierId: dossier.id });
+      return true;
+    }
+    if (e.statut === 'sur_place' && now >= e.bilanA) {
+      const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+      const etat = this.etatPatient(dossier);
+      const grave = scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat);
+      const priorite = (v && v.attendu.priorite) || 'P3';
+      const examen = scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, 'complet');
+      let demande;
+      let suite;
+      if (grave) {
+        demande = 'Renfort SMUR';
+        suite = 'Patient grave : demande l\'engagement d\'un SMUR et d\'un moyen de transport.';
+        this.journal(dossier, `⚠ Effecteur libéral envoyé auprès d'un patient grave : ${e.nom} demande un SMUR`);
+      } else if (priorite === 'P2') {
+        demande = 'Transport';
+        suite = 'Nécessite un passage aux urgences : demande une ambulance pour le transport.';
+      } else {
+        suite = 'Examen rassurant, ordonnance remise, patient laissé à domicile.';
+      }
+      e.statut = demande ? 'demande' : 'termine';
+      dossier.bilans.push({
+        id: `B${++this.state.seq.bilan}`, a: now, vehiculeId: null, vehicule: e.nom, type: grave ? 'flash' : 'effecteur',
+        texte: `Visite médicale : ${examen}\n${suite}`, niveau: 'medical', demande: demande || 'Aucune', traite: !demande,
+      });
+      this.journal(dossier, `${e.nom} : ${suite}`);
+      this.notifier(grave ? 'bilan_flash' : 'bilan', `${e.nom} : ${suite} — dossier ${dossier.numero}`, { dossierId: dossier.id });
+      if (!demande) {
+        const enLigne = this.state.appels.some((a) => a.dossierId === dossier.id && a.statut !== STATUT_APPEL.TERMINE);
+        if (!enLigne && !this.moyensDuDossier(dossier.id).length) this.cloturerDossier(dossier.id, `Visite médicale (${e.nom}) : laissé à domicile`);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** Après un conseil médical, l'appelant rappelle si ça ne va pas. */
+  suiviConseil(dossier) {
+    const suivi = dossier.suivi;
+    if (this.now() < suivi.rappelA) return false;
+    dossier.suivi = null;
+    // Le médecin a changé d'avis entre-temps (moyen engagé, visite).
+    if (this.moyensDuDossier(dossier.id).length || dossier.effecteur
+      || this.state.appels.some((a) => a.dossierId === dossier.id && a.statut !== STATUT_APPEL.TERMINE)) return false;
+    const s = scenarios.trouverScenario(dossier.scenarioId);
+    const v = scenarios.trouverVariante(s, dossier.varianteId);
+    // L'état s'aggrave : état « pire » du scénario, ou arrêt cardiaque.
+    let annonce = '';
+    const cl = scenarios.clinique(dossier.scenarioId, dossier.varianteId);
+    if (suivi.grave && cl && cl.etats.pire && dossier.clinique && dossier.clinique.etat === cl.initial) {
+      Object.assign(dossier.clinique, { etat: 'pire', depuisA: this.now() });
+      dossier.clinique.historique.push({ a: this.now(), etat: 'pire' });
+      annonce = cl.etats.pire.annonce || '';
+    } else if (suivi.grave && !dossier.clinique) {
+      const p = scenarios.profilVictime(s, v, null);
+      if (p.conscience !== 'aucune' && this.random() < 0.5) {
+        dossier.clinique = { etat: 'gen_acr', depuisA: this.now(), historique: [{ a: this.now(), etat: 'gen_acr' }] };
+        annonce = this.choisir(degradation.annonces(scenarios.sexeVictime(s, v)));
+      }
+    }
+    if (dossier.statut === STATUT_DOSSIER.TERMINE) {
+      Object.assign(dossier, { statut: STATUT_DOSSIER.ACTIF, termineA: null, fin: null });
+    }
+    const premier = this.trouverAppel(dossier.appelIds[0]);
+    const mr = this.seulementMR();
+    const appel = this.nouvelAppel({
+      telephone: dossier.appelant.rappel || (premier && premier.telephone) || this.numeroAleatoire(),
+      type: TYPE_APPEL.RAPPEL,
+      statut: mr ? STATUT_APPEL.REGULATION : STATUT_APPEL.ENTRANT,
+      scenarioId: dossier.scenarioId,
+      varianteId: dossier.varianteId,
+    });
+    Object.assign(appel, { dossierId: dossier.id, lieu: dossier.lieuReel, trait: dossier.trait || null, humeur: suivi.grave ? 'panique' : 'agace' });
+    if (mr) { appel.transfereRmA = this.now(); dossier.statut = STATUT_DOSSIER.ATTENTE_RM; }
+    appel.pitch = suivi.grave
+      ? `Allô ?! J'ai appelé tout à l'heure, on m'a dit d'attendre, mais ça va beaucoup plus mal ! ${annonce}`.trim()
+      : this.choisir(['Rebonjour, j\'ai appelé tout à l\'heure… ça ne passe pas, au contraire, ça empire. Qu\'est-ce que je fais ?',
+        'Allô, c\'est encore moi… on a fait ce que le médecin a dit, mais ça ne va pas mieux du tout.']);
+    dossier.appelIds.push(appel.id);
+    this.journal(dossier, 'Rappel de l\'appelant après la décision médicale : l\'état ne s\'améliore pas');
+    this.notifier('regulation', `Rappel après conseil médical — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+    this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+    return true;
+  }
+
+  // ---- Plan NOVI : afflux de victimes ---------------------------------------------
+
+  creerNovi(dossier, modele) {
+    const victimes = modele.victimes.map((x) => ({ ...x }));
+    for (let i = victimes.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [victimes[i], victimes[j]] = [victimes[j], victimes[i]];
+    }
+    dossier.novi = {
+      titre: modele.titre,
+      declareA: null,
+      reconnaissanceA: null,
+      pmaA: null,
+      pmaPret: false,
+      termineA: null,
+      victimes: victimes.map((x, i) => ({
+        id: `V${i + 1}`, desc: x.desc, categorie: x.categorie, initiale: x.categorie, tri: null,
+        statut: 'sur_place', vehicule: null, hopital: null, medicalise: false, a: null,
+      })),
+    };
+  }
+
+  /** Le médecin régulateur (ou l'ARM) déclenche le plan NOVI. */
+  declencherNovi(operateurId, dossierId) {
+    const dossier = this.dossierCible(operateurId, dossierId);
+    if (!dossier) return;
+    if (dossier.noviDeclareA) {
+      this.message(operateurId, 'Le plan NOVI est déjà déclenché pour ce dossier.');
+      return;
+    }
+    dossier.noviDeclareA = this.now();
+    const commune = (dossier.localisation && dossier.localisation.commune) || dossier.circonstances.commune || 'lieu à préciser';
+    if (!dossier.novi) {
+      this.journal(dossier, `Plan NOVI déclenché par ${this.nomOperateur(operateurId)} (une seule victime : déclenchement injustifié)`);
+      this.notifier('novi', `Plan NOVI déclenché — ${commune} — dossier ${dossier.numero}`, { dossierId: dossier.id });
+      this.changed();
+      return;
+    }
+    dossier.novi.declareA = this.now();
+    this.journal(dossier, `PLAN NOVI déclenché par ${this.nomOperateur(operateurId)} : DSM désigné, établissements alertés (CHU Lapeyronie, CH Béziers, CH Sète)`);
+    this.mainCourante(`PLAN NOVI déclenché : ${dossier.novi.titre} à ${commune}`);
+    this.notifier('novi', `PLAN NOVI déclenché : ${dossier.novi.titre} — ${commune}`, { dossierId: dossier.id });
+    for (const service of ['SP', 'FDO']) if (!(dossier.prevenus && dossier.prevenus[service])) this.prevenir(operateurId, dossier.id, service);
+    this.changed();
+  }
+
+  /** Catégorie de tri donnée à une victime (UA, UR, IMP, DCD). */
+  trierVictime(operateurId, dossierId, victimeId, categorie) {
+    const dossier = this.trouverDossier(dossierId);
+    const x = dossier && dossier.novi && dossier.novi.victimes.find((y) => y.id === victimeId);
+    if (!x || !CATEGORIES_NOVI.includes(categorie) || x.statut !== 'sur_place') return;
+    x.tri = categorie;
+    this.journal(dossier, `Tri : ${x.id} classée ${categorie}`);
+    this.changed();
+  }
+
+  /**
+   * Évacue une victime avec un moyen sur place vers un hôpital (avec une
+   * équipe médicale qui l'accompagne, éventuellement) ; sans hôpital, elle
+   * est laissée sur place (impliqué) ou son décès est constaté.
+   */
+  evacuerVictime(operateurId, { dossierId, victimeId, vehiculeId, hopitalId, accompagnantId }) {
+    const dossier = this.trouverDossier(dossierId);
+    const novi = dossier && dossier.novi;
+    const x = novi && novi.victimes.find((y) => y.id === victimeId);
+    if (!x || x.statut !== 'sur_place') return;
+    if (!novi.reconnaissanceA) {
+      this.message(operateurId, 'Aucun moyen sur place : les victimes ne sont pas encore abordées.');
+      return;
+    }
+    if (!x.tri) {
+      this.message(operateurId, `${x.id} : triez d'abord la victime (UA, UR, impliqué, décédé).`);
+      return;
+    }
+    if (!hopitalId) {
+      x.statut = x.tri === 'DCD' ? 'decede' : 'laisse';
+      x.a = this.now();
+      this.journal(dossier, `${x.id} : ${x.statut === 'decede' ? 'décès constaté sur place' : 'laissée sur place (impliquée)'}`);
+      if (x.categorie === 'UA' && x.statut !== 'decede') this.journal(dossier, `⚠ ${x.id} était une urgence absolue laissée sur place`);
+      this.finirNoviSiTermine(dossier);
+      this.changed();
+      return;
+    }
+    const v = this.trouverVehicule(vehiculeId);
+    const h = HOPITAUX.find((y) => y.id === hopitalId);
+    const surPlace = (w) => w && w.dossierId === dossier.id && [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(w.statut);
+    if (!h || !surPlace(v) || !TYPES_MOYENS[v.type].transporte) {
+      this.message(operateurId, 'Évacuation impossible : choisissez un moyen de transport sur place et un hôpital.');
+      return;
+    }
+    const acc = accompagnantId ? this.trouverVehicule(accompagnantId) : null;
+    const accompagne = surPlace(acc) && acc !== v ? acc : null;
+    this.transporter(v, dossier, h);
+    v.mission.victimeId = x.id;
+    if (accompagne) this.transporter(accompagne, dossier, h);
+    Object.assign(x, {
+      statut: 'evacuee', vehicule: accompagne ? `${v.nom} + ${accompagne.nom}` : v.nom, hopital: h.court, a: this.now(),
+      medicalise: TYPES_MOYENS[v.type].medicalise || !!(accompagne && (TYPES_MOYENS[accompagne.type].medicalise || accompagne.type === 'VLSM')),
+    });
+    this.journal(dossier, `${x.id} (${x.tri}) évacuée par ${x.vehicule} vers ${h.court}`);
+    if (x.categorie === 'UA' && !x.medicalise) this.journal(dossier, `⚠ ${x.id} : urgence absolue évacuée sans équipe médicale`);
+    // Capacité d'accueil en urgence absolue des hôpitaux.
+    const capacite = h.type === 'CHU' ? 4 : 2;
+    const ua = novi.victimes.filter((y) => y.hopital === h.court && y.categorie === 'UA').length;
+    if (x.categorie === 'UA' && ua > capacite) {
+      this.journal(dossier, `⚠ ${h.court} : capacité d'accueil en urgence absolue dépassée (${ua} UA pour ${capacite} places)`);
+      this.notifier('demande', `${h.court} saturé en urgences absolues — répartissez les victimes (dossier ${dossier.numero})`, { dossierId: dossier.id });
+    }
+    this.finirNoviSiTermine(dossier);
+    this.changed();
+  }
+
+  /** Avancée de l'afflux : PMA, victimes qui s'aggravent faute d'évacuation. */
+  avancerNovi(dossier) {
+    const novi = dossier.novi;
+    if (novi.termineA || !novi.reconnaissanceA || dossier.statut === STATUT_DOSSIER.TERMINE) return false;
+    const now = this.now();
+    let change = false;
+    const medical = this.moyensDuDossier(dossier.id).some((v) => BILANTEURS.includes(v.type)
+      && [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
+    // PMA : une fois le plan déclenché et une équipe médicale sur place.
+    if (novi.declareA && medical && !novi.pmaA) {
+      novi.pmaA = now + NOVI_PMA_MS * this.echelleTrajets;
+      this.journal(dossier, 'Le DSM fait monter le poste médical avancé (PMA)');
+      change = true;
+    }
+    if (novi.pmaA && !novi.pmaPret && now >= novi.pmaA) {
+      novi.pmaPret = true;
+      this.journal(dossier, 'PMA opérationnel : les victimes sont regroupées et prises en charge');
+      this.notifier('novi', `PMA opérationnel — ${novi.titre} (dossier ${dossier.numero})`, { dossierId: dossier.id });
+      change = true;
+    }
+    const ecoule = now - novi.reconnaissanceA;
+    for (const x of novi.victimes) {
+      if (x.statut !== 'sur_place') continue;
+      const limiteUA = (medical ? NOVI_UA_SMUR_MS : NOVI_UA_MS) + (novi.pmaPret ? 600000 : 0);
+      if (x.categorie === 'UA' && ecoule >= limiteUA) {
+        Object.assign(x, { categorie: 'DCD', statut: 'decede', a: now, evitable: true });
+        this.journal(dossier, `${x.id} décédée sur place faute d'évacuation`);
+        this.notifier('novi', `Plan NOVI : ${x.id} est décédée sur place (urgence absolue non évacuée) — dossier ${dossier.numero}`, { dossierId: dossier.id });
+        change = true;
+      } else if (x.categorie === 'UR' && !novi.pmaPret && ecoule >= NOVI_UR_MS && !x.aggravee) {
+        Object.assign(x, { categorie: 'UA', aggravee: true, desc: `${x.desc} — s'aggrave : pâle, pouls rapide, somnolent` });
+        this.journal(dossier, `${x.id} s'aggrave (urgence relative devenue urgence absolue)`);
+        change = true;
+      }
+    }
+    if (change) this.finirNoviSiTermine(dossier);
+    return change;
+  }
+
+  /** Toutes les victimes ont été prises en charge : bilan de l'afflux. */
+  finirNoviSiTermine(dossier) {
+    const novi = dossier.novi;
+    if (novi.termineA || novi.victimes.some((x) => x.statut === 'sur_place')) return;
+    novi.termineA = this.now();
+    const vivants = novi.victimes.filter((x) => x.initiale !== 'DCD');
+    const bienTriees = novi.victimes.filter((x) => x.tri && x.tri === x.initiale).length;
+    const deces = novi.victimes.filter((x) => x.evitable).length;
+    const uaSansMedical = novi.victimes.filter((x) => x.initiale === 'UA' && x.statut === 'evacuee' && !x.medicalise).length;
+    novi.evaluation = {
+      victimes: novi.victimes.length, bienTriees, deces, uaSansMedical, declare: !!novi.declareA,
+      delaiDeclarationMin: novi.declareA ? Math.round((novi.declareA - dossier.creeA) / 60000) : null, vivants: vivants.length,
+    };
+    const texte = `Plan NOVI terminé — ${novi.titre} : tri correct ${bienTriees}/${novi.victimes.length}, `
+      + `${deces} décès évitable${deces > 1 ? 's' : ''}, ${uaSansMedical} UA sans médicalisation, `
+      + `${novi.declareA ? `plan déclenché à ${this.heure(novi.declareA)}` : 'plan NOVI jamais déclenché'}`;
+    this.journal(dossier, texte);
+    this.notifier('novi', `${texte} (dossier ${dossier.numero})`, { dossierId: dossier.id });
+    dossier.orientation = 'Plan NOVI : victimes évacuées';
+    dossier.bilans.forEach((b) => { b.traite = true; });
+    for (const v of this.moyensDuDossier(dossier.id)) {
+      if ([STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN, STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE].includes(v.statut)) this.rentrer(v);
+    }
+    this.terminerSiFini(dossier);
+  }
+
   // ---- Session (hôte) et notifications ---------------------------------------------
 
   /** L'hôte règle la session : rythme des appels, pause. */
-  reglerSession(operateurId, { rythmeAppels, pause }) {
+  reglerSession(operateurId, { rythmeAppels, pause, heureDebut, meteo }) {
     if (!this.hoteId || operateurId !== this.hoteId) {
       this.message(operateurId, 'Seul l\'hôte de la partie peut régler la session.');
       return;
@@ -1404,9 +2148,47 @@ class GameEngine extends EventEmitter {
       reglages.rythmeAppels = Math.min(RYTHME_APPELS[1], Math.max(RYTHME_APPELS[0], r));
     }
     if (typeof pause === 'boolean') reglages.pause = pause;
+    // Heure de jeu : « réelle » ou une heure de début (0 à 23).
+    if (heureDebut === 'reelle') this.state.horloge.decalageMs = 0;
+    else if (heureDebut !== undefined && Number.isInteger(Number(heureDebut)) && Number(heureDebut) >= 0 && Number(heureDebut) <= 23) {
+      const maintenant = new Date(this.now());
+      const cible = new Date(this.now());
+      cible.setHours(Number(heureDebut), 0, 0, 0);
+      this.state.horloge.decalageMs = cible.getTime() - maintenant.getTime();
+      this.mainCourante(`Session : heure de jeu réglée sur ${String(heureDebut).padStart(2, '0')} h 00`);
+    }
+    if (meteo && METEOS[meteo]) {
+      const [min, max] = METEOS[meteo].duree;
+      Object.assign(this.state.meteo, { type: meteo, depuisA: this.now(), jusquA: this.now() + min + this.random() * (max - min) });
+      this.mainCourante(`Session : météo forcée — ${METEOS[meteo].label}`);
+    }
+    this.majIndisponibilites();
     // Effet immédiat : un rythme plus rapide rapproche le prochain appel.
     this.prochainAppelA = Math.min(this.prochainAppelA, this.now() + this.intervalleAppelMs());
     this.mainCourante(`Session : appels ${reglages.pause ? 'en pause' : `au rythme ×${reglages.rythmeAppels}`}`);
+    this.changed();
+  }
+
+  /** L'hôte déclenche un afflux de victimes (entraînement). */
+  simulerNovi(operateurId) {
+    if (!this.hoteId || operateurId !== this.hoteId) {
+      this.message(operateurId, 'Seul l\'hôte de la partie peut déclencher un afflux de victimes.');
+      return;
+    }
+    if (this.noviActif()) {
+      this.message(operateurId, 'Un afflux de victimes est déjà en cours.');
+      return;
+    }
+    this.genererNovi();
+  }
+
+  /** Connexion réseau perdue : le joueur garde son poste le temps de revenir. */
+  perteConnexion(operateurId) {
+    const op = this.state.operateurs[operateurId];
+    if (!op || !op.connecte) return;
+    op.reseau = 'perdu';
+    op.reseauPerduA = this.now();
+    this.mainCourante(`${this.nomOperateur(operateurId)} : connexion perdue, reconnexion en cours…`);
     this.changed();
   }
 
@@ -1435,7 +2217,8 @@ class GameEngine extends EventEmitter {
   /** Remplace les repères du scénario ({adresse}, {commune}) par le lieu de l'appel. */
   texte(appel, t) {
     const lieu = (appel && appel.lieu) || { adresse: '1 place de la Comédie', commune: 'Montpellier' };
-    return String(t).replace(/\{commune\}/g, lieu.commune).replace(/\{adresse\}/g, lieu.adresse);
+    const rue = String(lieu.adresse || '').replace(/^\d+\s*(bis|ter)?\s*,?\s*/i, '');
+    return String(t).replace(/\{commune\}/g, lieu.commune).replace(/\{adresse\}/g, lieu.adresse).replace(/\{rue\}/g, rue);
   }
 
   /**
@@ -1459,7 +2242,17 @@ class GameEngine extends EventEmitter {
   rotationMoyens() {
     const libres = (liste) => liste.filter((v) => v.statut === STATUT_VEHICULE.DISPONIBLE && !v.dossierId);
     const auHasard = (liste) => liste[Math.floor(this.random() * liste.length)];
-    if (this.random() < 0.5) {
+    const tirage = this.random();
+    if (tirage > 0.78) {
+      // Une équipe SMUR immobilisée quelques minutes (il en reste toujours deux).
+      const smur = libres(this.state.vehicules.filter((v) => ['VLM', 'AR'].includes(v.type)));
+      if (smur.length <= 2) return;
+      const v = auHasard(smur);
+      const raison = auHasard(RAISONS_SMUR_INDISPO);
+      const [min, max] = INDISPO_SMUR_MS;
+      Object.assign(v, { statut: STATUT_VEHICULE.INDISPONIBLE, raison, depuisA: this.now(), retourDispoA: this.now() + min + this.random() * (max - min) });
+      this.mainCourante(`${v.nom} indisponible — ${raison} (retour vers ${this.heure(v.retourDispoA)})`);
+    } else if (tirage < 0.4) {
       const bases = [...new Set(this.state.vehicules.filter((v) => v.type === 'VSAV').map((v) => v.base))];
       const base = auHasard(bases);
       const vsav = this.state.vehicules.filter((v) => v.type === 'VSAV' && v.base === base);
@@ -1494,7 +2287,7 @@ class GameEngine extends EventEmitter {
   }
 
   heure(ms) {
-    const d = new Date(ms);
+    const d = this.dateJeu(ms);
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
