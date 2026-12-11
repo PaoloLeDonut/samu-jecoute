@@ -27,6 +27,7 @@ const SCENARIOS = [
   ...require('./familles/sans-urgence'),
   ...require('./familles/urgences-vraies'),
   ...require('./familles/relatives'),
+  ...require('./familles/pieges'),
   ...require('./familles/novi'),
 ];
 

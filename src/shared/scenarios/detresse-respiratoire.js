@@ -6,6 +6,7 @@ const { motif } = require('../motifs');
 module.exports = {
   id: 'detresse-respiratoire',
   titre: 'Difficulté à respirer',
+  lieuType: 'domicile',
   pitch: "Mon fils n'arrive plus à respirer !",
   reponseParDefaut: "Je… je sais pas, je sais pas !",
   reponses: {

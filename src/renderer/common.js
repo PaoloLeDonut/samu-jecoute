@@ -90,7 +90,14 @@ const estMR = (etat) => { const op = moi(etat); return !!op && op.fonction === '
 
 // Réglages du poste (volume des touches et des notifications), communs à
 // toutes les fenêtres du jeu (stockés dans le navigateur de l'application).
-const REGLAGES_DEFAUT = { volumeClavier: 100, volumeNotifs: 100 };
+const REGLAGES_DEFAUT = {
+  volumeClavier: 100,
+  volumeNotifs: 100,
+  voix: true, // voix de synthèse des appelants
+  volumeVoix: 100,
+  volumeAmbiance: 40, // fond sonore de la salle de régulation
+  bugs: true, // petits « bugs » du vieux progiciel (bouton qui colle, erreur de clé…)
+};
 function lireReglages() {
   try {
     return { ...REGLAGES_DEFAUT, ...JSON.parse(localStorage.getItem('regul15.reglages') || '{}') };
@@ -156,7 +163,8 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 /** Champs où l'on tape du texte (pas les mots de passe ni les nombres). */
-const estChampTexte = (el) => (el.tagName === 'TEXTAREA'
+// (data-saisie-libre : texte libre gardé tel quel — transmission, question libre)
+const estChampTexte = (el) => !el.hasAttribute('data-saisie-libre') && (el.tagName === 'TEXTAREA'
   || (el.tagName === 'INPUT' && ['text', 'search', ''].includes(el.getAttribute('type') || '')));
 
 // Tout ce qui est tapé passe en majuscules, accents « cassés » (BÃ‰ZIERS).
@@ -198,10 +206,35 @@ function majBarreTitre(etat) {
   document.body.classList.toggle('mode-mr', op.fonction === 'MR');
 }
 
+/** Résultats des cas pièges sur ce poste (localStorage). */
+function lireResultatsPieges() {
+  try { return JSON.parse(localStorage.getItem('regul15.pieges') || '{}'); } catch { return {}; }
+}
+const debriefsVus = new Set();
+function memoriserDebriefs(etat) {
+  const nouveaux = etat.dossiers.filter((d) => d.debrief && !debriefsVus.has(d.id));
+  if (!nouveaux.length) return;
+  const res = lireResultatsPieges();
+  for (const d of nouveaux) {
+    debriefsVus.add(d.id);
+    const cle = `${d.debrief.scenarioId}/${d.debrief.varianteId}`;
+    const vus = res._dossiers || [];
+    if (vus.includes(`${d.id}|${d.debrief.a}`)) continue;
+    res._dossiers = [...vus, `${d.id}|${d.debrief.a}`].slice(-200);
+    const r = res[cle] || { tentatives: 0, meilleur: 0, dejoue: false };
+    res[cle] = {
+      tentatives: r.tentatives + 1, meilleur: Math.max(r.meilleur, d.debrief.score), total: d.debrief.total,
+      dejoue: r.dejoue || d.debrief.dejoue, cache: d.debrief.cache,
+    };
+  }
+  try { localStorage.setItem('regul15.pieges', JSON.stringify(res)); } catch { /* stockage indisponible */ }
+}
+
 function abonner(rendu) {
   let dernier = null;
   const appliquer = (etat, evenement) => {
     dernier = etat;
+    memoriserDebriefs(etat);
     DECALAGE = (etat.horloge && etat.horloge.decalageMs) || 0;
     majBarreTitre(etat);
     majContexte(etat);
@@ -292,7 +325,10 @@ function delaiArriveeMs(v, lieu, now = Date.now()) {
   const t = REF.typesMoyens[v.type];
   const km = distanceKm(positionVehicule(v, now), lieu) * t.detour;
   const declenchement = v.statut === 'retour' ? 0 : t.declenchementS * 1000 * REF.echelleTrajets;
-  return declenchement + Math.max(20000, (km / t.vitesseKmh) * 3600 * 1000 * REF.echelleTrajets);
+  const pos = positionVehicule(v, now);
+  const trafic = REF.trafic === false || typeof HORAIRES === 'undefined' || (REF.familles.AERO || []).includes(v.type) ? 1
+    : HORAIRES.facteurTrafic(new Date(now + DECALAGE), pos, lieu);
+  return declenchement + Math.max(20000, (km / t.vitesseKmh) * 3600 * 1000 * REF.echelleTrajets * trafic);
 }
 
 /** Famille d'un type de moyen (SMUR, SP, ASSU, AERO). */
@@ -314,9 +350,10 @@ function majHTML(el, html) {
 function htmlDialogue(lignes) {
   return lignes.map((l) => {
     const h = `<span class="horodatage">[${formatHeure(l.a, true)}]</span>`;
-    return l.qui === 'SYSTEME'
-      ? `<p class="ligne systeme">${h} *** ${echapper(l.texte)} ***</p>`
-      : `<p class="ligne ${l.qui.toLowerCase()} ${l.urgent ? 'urgent' : ''}">${h} <b>${l.qui} :</b> ${echapper(l.texte)}</p>`;
+    if (l.qui === 'SYSTEME') return `<p class="ligne systeme">${h} *** ${echapper(l.texte)} ***</p>`;
+    if (l.qui === 'FOND') return `<p class="ligne fond">${h} <i>${echapper(l.texte)}</i></p>`;
+    const qui = l.nom ? `${echapper(l.nom.toUpperCase())}` : l.qui;
+    return `<p class="ligne ${l.qui.toLowerCase()} ${l.urgent ? 'urgent' : ''} ${l.degrade ? 'degrade' : ''}">${h} <b>${qui} :</b> ${echapper(l.texte)}</p>`;
   }).join('');
 }
 
@@ -335,20 +372,46 @@ function hopitauxProches(point) {
  * transport emmène le patient, l'équipe médicale l'accompagne, les autres
  * rentrent.
  */
-function htmlOrientation(d, vehicules) {
+/** Lits disponibles d'un établissement (USIC 2, UNV complet…). */
+function texteLits(h, etat) {
+  const l = etat && etat.lits && etat.lits[h.id];
+  if (!l) return '';
+  return Object.entries(l).map(([s, n]) => `${s} ${n > 0 ? n : 'complet'}`).join(', ');
+}
+
+/** Échange téléphonique avec le spécialiste de garde (avis, accord, lit). */
+function htmlAvis(d) {
+  const a = d.avis;
+  const accord = d.accord ? `<div class="accord-avis">✔ Accord de ${echapper(REF.hopitaux.find((h) => h.id === d.accord.hopitalId)?.court || '')}${d.accord.filiere ? ` (${echapper(d.accord.filiere)})` : ''} — lit réservé</div>` : '';
+  if (!a) return accord;
+  const lignes = a.lignes.slice(-6).map((l) => `<div class="ligne-avis ${l.qui === 'SAMU' ? 'samu' : 'service'}"><b>${echapper(l.qui)} :</b> ${echapper(l.texte)}</div>`).join('');
+  const choix = a.statut === 'en_cours' && a.choix
+    ? `<div class="choix-avis">${a.choix.map((c) => `<button type="button" class="btn btn-petit" data-avis-choix="${echapper(c.id)}" data-dossier-avis="${d.id}">${echapper(c.texte)}</button>`).join('')}</div>`
+    : '';
+  const etat = { en_cours: 'en ligne…', accord: 'accord', refus: 'refus', attente: 'à rappeler' }[a.statut] || a.statut;
+  return `<div class="avis avis-${a.statut}">
+    <div class="entete-avis">☎ ${echapper(a.specialiste)} — ${echapper(a.hopital)} — <i>${echapper(etat)}</i></div>
+    ${lignes}${choix}${accord}</div>`;
+}
+
+function htmlOrientation(d, vehicules, etat = null) {
   const options = hopitauxProches(positionVehicule(vehicules[0])).map(({ h, km }) => {
     const services = h.services.map((s) => REF.services[s]).join(', ') || 'sans urgences vitales';
-    return `<option value="${h.id}">${echapper(h.court)} — ${km.toFixed(0)} km — ${echapper(services)}</option>`;
+    const lits = texteLits(h, etat);
+    const accord = d.accord && d.accord.hopitalId === h.id ? ' ✔ ACCORD' : '';
+    return `<option value="${h.id}">${echapper(h.court)}${accord} — ${km.toFixed(0)} km — ${echapper(services)}${lits ? ` — lits : ${echapper(lits)}` : ''}</option>`;
   }).join('');
   // Une équipe médicale sur place : accompagne-t-elle le transport ?
   const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'VLSM'].includes(v.type));
   return `<div class="orientation" data-orientation="${d.id}">
     <b>${echapper(vehicules.map((v) => v.nom).join(' + '))} :</b>
     <select>${options}</select>
+    <button type="button" class="btn btn-petit" data-appeler-service="${d.id}" title="Appeler le service / le spécialiste de garde de l'établissement choisi pour obtenir son accord">☎ Appeler le service</button>
     <button type="button" class="btn btn-petit" data-orienter="${d.id}">Transporter</button>
     <button type="button" class="btn btn-petit" data-laisser="${d.id}">Laisser sur place</button>
     ${medicale ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
       <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
+    ${htmlAvis(d)}
   </div>`;
 }
 
@@ -397,7 +460,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         <div class="texte-bilan">${echapper(b.texte)}</div>
         ${flash && !b.traite ? '<div class="consigne-bilan"><b>Demande de renfort SMUR :</b> engagez un VLM, une AR ou un VLSM (le bilan disparaîtra et c\'est l\'équipe médicale qui demandera l\'orientation), ou refusez le renfort.</div>' : ''}
         ${b.suite ? `<div class="suite-bilan">→ ${echapper(b.suite)}</div>` : ''}
-        ${b === aDecider && aOrienter.some((v) => v.statut === 'bilan') ? htmlOrientation(d, aOrienter) : ''}
+        ${b === aDecider && aOrienter.some((v) => v.statut === 'bilan') ? htmlOrientation(d, aOrienter, etat) : ''}
       </div>`);
     }
   }
@@ -441,6 +504,19 @@ function gererClicBilan(b) {
   }
   if (b.dataset.laisser) {
     window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.laisser, hopitalId: null });
+    return true;
+  }
+  if (b.dataset.appelerService) {
+    const bloc = b.closest('[data-orientation]');
+    window.samu.dispatch({ type: 'APPELER_SERVICE', dossierId: b.dataset.appelerService, hopitalId: bloc.querySelector('select').value });
+    return true;
+  }
+  if (b.dataset.avisChoix) {
+    window.samu.dispatch({ type: 'REPONDRE_AVIS', dossierId: b.dataset.dossierAvis, choixId: b.dataset.avisChoix });
+    return true;
+  }
+  if (b.dataset.radio) {
+    window.samu.dispatch({ type: 'RADIO_APPELER', vehiculeId: b.dataset.radio });
     return true;
   }
   if (b.dataset.acquitter) {
@@ -622,6 +698,8 @@ const SONS_NOTIF = {
   demande: { onde: 'square', notes: [[880, 0, 0.12], [660, 0.16, 0.2]], volume: 0.05 },
   citoyen: { onde: 'sine', notes: [[740, 0, 0.12], [988, 0.13, 0.12], [740, 0.26, 0.2]], volume: 0.1 },
   cloture: { onde: 'sine', notes: [[440, 0, 0.2], [330, 0.2, 0.3]], volume: 0.07 },
+  debrief: { onde: 'sine', notes: [[523, 0, 0.15], [784, 0.16, 0.3]], volume: 0.1 },
+  radio: { onde: 'square', notes: [[1750, 0, 0.08], [880, 0.12, 0.2]], volume: 0.05 },
   novi: { onde: 'square', notes: [[988, 0, 0.12], [740, 0.14, 0.12], [988, 0.28, 0.12], [740, 0.42, 0.12], [988, 0.56, 0.25]], volume: 0.06 },
   meteo: { onde: 'triangle', notes: [[330, 0, 0.3], [262, 0.3, 0.4]], volume: 0.08 },
 };
@@ -652,7 +730,7 @@ function jouerNotif(type) {
 const TITRES_NOTIF = {
   smur: 'SMUR SUR PLACE', arrivee: 'SUR PLACE', bilan_flash: 'BILAN FLASH', bilan: 'BILAN', hopital: 'ARRIVÉE HÔPITAL',
   regulation: 'À RÉGULER', partenaire: 'PARTENAIRE', demande: 'DEMANDE', citoyen: 'SAUV LIFE', cloture: 'CLÔTURE',
-  novi: 'PLAN NOVI', meteo: 'MÉTÉO',
+  novi: 'PLAN NOVI', meteo: 'MÉTÉO', debrief: 'DÉBRIEFING', radio: 'RADIO',
 };
 
 /** Affiche les nouvelles notifications (et les sonne dans la fenêtre principale). */
@@ -726,6 +804,9 @@ function initSessionHote() {
       <option value="vent">Vent violent (hélicos au sol)</option></select></label>
     <button type="button" class="btn btn-petit" data-appel-immediat>Faire sonner un appel maintenant</button>
     <button type="button" class="btn btn-petit" data-novi-immediat title="Accident de car, incendie d'immeuble, intoxication collective…">Déclencher un afflux de victimes (NOVI)</button>
+    <label>Cas pièges (entraînement : le danger est caché)
+      <span class="ligne-heure"><select data-piege></select>
+      <button type="button" class="btn btn-petit" data-lancer-piege>Lancer</button></span></label>
     <div class="info-hote"></div>`;
   document.body.appendChild(panneau);
   entree.addEventListener('click', () => {
@@ -742,6 +823,23 @@ function initSessionHote() {
   });
   panneau.querySelector('[data-appel-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_APPEL' }));
   panneau.querySelector('[data-novi-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_NOVI' }));
+  panneau.querySelector('[data-lancer-piege]').addEventListener('click', () => {
+    const [scenarioId, varianteId] = (panneau.querySelector('[data-piege]').value || '').split('/');
+    window.samu.dispatch({ type: 'SIMULER_PIEGE', scenarioId: scenarioId || null, varianteId: varianteId || null });
+  });
+  // Liste des cas pièges, avec les résultats déjà obtenus (stockés sur ce poste).
+  const remplirPieges = () => {
+    const select = panneau.querySelector('[data-piege]');
+    const res = lireResultatsPieges();
+    const liste = (REF && REF.pieges) || [];
+    select.innerHTML = `<option value="">— au hasard —</option>${liste.map((p, i) => {
+      const r = res[`${p.scenarioId}/${p.varianteId}`];
+      const etat = r ? (r.dejoue ? ` ✔ déjoué (${r.cache})` : ` ✘ ${r.tentatives} essai${r.tentatives > 1 ? 's' : ''}`) : '';
+      const debut = String(p.pitch).split(/\s+/).slice(0, 7).join(' ');
+      return `<option value="${p.scenarioId}/${p.varianteId}">Cas ${i + 1} — « ${echapper(debut)}… »${echapper(etat)}</option>`;
+    }).join('')}`;
+  };
+  entree.addEventListener('click', remplirPieges);
   // Heure de jeu : pré-remplie avec l'heure actuelle de la partie.
   const remplirHeure = () => {
     const d = new Date(Date.now() + DECALAGE);
@@ -791,6 +889,10 @@ function initReglages() {
   panneau.innerHTML = `<b>Réglages du poste</b>
     ${curseur('volumeClavier', 'Volume des touches')}
     ${curseur('volumeNotifs', 'Volume des sonneries et notifications')}
+    ${curseur('volumeAmbiance', 'Ambiance de la salle (téléphones, radio)')}
+    <label class="case-reglage"><input type="checkbox" data-reglage-case="voix"> Voix des appelants (synthèse vocale)</label>
+    ${curseur('volumeVoix', 'Volume des voix')}
+    <label class="case-reglage"><input type="checkbox" data-reglage-case="bugs"> Petits bugs du logiciel (réalisme)</label>
     <button type="button" class="btn btn-petit" data-essai>Essayer le son des touches</button>`;
   document.body.appendChild(panneau);
   const afficher = () => {
@@ -799,6 +901,7 @@ function initReglages() {
       if (document.activeElement !== input) input.value = String(REGLAGES[cle]);
       panneau.querySelector(`[data-sortie="${cle}"]`).textContent = `${REGLAGES[cle]} %`;
     }
+    for (const c of panneau.querySelectorAll('[data-reglage-case]')) c.checked = !!REGLAGES[c.dataset.reglageCase];
   };
   afficher();
   entree.addEventListener('click', () => {
@@ -807,6 +910,10 @@ function initReglages() {
     const r = entree.getBoundingClientRect();
     panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 282))}px`;
     panneau.style.top = `${r.bottom + 2}px`;
+  });
+  panneau.addEventListener('change', (e) => {
+    const cle = e.target.dataset && e.target.dataset.reglageCase;
+    if (cle) ecrireReglages({ [cle]: !!e.target.checked });
   });
   panneau.addEventListener('input', (e) => {
     const cle = e.target.dataset && e.target.dataset.reglage;

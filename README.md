@@ -42,7 +42,7 @@ votre **fonction** :
   90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
   tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
   département (les communes peuplées sortent plus souvent).
-- **101 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+- **103 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
   intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun :
   vraies urgences (pendaison, électrisation, plaie par arme, ensevelissement,
   hémorragie digestive…), urgences relatives (syncope, tension, vertiges,
@@ -193,8 +193,59 @@ votre **fonction** :
 - **Session hôte** (menu en haut à droite, en solo ou pour l'hôte) : vitesse
   d'arrivée des appels (très calme → afflux massif), pause des appels,
   « faire sonner un appel maintenant », heure de jeu, météo, déclencher un
-  afflux de victimes (NOVI).
-- **F8** (fenêtre 1) : simule un appel immédiatement (test).
+  afflux de victimes (NOVI), lancer un **cas piège**.
+- **Liste « Autres »** (fenêtre 2) : un appel raccroché sans secours engagé
+  ni transfert au MR y est classé (motif **DIV08** si rien n'a été saisi). On
+  peut **contre-appeler** depuis la liste ; si la situation s'aggrave,
+  l'appelant rappelle sur le même dossier (trace de l'appel précédent).
+- **Prendre un appel précis** : bouton **Prendre** (ou clic droit → *Prendre
+  appel*) sur un appel qui sonne dans le fil des appels, pour passer une
+  ligne police ou un appel prioritaire avant les autres.
+- **Trafic** : trajets plus longs qu'avant, plus lents aux heures de pointe
+  autour de Montpellier (et Béziers, Sète), plus rapides la nuit, appliqués
+  sur le tracé routier.
+- **Lits et avis du spécialiste** : les services spécialisés (USIC, UNV,
+  déchocage, réanimation, réa pédiatrique, maternité) ont un nombre de lits
+  qui varie. Avant d'orienter un patient d'une filière, le MR **appelle le
+  service** (bouton ☎ sous le bilan) : présentation du patient puis question
+  clé du spécialiste (cardiologue, neurologue pour une thrombolyse,
+  réanimateur pédiatrique…). Sans accord, l'orientation est **refusée** ; un
+  service plein renvoie vers un autre établissement.
+- **Transmission ARM → MR** : « Transférer RM » ouvre une fenêtre où l'ARM
+  rédige son résumé ; il est évalué (âge, sexe, plainte, conscience,
+  respiration, lieu, terrain, actions) et affiché au MR.
+- **Massage cardiaque guidé** : l'appelant s'épuise (« je n'en peux plus ») ;
+  il faut **relancer le massage** ou lui faire **passer le relais**, sinon il
+  arrête.
+- **Appels vivants** : un proche ou un témoin reprend le téléphone (« je vous
+  passe sa femme »), un enfant prend le relais ; un appelant **minimise** (« il
+  a juste bu deux verres ») et ne dit la vérité que si l'on repose la
+  question ; **bruits de fond** (sirène, chien, cris, TV, alarme) ; **mauvaise
+  ligne** (grésillements, mots manquants), portable en **zone blanche** qui
+  coupe puis rappelle, appel depuis l'autoroute.
+- **Canal radio** (fenêtre 2, onglet *Radio*) : les équipes annoncent départ,
+  délai, arrivée, transport, disponibilité. Bouton 📻 : « Où en êtes-vous ? ».
+  Imprévus : **adresse introuvable** (recontactez le requérant et demandez
+  repères, accès, étage…), **porte fermée** (prévenez ou engagez les
+  sapeurs-pompiers), **décès sur place** (prévenez la police / gendarmerie
+  avant de libérer l'équipe).
+- **Cas pièges** : 10 appels où le danger est caché (« gastro » qui est un
+  infarctus, « migraine » qui est une méningite, « lumbago » qui est une
+  dissection, « ivresse » qui est une hypoglycémie…). Débriefing à la
+  clôture (priorité, motif, SMUR, questions clés), résultats gardés sur le poste.
+- **Raccourcis** (fenêtre 1) : **F1 à F4** = priorité P0 à P3 ; **F5** =
+  engager le VSAV le plus proche (ou l'ASSU si elle arrive plus vite et que
+  le lieu est une maison particulière) ; **F8** : simule un appel (test).
+- **Question libre** : tapez une question (« est-ce qu'il transpire ? »), le
+  jeu reconnaît la question la plus proche. Le bouton 🎤 tente la **dictée
+  vocale** ; elle dépend d'un service de reconnaissance en ligne qui n'est
+  souvent pas disponible dans l'application : on tape alors la question.
+- **Voix et ambiance** (menu *Réglages*) : voix de synthèse des appelants
+  (voix de Windows, hors ligne ; différente selon l'âge et le sexe, plus
+  rapide en cas de panique, chuchotée pour les appels silencieux), fond
+  sonore de la salle (téléphones, radio), et petits **bugs** du vieux
+  logiciel (bouton qui reste enfoncé, « Erreur clé d'identification ») — tout
+  se coupe dans les Réglages.
 
 Fond de carte : IGN Plan (Géoplateforme, données ouvertes), via Leaflet.
 
@@ -279,11 +330,17 @@ parties.
 - `src/shared/scenarios/parole.js` (formulations, « je », réactions aux
   consignes, détails spontanés) et `audit.js` (contradictions entre faits).
 - `src/shared/itineraire.js` : tracé routier des trajets (IGN).
+- `src/shared/lits.js` (lits et filières, avis du spécialiste),
+  `transmission.js` (évaluation de la transmission ARM → MR) et
+  `realisme.js` (qualité de ligne, bruits de fond, minimisation, changement
+  d'interlocuteur).
 - `src/shared/geo/` : communes et adresses réelles de l'Hérault, distances.
 - `src/shared/moyens.js` / `hopitaux.js` : flotte et établissements.
 - `src/server/` : serveur multijoueur (WebSocket) et serveur dédié
   (`npm run serveur`).
 - `src/main/` : processus Electron — connexion, fenêtres, session locale ou
   réseau (`session.js`), géocodage d'adresses.
-- `src/renderer/` : interfaces (HTML/CSS/JS) ; `vendor/leaflet` : carte.
+- `src/renderer/` : interfaces (HTML/CSS/JS) ; `poste.js` (raccourcis,
+  transmission, voix, ambiance, question libre), `bugs.js` (bugs simulés) ;
+  `vendor/leaflet` : carte.
 - `test/` : tests du moteur et du réseau (`npm test`).

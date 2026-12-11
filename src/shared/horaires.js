@@ -58,7 +58,32 @@
     }
   }
 
-  const exporte = { estNuit, EFFECTEURS, COMMUNES_SOS, disponibilite };
+  // Trafic routier : heures de pointe autour des grandes villes (Montpellier
+  // surtout), routes dégagées la nuit. Multiplie la durée d'un trajet routier.
+  const VILLES_TRAFIC = [
+    { lat: 43.6108, lon: 3.8767, rayonKm: 16, pointe: 1.6, jour: 1.15 }, // Montpellier et sa métropole
+    { lat: 43.3442, lon: 3.2158, rayonKm: 8, pointe: 1.3, jour: 1.08 }, // Béziers
+    { lat: 43.4028, lon: 3.6928, rayonKm: 7, pointe: 1.3, jour: 1.08 }, // Sète
+  ];
+  function facteurTrafic(date, a, b) {
+    const h = date.getHours() + date.getMinutes() / 60;
+    const j = date.getDay();
+    if (h >= 21 || h < 6) return 0.8; // nuit : routes dégagées
+    const milieu = b ? { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 } : a;
+    let ville = null;
+    for (const v of VILLES_TRAFIC) {
+      const km = Math.hypot((milieu.lat - v.lat) * 111.2, (milieu.lon - v.lon) * 80.6);
+      if (km <= v.rayonKm) { ville = v; break; }
+    }
+    const semaine = j >= 1 && j <= 5;
+    const pointe = semaine && ((h >= 7.5 && h < 9.5) || (h >= 16.5 && h < 19.25));
+    if (!ville) return pointe ? 1.1 : 1;
+    if (pointe) return ville.pointe;
+    return semaine && h >= 9.5 && h < 16.5 ? ville.jour : 1;
+  }
+  const libelleTrafic = (f) => (f >= 1.4 ? 'trafic très chargé' : f >= 1.2 ? 'trafic chargé' : f < 1 ? 'routes dégagées' : 'trafic normal');
+
+  const exporte = { estNuit, EFFECTEURS, COMMUNES_SOS, disponibilite, facteurTrafic, libelleTrafic };
   if (typeof module !== 'undefined' && module.exports) module.exports = exporte;
   else racine.HORAIRES = exporte;
 }(typeof window !== 'undefined' ? window : globalThis));

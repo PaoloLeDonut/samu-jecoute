@@ -772,3 +772,99 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .panneau-hote .ligne-heure input { font-size: 11px; }
 .novi-annonce { font-size: 11px; font-weight: bold; margin: 3px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .novi-attente { font-size: 11px; font-style: italic; color: #6a3d8f; margin-top: 3px; }
+
+/* =====================================================================
+   v1.0.0 : réalisme des appels, radio, avis du spécialiste, transmission,
+   cas pièges, petits bugs du progiciel.
+   ===================================================================== */
+
+/* Dialogue : bruits de fond, mauvaise ligne */
+.ligne.fond { color: #707070; font-size: 10px; }
+.ligne.degrade { color: #555; }
+.ligne.degrade::after { content: ' 📶'; font-size: 9px; opacity: 0.6; }
+
+/* Avis du spécialiste (orientation) */
+.avis { margin-top: 4px; padding: 3px 5px; border: 1px solid var(--ombre); background: #f6f4ee; }
+.avis-accord { border-color: #2a7a2a; background: #eef8ee; }
+.avis-refus { border-color: #a00000; background: #fbeeee; }
+.entete-avis { font-weight: bold; margin-bottom: 2px; }
+.ligne-avis { margin: 1px 0; }
+.ligne-avis.samu b { color: #006400; }
+.ligne-avis.service b { color: #00008b; }
+.choix-avis { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
+.choix-avis .btn { text-align: left; white-space: normal; font-weight: normal; }
+.accord-avis { color: #1d5e1d; font-weight: bold; margin-top: 2px; }
+
+/* Fenêtre 2 : fil des appels / radio, menu contextuel */
+.panneau h2.titre-onglets { display: flex; gap: 2px; padding: 0 2px; }
+.onglet-fil {
+  font: bold 11px var(--police); text-transform: uppercase; color: #cfd8ef;
+  background: transparent; border: none; padding: 2px 6px; cursor: default;
+}
+.onglet-fil.actif { color: #fff; text-decoration: underline; }
+#compteur-radio.alerte { color: #ffd040; }
+.radio { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.radio[hidden] { display: none; }
+.radio-appel { display: flex; gap: 3px; padding: 3px; background: var(--gris); }
+.radio-appel select { flex: 1; font-size: 11px; }
+.radio-messages { flex: 1; overflow: auto; padding: 2px 4px; font-family: var(--police-mono); font-size: 11px; }
+.msg-radio { padding: 1px 0; border-bottom: 1px dotted #ccc; }
+.msg-radio.emis { color: #00008b; }
+.msg-radio.urgent { background: #fff0d0; color: #900; font-weight: bold; }
+.menu-contexte {
+  position: fixed; z-index: 990; background: var(--gris); padding: 2px;
+  border: 1px solid; border-color: var(--blanc) var(--ombre-fonce) var(--ombre-fonce) var(--blanc);
+  box-shadow: 2px 2px 4px rgba(0,0,0,0.4);
+}
+.menu-contexte[hidden] { display: none; }
+.menu-contexte button { display: block; width: 100%; text-align: left; font: 11px var(--police); background: none; border: none; padding: 3px 18px; }
+.menu-contexte button:hover { background: var(--marine); color: #fff; }
+
+/* Fenêtres modales (transmission, erreur) */
+.modale-fond { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; }
+.modale-fond[hidden] { display: none; }
+.modale {
+  min-width: 360px; max-width: 560px; background: var(--gris);
+  border: 1px solid; border-color: var(--blanc) var(--ombre-fonce) var(--ombre-fonce) var(--blanc);
+  box-shadow: 3px 3px 8px rgba(0,0,0,0.5);
+}
+.titre-modale { background: linear-gradient(90deg, var(--marine), #3a6ea5); color: #fff; font-weight: bold; padding: 3px 6px; }
+.corps-modale { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.corps-modale p { margin: 0; }
+.corps-modale textarea { width: 100%; font: 12px var(--police); resize: vertical; user-select: text; }
+.corps-modale textarea.erreur { outline: 2px solid #c00000; }
+.aide-modale { color: #555; font-size: 10px; }
+.boutons-modale { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 8px; }
+.erreur-cle .corps-modale { flex-direction: row; align-items: center; gap: 10px; min-height: 50px; }
+.icone-erreur { font-size: 26px; color: #c08000; }
+.icone-attente { font-size: 18px; }
+
+/* Question libre / dictée */
+.question-libre { display: flex; gap: 3px; margin-bottom: 3px; }
+.question-libre input { flex: 1; font-size: 11px; user-select: text; }
+.question-libre.inactif { opacity: 0.6; }
+#dicter.ecoute { background: #ffd0d0; animation: clignote 0.8s steps(2) infinite; }
+
+/* Réglages */
+.panneau-hote label.case-reglage { flex-direction: row; align-items: center; gap: 4px; }
+
+/* Bouton « coincé » (petit bug du progiciel) */
+.bug-enfonce {
+  border-color: var(--ombre-fonce) var(--blanc) var(--blanc) var(--ombre-fonce) !important;
+  box-shadow: inset 1px 1px 0 var(--ombre) !important;
+  background: #c4c0b8 !important;
+  cursor: wait !important;
+}
+
+/* Fiche dossier : transmission et débriefing des cas pièges */
+.bloc-transmission, .bloc-debrief { margin: 0 0 6px; padding: 4px 6px; border: 1px solid var(--ombre); background: #f6f4ee; }
+.bloc-transmission .manquants { color: #a00000; }
+.bloc-debrief.ok { border-color: #2a7a2a; background: #eef8ee; }
+.bloc-debrief.rate { border-color: #a00000; background: #fbeeee; }
+.bloc-debrief ul { margin: 3px 0; padding-left: 16px; }
+.bloc-debrief li.ok { color: #1d5e1d; }
+.bloc-debrief li.rate { color: #a00000; }
+.bloc-debrief .lecon { font-style: italic; }
+.note-transmission { color: #555; }
+[data-saisie-libre], [data-saisie-libre]::placeholder { text-transform: none; }
+.orientation .avis { flex-basis: 100%; }

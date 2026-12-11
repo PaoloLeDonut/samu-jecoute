@@ -10,10 +10,48 @@ let ongletActif = 'actif';
 let dernierEtat = null;
 let filtreVehicules = 'engages';
 let carte = null;
+let vueFil = 'fil';
+let radioVus = 0; // nombre de messages radio déjà lus
+
+// Clic droit sur un appel qui sonne : « Prendre appel » (ligne police, appel prioritaire…).
+const menuContexte = document.createElement('div');
+menuContexte.className = 'menu-contexte';
+menuContexte.hidden = true;
+document.body.appendChild(menuContexte);
+document.addEventListener('contextmenu', (e) => {
+  const tr = e.target.closest('tr[data-appel-entrant]');
+  if (!tr || !dernierEtat || estMR(dernierEtat)) return;
+  e.preventDefault();
+  menuContexte.innerHTML = `<button type="button" data-prendre-appel="${tr.dataset.appelEntrant}">Prendre appel</button>`;
+  menuContexte.style.left = `${e.clientX}px`;
+  menuContexte.style.top = `${e.clientY}px`;
+  menuContexte.hidden = false;
+});
 
 // Les tableaux sont rafraîchis chaque seconde : on réagit au "pointerdown"
 // pour qu'un rafraîchissement ne puisse pas avaler le clic.
 document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.menu-contexte')) menuContexte.hidden = true;
+  const prendre = e.target.closest('[data-prendre-appel]');
+  if (prendre && !prendre.disabled) {
+    menuContexte.hidden = true;
+    api.dispatch({ type: 'APPEL_SUIVANT', appelId: prendre.dataset.prendreAppel });
+    return;
+  }
+  const vue = e.target.closest('[data-vue-fil]');
+  if (vue) {
+    vueFil = vue.dataset.vueFil;
+    document.querySelectorAll('[data-vue-fil]').forEach((x) => x.classList.toggle('actif', x === vue));
+    $('vue-fil').hidden = vueFil !== 'fil';
+    $('vue-radio').hidden = vueFil !== 'radio';
+    if (dernierEtat) rendu(dernierEtat);
+    return;
+  }
+  if (e.target.closest('#radio-appeler')) {
+    const id = $('radio-moyen').value;
+    if (id) api.dispatch({ type: 'RADIO_APPELER', vehiculeId: id });
+    return;
+  }
   const lien = e.target.closest('.lien-dossier');
   if (lien) { api.ouvrirDossier(lien.dataset.dossier); return; }
   const ligneVehicule = e.target.closest('tr[data-vehicule]');
@@ -40,6 +78,8 @@ document.addEventListener('pointerdown', (e) => {
     api.dispatch({ type: 'PRENDRE_REGULATION', appelId: b.dataset.reguler });
   } else if (b.dataset.reprendre) {
     api.dispatch({ type: 'REPRENDRE_APPEL', appelId: b.dataset.reprendre });
+  } else if (b.dataset.contreAppel) {
+    api.dispatch({ type: 'CONTRE_APPEL', dossierId: b.dataset.contreAppel });
   } else if (b.dataset.cloturer) {
     api.dispatch({ type: 'CLOTURER_DOSSIER', dossierId: b.dataset.cloturer });
   } else if (b.dataset.liberer) {
@@ -58,6 +98,7 @@ const COLONNES_ONGLET = {
   actif: ['État', ''],
   attente_rm: ['Transféré à', 'Attente', ''],
   termine: ['Terminé à', 'Fin'],
+  autres: ['Raccroché à', ''],
 };
 
 function rendu(etat) {
@@ -72,8 +113,13 @@ function rendu(etat) {
   const vehiculesParId = new Map(etat.vehicules.map((v) => [v.id, v]));
 
   // ---- Onglets et dossiers ----
-  const parStatut = { actif: [], attente_rm: [], termine: [] };
-  etat.dossiers.forEach((d) => parStatut[d.statut] && parStatut[d.statut].push(d));
+  const parStatut = { actif: [], attente_rm: [], termine: [], autres: [] };
+  // Appels raccrochés sans secours ni transfert RM : liste « Autres » (trace
+  // gardée pour un contre-appel ou une aggravation).
+  etat.dossiers.forEach((d) => {
+    const cle = d.statut === 'termine' && d.classe === 'autres' ? 'autres' : d.statut;
+    if (parStatut[cle]) parStatut[cle].push(d);
+  });
   document.querySelectorAll('.onglet').forEach((o) => {
     o.querySelector('span').textContent = `(${parStatut[o.dataset.onglet].length})`;
   });
@@ -81,7 +127,7 @@ function rendu(etat) {
   const colonnes = [...COLONNES_COMMUNES, ...COLONNES_ONGLET[ongletActif]];
   majHTML($('dossiers-entete'), `<tr>${colonnes.map((c) => `<th>${c}</th>`).join('')}</tr>`);
 
-  const tri = ongletActif === 'termine'
+  const tri = ['termine', 'autres'].includes(ongletActif)
     ? (a, b) => b.termineA - a.termineA
     : (a, b) => b.creeA - a.creeA;
   const dossiers = parStatut[ongletActif].slice().sort(tri);
@@ -116,6 +162,9 @@ function rendu(etat) {
         specifiques = `<td>${formatHeure(d.transfertRmA, true)}</td>
           <td class="${now - d.transfertRmA > 120000 ? 'alerte' : ''}">${formatDuree(now - d.transfertRmA)}</td>
           <td class="cellule-action">${bouton}</td>`;
+      } else if (ongletActif === 'autres') {
+        specifiques = `<td>${formatHeure(d.termineA, true)}</td>
+          <td class="cellule-action"><button class="btn btn-petit" data-contre-appel="${d.id}" ${occupe ? 'disabled title="Appel en cours"' : 'title="Rappeler le requérant (le dossier est rouvert)"'}>Contre-appel</button></td>`;
       } else {
         specifiques = `<td>${formatHeure(d.termineA, true)}</td><td>${echapper(d.fin)}</td>`;
       }
@@ -154,7 +203,7 @@ function rendu(etat) {
       <td><span class="statut-vehicule ${v.statut}" title="${echapper(v.raison || '')}">${LIBELLES_STATUT_VEHICULE[v.statut]}${v.raison && v.statut === 'indisponible' ? ` — ${echapper(v.raison)}` : ''}</span></td>
       <td class="mono">${!libre && v.depuisA ? formatDuree(now - v.depuisA) : '—'}</td>
       <td class="mono">${dossier ? echapper(dossier.numero) : '—'}</td>
-      <td class="cellule-action">${libre ? '' : `<button class="btn btn-petit" data-liberer="${v.id}" title="Désengager : le moyen rentre à sa base">Libérer</button>`}</td>
+      <td class="cellule-action">${libre ? '' : `<button class="btn btn-petit" data-radio="${v.id}" title="Appel radio : « Où en êtes-vous ? »">📻</button> <button class="btn btn-petit" data-liberer="${v.id}" title="Désengager : le moyen rentre à sa base">Libérer</button>`}</td>
     </tr>`;
   }).join('') || '<tr><td colspan="7" class="vide">Aucun moyen.</td></tr>');
 
@@ -171,10 +220,15 @@ function rendu(etat) {
         entrant: a.recuA,
         regulation: a.transfereRmA,
       }[a.statut] || a.decrocheA || a.recuA;
-      const action = a.statut === 'en_attente'
-        ? `<button class="btn btn-petit" data-reprendre="${a.id}" ${occupe ? 'disabled title="Terminez ou mettez en attente l\'appel en cours"' : ''}>Reprendre</button>`
-        : '';
-      return `<tr ${dossier ? `data-dossier="${dossier.id}"` : ''} class="statut-${a.statut} ${a.id === appelEnLigneId ? 'selection' : ''} ${dossier ? 'cliquable' : ''}">
+      const mr = estMR(etat);
+      let action = '';
+      if (a.statut === 'en_attente') {
+        action = `<button class="btn btn-petit" data-reprendre="${a.id}" ${occupe ? 'disabled title="Terminez ou mettez en attente l\'appel en cours"' : ''}>Reprendre</button>`;
+      } else if (a.statut === 'entrant' && !mr) {
+        // Décrocher cet appel-là en priorité (ligne police, appel qui sonne depuis longtemps…).
+        action = `<button class="btn btn-petit btn-vert" data-prendre-appel="${a.id}" ${occupe ? 'disabled title="Terminez ou mettez en attente l\'appel en cours"' : 'title="Prendre cet appel en priorité (ou clic droit)"'}>Prendre</button>`;
+      }
+      return `<tr ${dossier ? `data-dossier="${dossier.id}"` : ''} ${a.statut === 'entrant' ? `data-appel-entrant="${a.id}"` : ''} class="statut-${a.statut} ${a.id === appelEnLigneId ? 'selection' : ''} ${dossier ? 'cliquable' : ''}">
         <td class="mono">${formatHeure(a.recuA, true)}</td>
         <td class="mono">${echapper(a.telephone)}</td>
         <td>${LIBELLES_TYPE_APPEL[a.type]}</td>
@@ -185,6 +239,8 @@ function rendu(etat) {
       </tr>`;
     }).join('')
     : '<tr><td colspan="7" class="vide">Aucun appel.</td></tr>');
+
+  renduRadio(etat);
 
   // Main courante : dernier mouvement de moyens (prise de garde, indisponibilité…).
   const mc = etat.mainCourante || [];
@@ -199,6 +255,30 @@ function rendu(etat) {
     nbRm ? `${nbRm} dossier(s) en attente de régulation médicale` : '',
     nbBilans ? `${nbBilans} bilan(s) à traiter` : '',
   ].filter(Boolean).join(' — ') || 'Prêt';
+}
+
+/** Canal radio : messages des équipes et appels du CRRA. */
+function renduRadio(etat) {
+  const radio = etat.radio || [];
+  const num = (r) => Number(String(r.id).slice(1)) || 0;
+  if (vueFil === 'radio') radioVus = radio.length ? num(radio[radio.length - 1]) : 0;
+  const nouveaux = radio.filter((r) => r.sens === 'recu' && num(r) > radioVus);
+  $('compteur-radio').textContent = nouveaux.length ? `(${nouveaux.length})` : '';
+  $('compteur-radio').classList.toggle('alerte', nouveaux.some((r) => r.urgent));
+  const select = $('radio-moyen');
+  const engages = etat.vehicules.filter((v) => v.dossierId || v.statut === 'retour');
+  const valeur = select.value;
+  if (document.activeElement !== select) {
+    majHTML(select, engages.length
+      ? engages.map((v) => `<option value="${v.id}">${echapper(v.nom)} — ${LIBELLES_STATUT_VEHICULE[v.statut]}</option>`).join('')
+      : '<option value="">Aucun moyen en mission</option>');
+    if (engages.some((v) => v.id === valeur)) select.value = valeur;
+  }
+  if (vueFil !== 'radio') return;
+  majHTML($('radio-messages'), radio.slice().reverse().map((r) => `<div class="msg-radio ${r.sens} ${r.urgent ? 'urgent' : ''}">
+    <span class="horodatage">[${formatHeure(r.a, true)}]</span> ${r.sens === 'emis' ? '📡' : '📻'} ${echapper(r.texte)}
+    ${r.dossierId ? ` <a class="lien-dossier" data-dossier="${r.dossierId}">${echapper(r.dossier || '')}</a>` : ''}
+  </div>`).join('') || '<p class="vide">Aucun message radio.</p>');
 }
 
 abonner(rendu);

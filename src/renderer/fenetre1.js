@@ -2,7 +2,8 @@
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
-   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions */
+   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
+   POSTE, apresRendu */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -38,7 +39,8 @@ const envoyer = (action) => api.dispatch(action);
 
 ui.suivant.addEventListener('click', () => envoyer({ type: 'APPEL_SUIVANT' }));
 ui.attente.addEventListener('click', () => envoyer({ type: 'METTRE_EN_ATTENTE' }));
-ui.rm.addEventListener('click', () => envoyer({ type: 'TRANSFERER_RM' }));
+// Transfert au médecin régulateur : l'ARM rédige d'abord sa transmission (poste.js).
+ui.rm.addEventListener('click', () => (typeof POSTE !== 'undefined' ? POSTE.ouvrirTransmission() : envoyer({ type: 'TRANSFERER_RM' })));
 ui.raccrocher.addEventListener('click', () => envoyer({ type: 'RACCROCHER' }));
 $('partenaires').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
@@ -142,6 +144,7 @@ function rendu(nouvelEtat, evenement) {
     dernierMessage = message.a;
     bipBilan();
   }
+  if (typeof apresRendu === 'function') apresRendu(appel, dossier);
 }
 
 function renduCarte(dossier) {
@@ -195,13 +198,13 @@ function htmlFileRegulation() {
       || (x.a.transfereRmA || 0) - (y.a.transfereRmA || 0));
   if (!lignes.length) return '<p class="vide">Aucun appel à réguler.</p>';
   return `<table class="file-regulation">
-    <thead><tr><th>Prio.</th><th>Attente</th><th>Motif</th><th>Commune</th><th>Résumé ARM</th><th></th></tr></thead>
+    <thead><tr><th>Prio.</th><th>Attente</th><th>Motif</th><th>Commune</th><th>Transmission ARM</th><th></th></tr></thead>
     <tbody>${lignes.map(({ a, d }) => `<tr>
       <td><span class="pastille priorite-${echapper(d.regulation.priorite || '')}">${echapper(d.regulation.priorite || '?')}</span></td>
       <td>${formatDuree(now - (a.transfereRmA || a.recuA))}</td>
       <td>${echapper(d.regulation.motif || '—')}</td>
       <td>${echapper(d.circonstances.commune || '—')}</td>
-      <td class="resume-arm">${echapper(d.regulation.resume || '')}</td>
+      <td class="resume-arm">${d.transmission ? `${echapper(d.transmission.texte)} <i class="note-transmission">(${echapper(d.transmission.appreciation)}, ${d.transmission.score}/${d.transmission.total})</i>` : echapper(d.regulation.resume || '')}</td>
       <td><button type="button" class="btn btn-petit btn-vert" data-prendre="${a.id}">Prendre</button></td>
     </tr>`).join('')}</tbody></table>`;
 }

@@ -176,6 +176,8 @@ const c = (id, label, texte, reponse) => ({ id, label, texte, reponse });
 
 const CONSIGNES = [
   c('rcp', 'Débuter la RCP', 'Il faut masser : à genoux à côté de la victime, mains au milieu de la poitrine, bras tendus, appuyez fort et vite, deux fois par seconde. Comptez avec moi : un, deux, trois…', 'D\'accord… j\'appuie… un, deux, trois…'),
+  c('rcp_relance', 'Relancer le massage', 'Continuez, vous faites ça très bien ! Ne vous arrêtez pas : appuyez fort, au milieu de la poitrine, suivez mon rythme : un, deux, trois, quatre…', 'D\'accord… je continue…'),
+  c('rcp_relais', 'Passer le relais', 'Y a-t-il quelqu\'un à côté de vous ? Changez de masseur maintenant, sans vous arrêter : il se met à genoux, mains au milieu de la poitrine, et il appuie fort au même rythme.', 'D\'accord, on change…'),
   c('dae', 'Faire chercher le DAE', 'Envoyez quelqu\'un chercher un défibrillateur. Allumez-le, collez les électrodes sur la poitrine et suivez ce qu\'il dit.', 'D\'accord, on va le chercher.'),
   c('desobstruction', 'Désobstruction', 'Penchez la personne en avant et donnez 5 grandes claques entre les omoplates. Si ça ne sort pas : placez-vous derrière, le poing au creux de l\'estomac, tirez fort vers vous et vers le haut, 5 fois.', 'D\'accord… je tape dans le dos…'),
   c('pls', 'Mettre en PLS', 'Mettez la personne sur le côté, en position latérale de sécurité : un bras vers vous, le genou plié, faites-la rouler sur le côté, la tête basculée en arrière.', 'D\'accord, je la mets sur le côté.'),

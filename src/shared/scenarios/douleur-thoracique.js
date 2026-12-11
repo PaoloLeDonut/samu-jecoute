@@ -6,6 +6,7 @@ const { blocAcr } = require('./acr');
 module.exports = {
   id: 'douleur-thoracique',
   titre: 'Douleur thoracique à domicile',
+  lieuType: 'domicile',
   pitch: "Mon mari a très mal à la poitrine, ça passe pas !",
   reponseParDefaut: "Euh… je ne sais pas.",
   reponses: {
