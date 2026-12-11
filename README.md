@@ -280,6 +280,19 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.2
+
+- **Fiche du dossier** : la synthèse indique quel ARM a pris l'appel
+  (« ARM automatique » pour les dossiers créés par le système) et quel
+  médecin régulateur l'a traité (dès qu'il prend la régulation, oriente ou
+  rend une décision médicale).
+- **Fenêtres déplaçables** : toutes les fenêtres (BILAN / DÉCISION MÉDICALE
+  comprises) se déplacent par leur barre de titre et restent entièrement à
+  l'écran. La fiche patient est aussi redimensionnable et ne bloque plus
+  l'écran derrière elle (elle se ferme par ✕, « Fermer » ou Échap).
+- **Bilan CTA** : l'opérateur du CTA se présente avant de passer le chef
+  d'agrès.
+
 ### Nouveautés de la version 1.2.1
 
 - **Questions réflexes** : elles demandent maintenant aussi l'**adresse** et la **commune**.

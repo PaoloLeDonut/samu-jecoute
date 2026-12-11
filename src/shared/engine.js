@@ -839,6 +839,11 @@ class GameEngine extends EventEmitter {
     return false;
   }
 
+  /** Le médecin régulateur qui traite le dossier (le premier qui le prend en main). */
+  noterMR(operateurId, dossier) {
+    if (dossier && !dossier.regulePar && this.estMR(operateurId)) dossier.regulePar = this.nomOperateur(operateurId);
+  }
+
   seulementMR() {
     const connectes = Object.values(this.state.operateurs).filter((o) => o.connecte);
     return connectes.length > 0 && connectes.every((o) => o.fonction === FONCTIONS.MR);
@@ -1413,6 +1418,7 @@ class GameEngine extends EventEmitter {
       varianteId: dossier.varianteId,
     });
     appel.dossierId = dossier.id;
+    this.noterMR(operateurId, dossier);
     appel.lieu = dossier.lieuReel;
     appel.humeur = dossier.humeur;
     appel.trait = dossier.trait || null;
@@ -1854,6 +1860,7 @@ class GameEngine extends EventEmitter {
     }
     const victime = vid ? dossier.victimes.find((x) => x.id === vid) : null;
     if (!this.peutDecider(operateurId)) return;
+    this.noterMR(operateurId, dossier);
     if (dossier.novi && !dossier.novi.termineA) {
       this.message(operateurId, 'Plan NOVI : triez et évacuez les victimes une par une dans le tableau des victimes.');
       return;
@@ -2076,6 +2083,8 @@ class GameEngine extends EventEmitter {
       numero: `${pad(d.getFullYear() % 100)}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(n, 4)}`,
       creeA: this.now(),
       creePar: operateurId,
+      // ARM qui a décroché l'appel initial (affiché dans la fiche du dossier).
+      priseParARM: operateurId === 'ARM-AUTO' ? 'ARM automatique' : this.estMR(operateurId) ? null : this.nomOperateur(operateurId),
       modifieA: this.now(),
       statut: STATUT_DOSSIER.ACTIF,
       termineA: null,
@@ -2890,9 +2899,15 @@ class GameEngine extends EventEmitter {
    */
   dicterBilan(appel, dossier, v, bilan) {
     const lignes = String(bilan.texte).split('\n').map((l) => l.trim()).filter((l) => l && !/^BILAN [A-ZÉ ()]+$/.test(l));
-    this.ligne(appel, 'SYSTEME', `Mise en relation avec le chef d'agrès du ${v.nom}`);
-    appel.interlocuteur = `Chef d'agrès ${v.nom}`;
-    this.ligne(appel, 'APPELANT', `Chef d'agrès du ${v.nom}, je vous passe mon bilan, vous êtes prêt ?`);
+    // L'opérateur du CTA se présente d'abord, puis passe le chef d'agrès.
+    const debut = DELAI_REPONSE_MS + 1500;
+    this.schedule(() => {
+      if (appel.statut === STATUT_APPEL.TERMINE) return;
+      this.ligne(appel, 'SYSTEME', `Mise en relation avec le chef d'agrès du ${v.nom}`);
+      appel.interlocuteur = `Chef d'agrès ${v.nom}`;
+      this.ligne(appel, 'APPELANT', `Chef d'agrès du ${v.nom}, je vous passe mon bilan, vous êtes prêt ?`);
+      this.changed();
+    }, debut);
     lignes.forEach((texte, i) => {
       this.schedule(() => {
         if (appel.statut === STATUT_APPEL.TERMINE) return;
@@ -2903,7 +2918,7 @@ class GameEngine extends EventEmitter {
           if (!this.mrPresent()) this.devoilerBilans(dossier);
         }
         this.changed();
-      }, DELAI_DICTEE_MS * (i + 1));
+      }, debut + DELAI_DICTEE_MS * (i + 1));
     });
   }
 
@@ -3613,6 +3628,7 @@ class GameEngine extends EventEmitter {
     }
     const dossier = this.dossierCible(operateurId, dossierId);
     if (!dossier) return;
+    this.noterMR(operateurId, dossier);
     const commune = (dossier.localisation && dossier.localisation.commune) || dossier.circonstances.commune || '';
     const dispo = horaires.disponibilite(decision, this.dateJeu(), commune);
     if (!dispo.ouvert) {

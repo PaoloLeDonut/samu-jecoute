@@ -1015,3 +1015,12 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .questions-annexe .reflexes { grid-template-columns: repeat(4, 1fr); gap: 3px; }
 .questions-annexe .btn-reflexe { padding: 4px 3px; font-size: 11px; }
 .zone-consignes-dossier .questions-annexe { flex: none; }
+
+/* Fenêtres modales déplaçables */
+.modale .titre-modale { cursor: move; user-select: none; }
+.modale.deplacee { position: fixed; margin: 0; }
+body.glisse-modale, body.glisse-modale * { user-select: none !important; }
+/* Fiche patient : la fenêtre de derrière reste utilisable (lire la dictée, poser des questions). */
+.modale-patient-fond { background: transparent; pointer-events: none; }
+.modale-patient-fond .modale { pointer-events: auto; }
+.modale.redimensionnable { resize: both; overflow: hidden; min-width: 520px; min-height: 260px; }

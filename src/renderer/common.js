@@ -1206,3 +1206,31 @@ function majSessionHote(etat) {
   const connectes = Object.values(etat.operateurs).filter((o) => o.connecte);
   panneau.querySelector('.info-hote').textContent = `${connectes.length} joueur(s) connecté(s) : ${connectes.map((o) => o.poste).join(', ')}`;
 }
+
+// ---- Fenêtres modales déplaçables (glisser par la barre de titre) ----
+document.addEventListener('pointerdown', (e) => {
+  const titre = e.target.closest('.modale .titre-modale');
+  if (!titre || e.button !== 0 || e.target.closest('button, input, select')) return;
+  const modale = titre.closest('.modale');
+  const r = modale.getBoundingClientRect();
+  const dx = e.clientX - r.left;
+  const dy = e.clientY - r.top;
+  modale.classList.add('deplacee');
+  modale.style.width = `${r.width}px`;
+  const placer = (x, y) => {
+    // La fenêtre reste entière à l'écran (bouton de fermeture accessible).
+    modale.style.left = `${Math.max(0, Math.min(window.innerWidth - modale.offsetWidth, x - dx))}px`;
+    modale.style.top = `${Math.max(0, Math.min(window.innerHeight - modale.offsetHeight, y - dy))}px`;
+  };
+  placer(e.clientX, e.clientY);
+  const bouger = (ev) => placer(ev.clientX, ev.clientY);
+  const lacher = () => {
+    document.removeEventListener('pointermove', bouger);
+    document.removeEventListener('pointerup', lacher);
+    document.body.classList.remove('glisse-modale');
+  };
+  document.body.classList.add('glisse-modale');
+  document.addEventListener('pointermove', bouger);
+  document.addEventListener('pointerup', lacher);
+  e.preventDefault();
+});

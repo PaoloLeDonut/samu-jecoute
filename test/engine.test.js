@@ -2306,3 +2306,19 @@ test('lieux cohérents : plage sur le littoral, randonnée dans l\'arrière-pays
   }
   assert.strictEqual(engine.profilLieu(sc.trouverScenario('acr-public'), sc.trouverVariante(sc.trouverScenario('acr-public'), 'piscine')), null);
 });
+
+test('fiche dossier : ARM qui a pris l\'appel et MR qui l\'a régulé', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('a', { type: 'CONNEXION', nom: 'Martin', prenom: 'Julie', fonction: 'ARM' });
+  engine.dispatch('b', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  engine.genererAppel();
+  engine.dispatch('a', { type: 'APPEL_SUIVANT' });
+  const appel = engine.appelActif('a');
+  const dossier = engine.trouverDossier(appel.dossierId);
+  assert.match(dossier.priseParARM, /Martin/);
+  assert.strictEqual(dossier.regulePar ?? null, null);
+  engine.dispatch('a', { type: 'TRANSFERER_RM' });
+  engine.dispatch('b', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  assert.match(dossier.regulePar, /^Dr .*House/);
+  assert.match(dossier.priseParARM, /Martin/);
+});

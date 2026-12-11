@@ -233,7 +233,7 @@ modalePatient.addEventListener('input', (e) => {
 });
 
 modalePatient.addEventListener('click', (e) => {
-  if (e.target === modalePatient || e.target.closest('[data-fermer-fiche]')) { fermerFichePatient(); return; }
+  if (e.target.closest('[data-fermer-fiche]')) { fermerFichePatient(); return; }
   const v = e.target.closest('.onglets-fiche [data-vue-fiche]');
   if (v && !v.disabled) {
     fichePatient.vue = v.dataset.vueFiche;
@@ -257,6 +257,8 @@ modalePatient.addEventListener('click', (e) => {
 });
 
 modalePatient.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerFichePatient(); });
+// Taille de la fenêtre : redimensionnable par le coin (elle peut aussi être déplacée par son titre).
+modalePatient.querySelector('.modale').classList.add('redimensionnable');
 
 /**
  * Branche l'onglet Patient d'un formulaire de dossier : barre des victimes

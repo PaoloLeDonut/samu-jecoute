@@ -364,5 +364,7 @@ function syntheseDossier(dossier, etat, { formatHeure, LIBELLES_STATUT_DOSSIER }
     ${ligne('Patient', `${patient} — ${p.sexe || 'sexe ?'} — ${age}`)}
     ${ligne('Appelant', `${[a.nom, a.prenom].filter(Boolean).join(' ') || '—'} (${a.rappel || a.telephone})`)}
     ${ligne('Moyens', moyens)}
+    ${ligne('Appel pris par', dossier.priseParARM ? `${dossier.priseParARM} (ARM)` : '—')}
+    ${ligne('Régulé par', dossier.regulePar ? `${dossier.regulePar} (MR)` : dossier.statut === 'attente_rm' ? 'en attente du médecin régulateur' : '—')}
   </table>`;
 }
