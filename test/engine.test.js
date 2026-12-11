@@ -235,6 +235,8 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
         for (const r of v.clinique.regles) {
           assert.ok(v.clinique.etats[r.de], `${v.id} : ${r.de}`);
           if (r.vers) assert.ok(v.clinique.etats[r.vers], `${v.id} : ${r.vers}`);
+          for (const i of r.issues || []) assert.ok(v.clinique.etats[i.vers], `${v.id} : issue ${i.vers}`);
+          if (r.issues) assert.ok(Math.abs(r.issues.reduce((t, i) => t + i.proba, 0) - 1) < 1e-9, `${v.id} : probabilités des issues`);
           if (r.consigne) assert.ok(CONSIGNES.some((c) => c.id === r.consigne), `${v.id} : ${r.consigne}`);
           assert.ok(r.consigne || r.apresS != null, `${v.id} : règle sans déclencheur`);
         }
@@ -1983,4 +1985,44 @@ test('grands événements : le lieu de la variante est imposé (Feria, Mosson)',
   engine.dispatch('local', { type: 'RACCROCHER' });
   const r = decrocherTirage(engine, 'feria-public', 'ami-ivre');
   assert.strictEqual(r.appel.lieu.commune, 'Béziers');
+});
+
+test('ACR : le défibrillateur ne fait pas toujours repartir le cœur', () => {
+  const scenarios = require('../src/shared/scenarios');
+  const issues = [0, 0.5, 0.9].map((t) => scenarios.effetConsigne('chute-rue', 'acr', 'acr_rcp', 'dae', t));
+  assert.deepStrictEqual(issues.map((e) => e.vers), ['acr_dae', 'acr_rcp_choc', 'acr_rcp_sans_choc']);
+  assert.deepStrictEqual(issues.map((e) => e.reprise), [true, false, false]);
+  assert.deepStrictEqual(issues.map((e) => e.choc), [true, true, false]);
+  assert.match(scenarios.reponse('chute-rue', 'acr', 'respire', 'acr_rcp_choc'), /^Non/);
+  // Le DAE déjà posé ne retire pas au sort.
+  assert.strictEqual(scenarios.effetConsigne('chute-rue', 'acr', 'acr_rcp_sans_choc', 'dae', 0).vers, null);
+  const gen = [0, 0.5, 0.9].map((t) => scenarios.effetConsigne('douleur-thoracique', 'infarctus', 'gen_acr_rcp', 'dae', t).vers);
+  assert.deepStrictEqual(gen, ['gen_acr_dae', 'gen_acr_rcp_choc', 'gen_acr_rcp_sans_choc']);
+});
+
+test('ACR : le médecin régulateur qui prend l\'appel entend la situation actuelle (massage en cours)', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  const { appel, dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  avancer(3000);
+  dossier.degradation = { a: 0 };
+  avancer(3000);
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'rcp' });
+  avancer(3000);
+  assert.strictEqual(dossier.clinique.etat, 'gen_acr_rcp');
+  engine.dispatch('local', { type: 'TRANSFERER_RM' });
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  avancer(3000);
+  const derniere = appel.dialogue.filter((l) => l.qui === 'APPELANT').at(-1).texte;
+  assert.match(derniere, /respire plus/);
+  assert.match(derniere, /poitrine/);
+  assert.doesNotMatch(derniere, /très mal à la poitrine/);
+});
+
+test('fausse route en arrêt : le massage n\'expulse pas toujours le morceau', () => {
+  const scenarios = require('../src/shared/scenarios');
+  assert.strictEqual(scenarios.regleTemporelle('detresse-respiratoire', 'fausse-route', 'rcp', 60, 0.2).vers, 'reprise');
+  assert.strictEqual(scenarios.regleTemporelle('detresse-respiratoire', 'fausse-route', 'rcp', 60, 0.8).vers, 'rcp_echec');
+  assert.strictEqual(scenarios.regleTemporelle('detresse-respiratoire', 'fausse-route', 'rcp', 20, 0.2), null);
+  assert.match(scenarios.reponse('detresse-respiratoire', 'fausse-route', 'respire_normal', 'reprise'), /l'air passe/);
 });

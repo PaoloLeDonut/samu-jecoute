@@ -200,7 +200,7 @@ for (const q of ['douleur', 'douleur_ou', 'douleur_type', 'irradiation', 'intens
 for (const q of ['sourire', 'bras_leves', 'phrase_test']) {
   r(q, 'conscient', inconsciente, (t) => !neSaitPas(t), ({ g }) => `${g.Il} ne peut pas, ${g.il} ne répond pas !`);
 }
-r('tonus', 'conscient', inconsciente, (t) => /normal|tonique|pas mou/.test(sans(t)), ({ g }) => `${g.Il} est tout mou${g.e === 'e' ? 'e' : ''}, ${g.il} ne réagit pas !`);
+r('tonus', 'conscient', inconsciente, (t) => /normal|tonique|pas mou/.test(sans(t)), ({ g }) => `${g.Il} est ${g.e ? 'toute molle' : 'tout mou'}, ${g.il} ne réagit pas !`);
 r('mange_boit', 'conscient', inconsciente, (t) => estOui(t), ({ g }) => `Non, ${g.il} ne réagit pas, ${g.il} ne peut rien avaler !`);
 r('idees_noires', 'conscient', inconsciente, (t) => estNon(t) && !/jamais/.test(sans(t)), () => 'Je ne sais pas…');
 

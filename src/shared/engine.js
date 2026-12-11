@@ -1224,7 +1224,11 @@ class GameEngine extends EventEmitter {
     this.ligne(appel, 'SYSTEME', `Pris en régulation par ${this.nomOperateur(operateurId)}`);
     this.ligne(appel, 'MR', 'Bonjour, je suis le médecin régulateur. Je vous écoute, que se passe-t-il ?');
     this.changed();
-    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
+    // L'état du patient a changé depuis l'appel (arrêt, massage, reprise…) : l'appelant dit où on en est.
+    const cl = dossier && dossier.clinique;
+    const situation = cl && cl.historique.length ? scenarios.situationActuelle(appel.scenarioId, appel.varianteId, cl.etat) : null;
+    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', situation ? this.texte(appel, situation)
+      : appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
 
   appelSuivant(operateurId, appelId = null) {
@@ -1442,8 +1446,9 @@ class GameEngine extends EventEmitter {
     }
     this.plusTard(appel, () => {
       const etat = this.etatPatient(dossier);
-      const effet = scenarios.effetConsigne(appel.scenarioId, appel.varianteId, etat, consigneId);
-      let texte = scenarios.reponseConsigne(appel.scenarioId, appel.varianteId, etat, consigneId);
+      const tirage = this.random();
+      const effet = scenarios.effetConsigne(appel.scenarioId, appel.varianteId, etat, consigneId, tirage);
+      let texte = scenarios.reponseConsigne(appel.scenarioId, appel.varianteId, etat, consigneId, tirage);
       if (delai) {
         const enRoute = dossier && this.moyensDuDossier(dossier.id).length;
         texte = !enRoute ? 'Comment ça ?! Personne n\'est encore parti ?!'
@@ -2172,7 +2177,7 @@ class GameEngine extends EventEmitter {
         this.ligne(appel, 'APPELANT', 'J\'ai… j\'ai arrêté… je n\'y arrive plus… pardon…');
         this.journal(dossier, 'Massage cardiaque interrompu : l\'appelant est épuisé (ni relance ni relais)');
         const etat = this.etatPatient(dossier) || '';
-        const prolonge = etat.replace(/_rcp(_tardive)?$/, '_prolonge');
+        const prolonge = etat.replace(/_rcp(_tardive|_choc|_sans_choc)?$/, '_prolonge');
         const cl = scenarios.clinique(dossier.scenarioId, dossier.varianteId);
         const etats = (cl && cl.etats) || {};
         if (prolonge !== etat && (etats[prolonge] || prolonge.startsWith('gen_'))) {
@@ -2821,8 +2826,9 @@ class GameEngine extends EventEmitter {
   evolutionClinique(dossier) {
     if (dossier.statut === STATUT_DOSSIER.TERMINE || dossier.secoursA) return false;
     const { etat, depuisA } = dossier.clinique;
-    const regle = scenarios.regleTemporelle(dossier.scenarioId, dossier.varianteId, etat, (this.now() - depuisA) / 1000);
-    if (!regle) return false;
+    const ecoule = (this.now() - depuisA) / 1000;
+    if (!scenarios.regleTemporelle(dossier.scenarioId, dossier.varianteId, etat, ecoule)) return false;
+    const regle = scenarios.regleTemporelle(dossier.scenarioId, dossier.varianteId, etat, ecoule, this.random());
     this.changerEtat(dossier, regle.vers, regle.annonce);
     return true;
   }
@@ -3358,12 +3364,20 @@ class GameEngine extends EventEmitter {
     if (c.statut === 'sur_place' && c.daeA && now >= c.daeA) {
       c.daeA = null;
       if (dossier.secoursA || !this.enArret(dossier)) return false;
-      const effet = scenarios.effetConsigne(dossier.scenarioId, dossier.varianteId, this.etatPatient(dossier), 'dae');
+      const effet = scenarios.effetConsigne(dossier.scenarioId, dossier.varianteId, this.etatPatient(dossier), 'dae', this.random());
       if (effet.vers) this.changerEtat(dossier, effet.vers, null);
-      const texte = `Citoyen sauveteur (${c.nom}) : défibrillateur posé${effet.vers ? ', choc délivré' : ''} — dossier ${dossier.numero}`;
+      const resultat = effet.reprise ? ', choc délivré, reprise d\'une respiration' : effet.choc ? ', choc délivré, pas de reprise' : ', pas de choc indiqué';
+      const texte = `Citoyen sauveteur (${c.nom}) : défibrillateur posé${resultat} — dossier ${dossier.numero}`;
       this.journal(dossier, texte);
       this.notifier('citoyen', texte, { dossierId: dossier.id });
-      if (enLigne) this.ligne(enLigne, 'APPELANT', effet.vers ? 'Il a mis le défibrillateur… il a envoyé un choc ! Il… il respire !' : 'Il a mis le défibrillateur, il dit « pas de choc », il continue de masser.');
+      if (enLigne) {
+        const sc = scenarios.trouverScenario(dossier.scenarioId);
+        const f = scenarios.sexeVictime(sc, scenarios.trouverVariante(sc, dossier.varianteId)) === 'F';
+        const pronoms = (t) => t.replace(/\{Il\}/g, f ? 'Elle' : 'Il').replace(/\{il\}/g, f ? 'elle' : 'il');
+        this.ligne(enLigne, 'APPELANT', pronoms(effet.reprise ? 'Il a mis le défibrillateur… il a envoyé un choc ! {Il}… {il} respire !'
+          : effet.choc ? 'Il a mis le défibrillateur, il a envoyé un choc… mais {il} ne respire toujours pas, il continue de masser !'
+            : 'Il a mis le défibrillateur, il dit « pas de choc indiqué », il continue de masser.'));
+      }
       return true;
     }
     return false;

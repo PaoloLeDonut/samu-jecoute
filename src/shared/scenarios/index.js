@@ -49,7 +49,7 @@ for (const s of SCENARIOS) {
 }
 const { QUESTIONS, CONSIGNES } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
-const { COUCHE, profil, corriger, sans } = require('./coherence');
+const { COUCHE, profil, corriger, sans, classerRespiration } = require('./coherence');
 const parole = require('./parole');
 
 // Réponses ciblées selon le motif réel de chaque variante (reponses-motif.js),
@@ -340,8 +340,8 @@ function consigneEcrite(s, v, etat, consigneId) {
  * « j'appuie, un, deux, trois » sur quelqu'un qui parle), sinon la réponse
  * standard de la consigne.
  */
-function reponseConsigne(scenarioId, varianteId, etat, consigneId) {
-  const effet = effetConsigne(scenarioId, varianteId, etat, consigneId);
+function reponseConsigne(scenarioId, varianteId, etat, consigneId, tirage = 0) {
+  const effet = effetConsigne(scenarioId, varianteId, etat, consigneId, tirage);
   if (effet.texte) return effet.texte;
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
@@ -391,12 +391,18 @@ function reponseContreAppel(scenarioId, varianteId, etat = null) {
  *   propre à la situation (null = réponse par défaut de la consigne),
  *   vers = nouvel état clinique éventuel.
  */
-function effetConsigne(scenarioId, varianteId, etat, consigneId) {
+function effetConsigne(scenarioId, varianteId, etat, consigneId, tirage = 0) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
   const c = blocDe(scenarioId, varianteId, etat);
-  const regle = c && c.regles.find((r) => r.de === etat && r.consigne === consigneId);
-  if (regle) return { texte: regle.reponse || null, vers: regle.vers || null };
+  const trouvee = c && c.regles.find((r) => r.de === etat && r.consigne === consigneId);
+  const regle = trouvee && issue(trouvee, tirage);
+  if (regle) {
+    const vers = regle.vers || null;
+    const reprise = !!vers && classerRespiration(reponse(scenarioId, varianteId, 'respire', etat)) === 'absente'
+      && classerRespiration(reponse(scenarioId, varianteId, 'respire', vers)) !== 'absente';
+    return { texte: regle.reponse || null, vers, choc: !!regle.choc, reprise };
+  }
   const e = etatClinique(scenarioId, varianteId, etat);
   const texte = (e.consignes && e.consignes[consigneId])
     || (v && v.consignes && v.consignes[consigneId])
@@ -407,9 +413,37 @@ function effetConsigne(scenarioId, varianteId, etat, consigneId) {
 }
 
 /** Règle d'aggravation déclenchée après `ecouleS` secondes dans l'état. */
-function regleTemporelle(scenarioId, varianteId, etat, ecouleS) {
+function regleTemporelle(scenarioId, varianteId, etat, ecouleS, tirage = 0) {
   const c = blocDe(scenarioId, varianteId, etat);
-  return (c && c.regles.find((r) => r.de === etat && r.apresS != null && ecouleS >= r.apresS)) || null;
+  const regle = c && c.regles.find((r) => r.de === etat && r.apresS != null && ecouleS >= r.apresS);
+  return (regle && issue(regle, tirage)) || null;
+}
+
+/**
+ * Règle à plusieurs issues possibles (`issues: [{ proba, vers, reponse|annonce }]`) :
+ * celle que désigne le tirage (0 ≤ tirage < 1). Une règle simple est rendue telle quelle.
+ */
+function issue(regle, tirage) {
+  if (!regle.issues) return regle;
+  let cumul = 0;
+  for (const i of regle.issues) {
+    cumul += i.proba;
+    if (tirage < cumul) return { ...regle, ...i, issues: undefined };
+  }
+  return { ...regle, ...regle.issues[regle.issues.length - 1], issues: undefined };
+}
+
+/**
+ * Ce que dit l'appelant quand le médecin régulateur prend l'appel, si l'état
+ * du patient a changé depuis son premier appel (arrêt cardiaque, massage en
+ * cours, reprise…) ; null sinon (il répète ce qui l'amène).
+ */
+function situationActuelle(scenarioId, varianteId, etat) {
+  if (!etat) return null;
+  const e = etatClinique(scenarioId, varianteId, etat);
+  const t = e.situation || e.reponseContreAppel;
+  if (!t) return null;
+  return t.replace(/^All[ôo]\s*[?!…. ]*\s*/i, '').replace(/^Oui,\s*/, '').replace(/^./, (c) => c.toUpperCase());
 }
 
 /** La victime relève-t-elle d'un renfort médical (SMUR) ? */
@@ -450,6 +484,7 @@ module.exports = {
   sexeVictime,
   appelantEstVictime,
   effetConsigne,
+  situationActuelle,
   regleTemporelle,
   estGrave,
   bilan,
