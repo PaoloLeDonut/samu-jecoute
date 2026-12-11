@@ -24,6 +24,15 @@ contextBridge.exposeInMainWorld('samu', {
   chercherAdresses: (texte, options) => ipcRenderer.invoke('geo:adresses', texte, options),
   /** Ouvre (ou met au premier plan) la fenêtre d'un dossier. */
   ouvrirDossier: (dossierId) => ipcRenderer.send('fenetre:dossier', dossierId),
+  /** Dictée vocale hors ligne (Windows) : { texte } ou { erreur }. autres = questions en plus ({ label, texte }). */
+  dicter: (autres) => ipcRenderer.invoke('dictee:ecouter', autres || []),
+  annulerDictee: () => ipcRenderer.send('dictee:annuler'),
+  /** Appelle cb('pret') quand la reconnaissance écoute. */
+  onDictee: (cb) => {
+    const h = (_e, etat) => cb(etat);
+    ipcRenderer.on('dictee:etat', h);
+    return () => ipcRenderer.removeListener('dictee:etat', h);
+  },
   /** Appelle cb({ etat: 'perdu' | 'retabli' }) quand la connexion à l'hôte change. */
   onReseau: (cb) => {
     const h = (_e, r) => cb(r);

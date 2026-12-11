@@ -265,9 +265,12 @@ votre **fonction** :
   engager le VSAV le plus proche (ou l'ASSU si elle arrive plus vite et que
   le lieu est une maison particulière) ; **F8** : simule un appel (test).
 - **Question libre** : tapez une question (« est-ce qu'il transpire ? »), le
-  jeu reconnaît la question la plus proche. Le bouton 🎤 tente la **dictée
-  vocale** ; elle dépend d'un service de reconnaissance en ligne qui n'est
-  souvent pas disponible dans l'application : on tape alors la question.
+  jeu reconnaît la question la plus proche. Le bouton 🎤 lance la **dictée
+  vocale**, hors ligne, avec la reconnaissance vocale de Windows : cliquez,
+  attendez « Parlez maintenant », posez la question (un second clic annule).
+  Il faut un micro et la reconnaissance vocale française de Windows
+  (présente sur une Windows en français ; sinon : Paramètres › Heure et
+  langue › Langue › Français › Options › Reconnaissance vocale).
 - **Voix et ambiance** (menu *Réglages*) : voix de synthèse des appelants
   (voix de Windows, hors ligne ; différente selon l'âge et le sexe, plus
   rapide en cas de panique, chuchotée pour les appels silencieux), fond

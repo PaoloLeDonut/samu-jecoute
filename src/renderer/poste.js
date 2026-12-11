@@ -369,32 +369,36 @@ $('question-libre').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); poserLibre(); }
 });
 
-let reconnaissance = null;
-$('dicter').addEventListener('click', () => {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return messagePoste('Dictée vocale indisponible sur ce poste : tapez la question.');
-  if (reconnaissance) { reconnaissance.abort(); return undefined; }
-  try {
-    reconnaissance = new SR();
-    reconnaissance.lang = 'fr-FR';
-    reconnaissance.interimResults = false;
-    reconnaissance.maxAlternatives = 1;
-    $('dicter').classList.add('ecoute');
-    messagePoste('🎤 Parlez : posez votre question…');
-    reconnaissance.onresult = (e) => {
-      $('question-libre').value = e.results[0][0].transcript;
-      poserLibre();
-    };
-    reconnaissance.onerror = (e) => {
-      messagePoste(e.error === 'not-allowed' ? 'Micro refusé : autorisez le micro, ou tapez la question.'
-        : 'Dictée vocale indisponible (la reconnaissance vocale nécessite un service en ligne) : tapez la question.');
-    };
-    reconnaissance.onend = () => { reconnaissance = null; $('dicter').classList.remove('ecoute'); };
-    reconnaissance.start();
-  } catch {
-    reconnaissance = null;
-    $('dicter').classList.remove('ecoute');
-    messagePoste('Dictée vocale indisponible sur ce poste : tapez la question.');
+// Dictée : reconnaissance vocale de Windows, hors ligne (processus principal).
+const ERREURS_DICTEE = {
+  systeme: 'Dictée vocale indisponible : elle utilise la reconnaissance vocale de Windows. Tapez la question.',
+  francais: 'Dictée : la reconnaissance vocale française n\'est pas installée sur Windows (Paramètres › Heure et langue › Langue › Français › Options › Reconnaissance vocale). Tapez la question.',
+  micro: 'Dictée : aucun micro détecté. Branchez un micro (ou un casque), ou tapez la question.',
+  rien: 'Dictée : je n\'ai rien compris. Recliquez sur 🎤 et parlez distinctement, ou tapez la question.',
+};
+let dicteeEnCours = false;
+if (window.samu.onDictee) {
+  window.samu.onDictee((e) => { if (e === 'pret' && dicteeEnCours) messagePoste('🎤 Parlez maintenant : posez votre question…'); });
+}
+$('dicter').addEventListener('click', async () => {
+  if (!window.samu.dicter) return messagePoste(ERREURS_DICTEE.systeme);
+  if (dicteeEnCours) { window.samu.annulerDictee(); return undefined; }
+  dicteeEnCours = true;
+  $('dicter').classList.add('ecoute');
+  messagePoste('🎤 Préparation du micro…');
+  const appel = appelEnCours();
+  const precisions = ((appel && appel.precisions) || []).map((p) => ({ label: p.label, texte: p.texte }));
+  let r;
+  try { r = await window.samu.dicter(precisions); } catch { r = { erreur: 'systeme' }; }
+  dicteeEnCours = false;
+  $('dicter').classList.remove('ecoute');
+  if (r && r.texte) {
+    $('question-libre').value = r.texte;
+    poserLibre();
+  } else if (r && r.erreur !== 'annule') {
+    messagePoste(ERREURS_DICTEE[r.erreur] || ERREURS_DICTEE.systeme);
+  } else {
+    messagePoste('Dictée annulée.');
   }
   return undefined;
 });
