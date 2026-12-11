@@ -280,6 +280,14 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.2.7
+
+- **Affichage brouillé corrigé** : sur certains PC (pilotes graphiques,
+  portables à deux cartes graphiques), des morceaux d'anciennes images
+  restaient superposés dans les fenêtres. Le jeu utilise désormais
+  l'affichage logiciel. Pour revenir à l'accélération matérielle, lancer
+  le jeu avec l'option `--gpu`.
+
 ### Nouveautés de la version 1.2.6
 
 - **Correctif** : l'adresse et la commune choisies dans les propositions

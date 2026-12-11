@@ -20,6 +20,12 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // les noms mDNS ne se résolvent pas à travers Hamachi.
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
+// Affichage logiciel par défaut : sur certains PC (pilotes graphiques,
+// portables à deux cartes graphiques), l'accélération matérielle laisse des
+// restes des images précédentes superposés dans les fenêtres. Le jeu n'a
+// besoin d'aucune 3D. Lancer avec --gpu pour la réactiver.
+if (!process.argv.includes('--gpu')) app.disableHardwareAcceleration();
+
 const OPERATEUR_LOCAL = 'local';
 let session = null; // SessionLocale ou SessionReseau, après la connexion
 let serveur = null; // serveur WebSocket, si on héberge la partie
