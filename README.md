@@ -259,11 +259,11 @@ votre **fonction** :
   grave).
 - **Cas pièges** : 10 appels où le danger est caché (« gastro » qui est un
   infarctus, « migraine » qui est une méningite, « lumbago » qui est une
-  dissection, « ivresse » qui est une hypoglycémie…). Débriefing à la
-  clôture (priorité, motif, SMUR, questions clés), résultats gardés sur le poste.
+  dissection, « ivresse » qui est une hypoglycémie…), lancés par l'hôte.
+  Pas de débriefing ni de score.
 - **Raccourcis** (fenêtre 1) : **F1 à F4** = priorité P0 à P3 ; **F5** =
   engager le VSAV le plus proche (ou l'ASSU si elle arrive plus vite et que
-  le lieu est une maison particulière) ; **F8** : simule un appel (test).
+  le lieu est une maison particulière, ou que le dossier est en P0) ; **F8** : simule un appel (test).
 - **Dictée vocale** : bouton « 🎤 Dicter » dans le bandeau *Interrogatoire*.
   Cliquez, attendez « Parlez maintenant », posez la question : le jeu pose
   la question la plus proche (un second clic annule). Reconnaissance vocale
@@ -279,6 +279,24 @@ votre **fonction** :
 - **Changer de fonction** en cours de partie : menu *Réglages*, bouton
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
+
+### Nouveautés de la version 1.2.0
+
+- **Bilans transmis par le CTA-CODIS** : le CTA met en relation avec le **chef d'agrès**, qui **dicte son bilan rubrique par rubrique** (circonstances, conscience, ventilation, circulation, constantes, antécédents, gestes, demande). L'ARM le reporte dans la **fiche BILAN** puis transfère au médecin régulateur. Le bilan n'apparaît plus avec ses boutons d'orientation chez l'ARM ; il est transmis au MR au transfert, et **la fiche du patient s'ouvre d'elle-même** quand le MR prend l'appel. Le VSAV attend la décision du médecin.
+- **Onglet Patient** : un sous-onglet par victime (**Patient 1, Patient 2…**, selon le nombre de victimes), avec les moyens auprès de chacune, et deux boutons :
+  - **BILAN** : la fiche (Glasgow, FR, SpO2, FC, TA, TRC, glycémie, T°, EVA, plaintes, lésions, antécédents, traitements, gestes, demande) et les bilans reçus, dictés ou télétransmis ;
+  - **DÉCISION MÉDICALE** : transporter (hôpital, avec ou sans SMUR / infirmier), engager un renfort médical, laisser sur place ou appeler le service. Chaque victime est orientée séparément.
+- **L'orientation est réservée au médecin régulateur** quand il y en a un de connecté (sans MR, l'ARM décide).
+- **Demandes de sapeurs-pompiers ou de PN/GN** faites par une équipe sur place : **encadré orange** dans « Bilans des moyens sur place », avec « Prévenir SP / PN-GN » ou « Pas de suite ».
+- **Bilans flash plus détaillés** : motif, conscience, ventilation, circulation (avec les mêmes constantes que le bilan complet qui suivra), lésions, gestes en cours et demande de renfort.
+- **Bouton « Notifications »** (barre de menu) : l'historique de toutes les notifications reçues, avec un filtre par type. Un clic ouvre le dossier.
+- **Dispositions revues** :
+  - fenêtre 2 : à droite la carte, puis le fil des appels, puis le **fil radio** (plus d'onglet avec « État des moyens ») ;
+  - fenêtre d'appel : **Renseigner / Réorienter** dans son propre bloc sous le dossier, la carte sous les moyens ; pour le MR, **Décision médicale** en tête de ce bloc ; dialogue plus grand, les **questions réflexes** devenant la première catégorie (en rouge) ;
+  - fenêtre dossier : interrogatoire à gauche, consignes et réorientation au milieu, moyens / bilans / journal à droite.
+- **Lieux cohérents** : les appels de plage tombent sur le littoral, les randonnées dans l'arrière-pays, les accidents agricoles à la campagne.
+- **F5 en P0** : engage l'ASSU si elle arrive avant le VSAV, quel que soit le lieu.
+- Corrections : un clic à côté des boutons de priorité ne coche plus P0 ; la sonnerie de l'interphone est beaucoup moins forte ; le débriefing des cas pièges (et leurs scores) est retiré.
 
 ### Nouveautés de la version 1.1.13
 
