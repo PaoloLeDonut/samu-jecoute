@@ -280,6 +280,23 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.1.5
+
+- **Ambiance sonore** : plus de souffle continu, seulement des téléphones au loin, des pas et des voix basses.
+- **Interphone (multi)** : le bouton « ☎ Interphone » liste les postes connectés ; « Appeler » fait sonner le poste du collègue, qui décroche dans une bannière. La conversation est vocale, avec un filtre « téléphone fixe ».
+- **Flux adapté** au nombre d'ARM (et de MR), et la file d'attente ne déborde plus. Départs réflexes des pompiers beaucoup plus rares.
+- **Procédure mort apparente** : nouvelle décision du MR (pas de massage, prévenir le médecin traitant et les pompes funèbres). La police est à prévenir si la mort est suspecte.
+- **Décision médicale** visible dans la fenêtre du dossier, sous « Consignes à l'appelant ».
+- **Plus d'ACR** (environ 8 % des appels).
+- Les appels **raccrochés ou perdus** sont affichés « Raccroché », en gris, dans le fil.
+- **100 nouveaux scénarios** dans des lieux publics : gare, centre commercial, piscine, école, autoroute, concert, restaurant, plage, salle de spectacle, bureau, chantier, tram/bus, aéroport, fête, club de sport, camping/hôtel, rue, salle des fêtes, université, parking/station-service.
+- **34 nouvelles questions ciblées**, avec des réponses propres à chaque motif et des formulations variées.
+- **Conseils du médecin** adaptés au motif et au sexe du patient.
+- Moins d'appelants qui comprennent mal ou qui captent mal.
+- Suppression de l'évaluation des transmissions ARM → MR.
+- Les **bilans reçus en appel** (SP, ambulance) peuvent être orientés directement depuis la fenêtre d'appel.
+- Les appels urgents raccrochent vers **10 minutes** d'attente, et pas systématiquement.
+
 ### Nouveautés de la version 1.1
 
 - **Conférence à trois** (fenêtre 1, à côté des boutons *Prévenir*) : *Conf. à

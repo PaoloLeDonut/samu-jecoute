@@ -16,6 +16,9 @@ const { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT } = require('../server
 
 // Les sons du jeu (sonnerie) doivent pouvoir jouer sans clic préalable.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Interphone (WebRTC) : vraies adresses IP dans les candidats ICE, sinon
+// les noms mDNS ne se résolvent pas à travers Hamachi.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 const OPERATEUR_LOCAL = 'local';
 let session = null; // SessionLocale ou SessionReseau, après la connexion
@@ -140,12 +143,16 @@ async function demarrer(choix) {
       const engine = new GameEngine({ hoteId: OPERATEUR_LOCAL, itineraire: creerServiceIGN() });
       if (choix.mode === 'heberger') {
         const port = Number(choix.port) || PORT_PAR_DEFAUT;
-        serveur = await demarrerServeur(engine, { port, motDePasse: choix.motDePasse || '' });
+        serveur = await demarrerServeur(engine, {
+          port, motDePasse: choix.motDePasse || '', hoteId: OPERATEUR_LOCAL,
+          versHote: (de, donnees) => session && session.emit('signal', de, donnees),
+        });
         infos = { mode: 'heberger', port: serveur.port, adresses: adressesLocales() };
       } else {
         infos = { mode: 'solo' };
       }
       session = new SessionLocale(engine, OPERATEUR_LOCAL);
+      session.serveur = serveur;
       engine.dispatch(OPERATEUR_LOCAL, { type: 'CONNEXION', ...identite });
       engine.start();
     }
@@ -155,6 +162,14 @@ async function demarrer(choix) {
     return { erreur: message };
   }
   session.on('etat', diffuser);
+  // Interphone : les messages d'un autre poste vont aux fenêtres principales.
+  session.on('signal', (de, donnees) => {
+    for (const w of principales) {
+      if (w.isDestroyed()) continue;
+      w.webContents.send('interphone:signal', de, donnees);
+      if (donnees && donnees.type === 'sonner' && !w.isFocused()) w.flashFrame(true);
+    }
+  });
   ouvrirFenetresJeu();
   fenetreConnexion.close();
   return { ok: true };
@@ -174,6 +189,7 @@ app.whenReady().then(() => {
   ipcMain.handle('jeu:infos', () => infos);
   ipcMain.handle('geo:adresses', (_e, texte, options) => chercherAdresses(texte, net.fetch.bind(net), options || {}));
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
+  ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
   // Dictée vocale hors ligne (reconnaissance vocale de Windows).
   ipcMain.handle('dictee:ecouter', (e, autres) => {

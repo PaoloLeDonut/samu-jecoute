@@ -201,8 +201,9 @@ function voixApresRendu(appel) {
 
 // ---- Ambiance de la salle de régulation ------------------------------------------------
 //
-// Fond sonore discret, synthétisé : téléphones qui sonnent au loin, radio
-// des moyens (souffle + bip), brouhaha.
+// Fond sonore discret et ponctuel, synthétisé : téléphones qui sonnent au
+// loin, pas dans la salle, conversations à voix basse. Pas de souffle
+// continu : entre deux bruits, le silence.
 
 let ambiance = null;
 
@@ -217,32 +218,18 @@ function demarrerAmbiance() {
     const maitre = ctx.createGain();
     maitre.gain.value = 0.25 * volumeAmbiance();
     maitre.connect(ctx.destination);
-    // Brouhaha : bruit filtré très grave.
-    const duree = 4;
-    const tampon = ctx.createBuffer(1, ctx.sampleRate * duree, ctx.sampleRate);
+    // Tampon de bruit (jamais joué en boucle) : matière des pas et des voix.
+    const tampon = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = tampon.getChannelData(0);
-    let dernier = 0;
-    for (let i = 0; i < d.length; i++) {
-      dernier = (dernier + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-      d[i] = dernier * 3;
-    }
-    const bruit = ctx.createBufferSource();
-    bruit.buffer = tampon;
-    bruit.loop = true;
-    const passeBas = ctx.createBiquadFilter();
-    passeBas.type = 'lowpass';
-    passeBas.frequency.value = 500;
-    const gainBruit = ctx.createGain();
-    gainBruit.gain.value = 0.18;
-    bruit.connect(passeBas).connect(gainBruit).connect(maitre);
-    bruit.start();
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     ambiance = { ctx, maitre, minuteries: [] };
     const plusTard = (fn, min, max) => {
       const id = setTimeout(() => { fn(); plusTard(fn, min, max); }, min + Math.random() * (max - min));
       ambiance.minuteries.push(id);
     };
-    plusTard(() => sonnerieLointaine(ctx, maitre), 9000, 26000);
-    plusTard(() => radioLointaine(ctx, maitre, tampon), 14000, 40000);
+    plusTard(() => sonnerieLointaine(ctx, maitre), 15000, 45000);
+    plusTard(() => pasDansLaSalle(ctx, maitre, tampon), 20000, 60000);
+    plusTard(() => voixLointaines(ctx, maitre, tampon), 25000, 70000);
   } catch {
     ambiance = null;
   }
@@ -275,34 +262,59 @@ function sonnerieLointaine(ctx, sortie) {
   }
 }
 
-function radioLointaine(ctx, sortie, tampon) {
-  const t = ctx.currentTime;
-  // Bip d'alternat puis souffle filtré (voix inintelligible au loin).
-  const bip = ctx.createOscillator();
-  const gb = ctx.createGain();
-  bip.frequency.value = 1750;
-  gb.gain.setValueAtTime(0.0001, t);
-  gb.gain.exponentialRampToValueAtTime(0.03, t + 0.01);
-  gb.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-  bip.connect(gb).connect(sortie);
-  bip.start(t);
-  bip.stop(t + 0.13);
-  const souffle = ctx.createBufferSource();
-  souffle.buffer = tampon;
-  const bande = ctx.createBiquadFilter();
-  bande.type = 'bandpass';
-  bande.frequency.value = 1200;
-  bande.Q.value = 1.5;
-  const gs = ctx.createGain();
-  const duree = 1.2 + Math.random() * 1.8;
-  gs.gain.setValueAtTime(0.0001, t + 0.15);
-  gs.gain.exponentialRampToValueAtTime(0.25, t + 0.2);
-  // « Syllabes » : modulation du souffle.
-  for (let x = t + 0.3; x < t + duree; x += 0.12 + Math.random() * 0.1) gs.gain.setValueAtTime(0.08 + Math.random() * 0.2, x);
-  gs.gain.exponentialRampToValueAtTime(0.0001, t + duree + 0.1);
-  souffle.connect(bande).connect(gs).connect(sortie);
-  souffle.start(t + 0.15, Math.random() * 2);
-  souffle.stop(t + duree + 0.2);
+/** Quelqu'un traverse la salle : 4 à 9 pas feutrés, de plus en plus proches puis lointains. */
+function pasDansLaSalle(ctx, sortie, tampon) {
+  const t0 = ctx.currentTime;
+  const n = 4 + Math.floor(Math.random() * 6);
+  const cadence = 0.48 + Math.random() * 0.12;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * cadence + Math.random() * 0.04;
+    const src = ctx.createBufferSource();
+    src.buffer = tampon;
+    const filtre = ctx.createBiquadFilter();
+    filtre.type = 'lowpass';
+    filtre.frequency.value = 260 + Math.random() * 120;
+    const g = ctx.createGain();
+    const fort = 0.35 * Math.sin(Math.PI * (i + 0.5) / n) + 0.1;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(fort, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    src.connect(filtre).connect(g).connect(sortie);
+    src.start(t, Math.random() * 2.5);
+    src.stop(t + 0.13);
+  }
+}
+
+/** Deux collègues qui se parlent à voix basse, au loin (inintelligible). */
+function voixLointaines(ctx, sortie, tampon) {
+  let t = ctx.currentTime;
+  const repliques = 2 + Math.floor(Math.random() * 3);
+  for (let r = 0; r < repliques; r++) {
+    // Une voix plus grave, une plus aiguë : formant principal différent.
+    const formant = r % 2 ? 520 + Math.random() * 80 : 380 + Math.random() * 60;
+    const duree = 0.9 + Math.random() * 1.6;
+    const src = ctx.createBufferSource();
+    src.buffer = tampon;
+    const bande = ctx.createBiquadFilter();
+    bande.type = 'bandpass';
+    bande.frequency.value = formant;
+    bande.Q.value = 3;
+    const passeBas = ctx.createBiquadFilter();
+    passeBas.type = 'lowpass';
+    passeBas.frequency.value = 900;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    // Syllabes : enveloppe hachée, très basse.
+    for (let x = t + 0.05; x < t + duree; x += 0.11 + Math.random() * 0.09) {
+      g.gain.linearRampToValueAtTime(0.05 + Math.random() * 0.12, x);
+      g.gain.linearRampToValueAtTime(0.01, x + 0.06);
+    }
+    g.gain.linearRampToValueAtTime(0.0001, t + duree + 0.05);
+    src.connect(bande).connect(passeBas).connect(g).connect(sortie);
+    src.start(t, Math.random() * 1.2);
+    src.stop(t + duree + 0.1);
+    t += duree + 0.3 + Math.random() * 0.8;
+  }
 }
 
 function majAmbiance() {

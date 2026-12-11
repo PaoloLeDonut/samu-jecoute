@@ -27,14 +27,14 @@ function tirerTrait({ scenario, profil, reponse, random }) {
   const r = random();
   // L'enfant appelle pour son parent qui ne répond plus (à la maison).
   if (['domicile', 'appartement'].includes(type) && !profil.enfant && !profil.bebe && age !== null && age >= 25 && age < 85
-    && ['aucune', 'alteree'].includes(profil.conscience) && !profil.decede && r < 0.25) {
+    && ['aucune', 'alteree'].includes(profil.conscience) && !profil.decede && r < 0.15) {
     const [prenom, genreEnfant] = PRENOMS_ENFANTS[Math.floor(random() * PRENOMS_ENFANTS.length)];
     const parent = profil.g.il === 'il' ? (age >= 60 ? 'mon papi' : 'mon papa') : (age >= 60 ? 'ma mamie' : 'ma maman');
     return { type: 'enfant', prenom, genre: genreEnfant, age: 6 + Math.floor(random() * 4), parent, connaitAdresse: random() < 0.6 };
   }
   // Perdu : dehors, ne sait pas dire où il est.
-  if (LIEUX_EXTERIEURS.includes(type) && r < 0.3) return { type: 'perdu', lieu: type, connaitCommune: random() < 0.5 };
-  if (r > 0.95) return { type: 'etranger' };
+  if (LIEUX_EXTERIEURS.includes(type) && r < 0.1) return { type: 'perdu', lieu: type, connaitCommune: random() < 0.5 };
+  if (r > 0.985) return { type: 'etranger' };
   return null;
 }
 

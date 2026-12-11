@@ -39,6 +39,14 @@ contextBridge.exposeInMainWorld('samu', {
     ipcRenderer.on('jeu:reseau', h);
     return () => ipcRenderer.removeListener('jeu:reseau', h);
   },
+  /** Interphone entre postes : envoie un message (appel, SDP, ICE…) à l'opérateur a. */
+  interphone: (a, donnees) => ipcRenderer.send('interphone:signal', a, donnees),
+  /** Appelle cb(de, donnees) quand un autre poste nous envoie un message d'interphone. */
+  onInterphone: (cb) => {
+    const h = (_e, de, donnees) => cb(de, donnees);
+    ipcRenderer.on('interphone:signal', h);
+    return () => ipcRenderer.removeListener('interphone:signal', h);
+  },
   /** Appelle cb(etat, evenement) à chaque changement de l'état. */
   onEtat: (cb) => {
     const h = (_e, etat, evenement) => cb(etat, evenement);

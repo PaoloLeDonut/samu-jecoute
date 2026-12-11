@@ -17,10 +17,10 @@ const choisir = (liste, random) => liste[Math.floor(random() * liste.length)];
 function tirerQualite({ lieuType, texteLieu = '' }, random) {
   const r = random();
   const route = lieuType === 'route' || /autoroute|a9|a75|a750|rocade|nationale|voie rapide/.test(sans(texteLieu));
-  if (route && r < 0.45) return 'autoroute';
-  if (['nature', 'route'].includes(lieuType) && r < 0.6) return 'zone_blanche';
-  if (r < 0.03) return 'zone_blanche';
-  if (r < 0.10) return 'gresille';
+  if (route && r < 0.3) return 'autoroute';
+  if (lieuType === 'nature' && r < 0.15) return 'zone_blanche';
+  if (r < 0.01) return 'zone_blanche';
+  if (r < 0.04) return 'gresille';
   return null;
 }
 

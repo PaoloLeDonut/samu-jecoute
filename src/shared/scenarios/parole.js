@@ -333,6 +333,12 @@ const ALTERNATIVES = {
 };
 
 /** Remplit un gabarit avec le genre de la victime. */
+// Formulations supplémentaires (formulations.js) : même sens, d'autres mots.
+for (const [id, liste] of Object.entries(require('./formulations').PLUS)) {
+  const groupe = ALTERNATIVES[id] && ALTERNATIVES[id][0];
+  if (groupe) groupe.push(...liste.filter((t) => !groupe.includes(t)));
+}
+
 function accorder(gabarit, g) {
   const f = g.e === 'e';
   return gabarit
@@ -405,7 +411,7 @@ function premierePersonne(texte) {
   r(`\\b${sujet} y\\b`, 'j\'y');
   const irreguliers = {
     peut: 'peux', sait: 'sais', fait: 'fais', dit: 'dis', veut: 'veux', doit: 'dois', prend: 'prends', boit: 'bois', tient: 'tiens', sent: 'sens',
-    va: 'vais', voit: 'vois', dort: 'dors', vient: 'viens', répond: 'réponds', entend: 'entends', comprend: 'comprends', sort: 'sors', part: 'pars',
+    va: 'vais', vit: 'vis', voit: 'vois', dort: 'dors', vient: 'viens', répond: 'réponds', entend: 'entends', comprend: 'comprends', sort: 'sors', part: 'pars',
   };
   const verbes = Object.keys(irreguliers).join('|');
   r(`\\b${sujet} (${verbes})\\b`, (m, v) => `je ${irreguliers[v]}`);

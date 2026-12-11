@@ -36,10 +36,13 @@ const SCENARIOS = [
   ...require('./familles/pros-nuit'),
   ...require('./familles/acr-plus'),
   ...require('./familles/dps'),
+  ...require('./familles/lieux-publics'),
+  ...require('./familles/lieux-publics-2'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.
 const CIBLEES = require('./reponses-ciblees');
+const FORMULATIONS = require('./formulations');
 for (const s of SCENARIOS) {
   Object.assign(s.reponses, { ...(CIBLEES[s.id] || {}), ...s.reponses });
   for (const v of s.variantes) v.reponses = { ...(CIBLEES[`${s.id}/${v.id}`] || {}), ...v.reponses };
@@ -48,6 +51,27 @@ const { QUESTIONS, CONSIGNES } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
 const { COUCHE, profil, corriger, sans } = require('./coherence');
 const parole = require('./parole');
+
+// Réponses ciblées selon le motif réel de chaque variante (reponses-motif.js),
+// pour les questions que ni le scénario ni la variante n'écrivent.
+const { reponsesMotif } = require('./reponses-motif');
+for (const s of SCENARIOS) {
+  for (const v of s.variantes) {
+    const liste = reponsesMotif(v.attendu.motif);
+    if (!Object.keys(liste).length) continue;
+    const femme = sexeVictime(s, v) === 'F';
+    const g = femme ? { il: 'elle', Il: 'Elle', e: 'e', le: 'la', lui: 'elle' } : { il: 'il', Il: 'Il', e: '', le: 'le', lui: 'lui' };
+    const soi = appelantEstVictime(s, v);
+    const inconnu = !soi && s.patient && s.patient.inconnu && !(v.reponses && v.reponses.antecedents);
+    for (const [q, texte] of Object.entries(liste)) {
+      if (v.reponses[q] || s.reponses[q]) continue;
+      if (inconnu && FORMULATIONS.HISTOIRE.includes(q)) continue;
+      if (soi && / dit /.test(texte)) continue;
+      const t = parole.accorder(texte, g);
+      v.reponses[q] = soi ? parole.premierePersonne(t) : t;
+    }
+  }
+}
 
 function trouverScenario(id) {
   return SCENARIOS.find((s) => s.id === id) || null;
@@ -81,7 +105,16 @@ function poidsScenario(s, nuit) {
  * scénarios tirés récemment (`recents` : liste d'ids) ; la nuit, les
  * appels de nuit sortent plus souvent.
  */
+const PART_ACR = 0.06; // part d'arrêts cardiaques tirés en plus du tirage normal
+const estAcr = (v) => /^ACR0[1-4]/.test(v.attendu.motif);
+
 function tirerScenario(random = Math.random, recents = [], { nuit = false } = {}) {
+  // Un appel sur ~16 : un arrêt cardio-respiratoire (tous scénarios confondus).
+  if (random() >= 1 - PART_ACR) {
+    const acr = SCENARIOS.filter((s) => !s.rare && !recents.includes(s.id) && poidsScenario(s, nuit) > 0)
+      .flatMap((scenario) => scenario.variantes.filter(estAcr).map((variante) => ({ scenario, variante })));
+    if (acr.length) return acr[Math.floor(random() * acr.length)];
+  }
   const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsScenario(s, nuit) > 0);
   const liste = candidats.length ? candidats : SCENARIOS.filter((s) => !s.rare);
   const total = liste.reduce((t, s) => t + poidsScenario(s, nuit), 0);
@@ -218,6 +251,12 @@ function reponse(scenarioId, varianteId, questionId, etat = null, random = null)
   const derivee = deduire(s, v, e, questionId, brute, p);
   if (derivee) return derivee;
   const soi = appelantEstVictime(s, v);
+  // Témoin qui ne connaît pas la victime : rien sur son histoire.
+  if (!soi && FORMULATIONS.HISTOIRE.includes(questionId) && brute.couche >= COUCHE.BASE
+    && /connais pas/.test(reponseBrute(s, v, e, 'antecedents').texte)) {
+    const liste = FORMULATIONS.INCONNU.map((t) => parole.accorder(t, p.g));
+    return random ? liste[Math.floor(random() * liste.length)] : liste[0];
+  }
   let texte = corriger(questionId, brute, p);
   // Réponse générale ou corrigée, alors que c'est la victime qui parle : « je ».
   if (soi && (brute.couche >= COUCHE.BASE || texte !== brute.texte)) texte = parole.premierePersonne(texte);

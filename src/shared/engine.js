@@ -20,8 +20,8 @@ const ITINERAIRE = require('./itineraire');
 const appelants = require('./scenarios/appelants');
 const degradation = require('./scenarios/degradation');
 const lits = require('./lits');
-const transmission = require('./transmission');
 const realisme = require('./realisme');
+const conseils = require('./conseils');
 
 const { STATUT_VEHICULE, TYPES_MOYENS } = moyens;
 const familleSP = (type) => moyens.FAMILLES.SP.includes(type);
@@ -67,13 +67,16 @@ const MOTIFS_FDO = /^(VIOL\d\d|TRAU1[01]|PSY0[23]|TOX04|AVP0[1-6]|SSE02|DIV06)$/
 const MOTIFS_SP = /^(AVP0[3-6]|CIRC0[47]|CIRC1[0-2]|TOX0[27]|SSE0[23]|CIRC08)$/;
 const PRENOMS_CITOYENS = ['Julien', 'Sarah', 'Thomas', 'Camille', 'Nicolas', 'Léa', 'Mehdi', 'Inès', 'Antoine', 'Manon', 'Karim', 'Chloé'];
 // Humeur de l'appelant, tirée à chaque appel : ses réponses changent de ton.
-const HUMEURS = [['normale', 45], ['panique', 25], ['agace', 12], ['sourd', 8], ['calme', 10]];
+const HUMEURS = [['normale', 52], ['panique', 22], ['agace', 11], ['sourd', 3], ['calme', 12]];
 // Patience de l'appelant avant de raccrocher (ms) : appel qui sonne, mis en
 // attente, en attente du médecin régulateur. Il rappelle ensuite, énervé.
 // Patience d'un appelant qui attend (sonnerie ou mise en attente) avant de
 // raccrocher : 5 min pour une urgence, 15 à 25 min sinon. En attente du
 // médecin régulateur, il ne raccroche pas.
-const PATIENCE_MS = { urgent: [285000, 315000], autre: [900000, 1500000] };
+// Un appelant urgent finit par raccrocher vers 10 minutes… pas toujours :
+// certains attendent aussi longtemps qu'il faut (PROBA_PATIENT_URGENT).
+const PATIENCE_MS = { urgent: [540000, 690000], autre: [900000, 1500000] };
+const PROBA_PATIENT_URGENT = 0.35;
 const RAPPEL_APRES_PERTE_MS = [20000, 50000];
 // Météo : les hélicoptères restent au sol par mauvais temps.
 const METEOS = {
@@ -120,7 +123,7 @@ class GameEngine extends EventEmitter {
     this.now = opts.now || (() => Date.now());
     this.random = opts.random || Math.random;
     this.schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
-    this.intervalleAppelsMs = opts.intervalleAppelsMs || [40000, 90000];
+    this.intervalleAppelsMs = opts.intervalleAppelsMs || [100000, 220000];
     this.echelleTrajets = opts.echelleTrajets ?? 1;
     // Trafic routier selon l'heure (heures de pointe, nuit).
     this.trafic = opts.trafic ?? true;
@@ -134,7 +137,7 @@ class GameEngine extends EventEmitter {
     // L'appelant rappelle quand les secours tardent (« Ils arrivent quand ? »).
     this.relances = opts.relances ?? this.aleas;
     // Départs réflexes : le CTA-CODIS engage un VSAV sans appeler le 15.
-    this.probaDepartReflexe = opts.probaDepartReflexe ?? (this.aleas ? 0.06 : 0);
+    this.probaDepartReflexe = opts.probaDepartReflexe ?? (this.aleas ? 0.012 : 0);
     // Opérateur hôte de la partie : lui seul règle la session (rythme des appels).
     this.hoteId = opts.hoteId || null;
     this.recents = []; // derniers scénarios tirés (pour varier)
@@ -208,10 +211,13 @@ class GameEngine extends EventEmitter {
     if (this.state.reglages.pause) {
       // Appels en pause (réglage de l'hôte) : le compte à rebours est gelé.
       this.prochainAppelA = Math.max(this.prochainAppelA, this.now() + 1000);
+    } else if (this.now() >= this.prochainAppelA && this.fileSaturee()) {
+      this.prochainAppelA = this.now() + 15000;
     } else if (this.now() >= this.prochainAppelA) {
       // Que des médecins régulateurs connectés : un ARM « automatique »
       // décroche et leur transfère les appels.
-      if (this.probaDepartReflexe > 0 && this.random() < this.probaDepartReflexe) this.genererDepartReflexe();
+      if (this.probaDepartReflexe > 0 && this.random() < this.probaDepartReflexe
+        && !this.state.dossiers.some((d) => d.departReflexe && d.statut !== STATUT_DOSSIER.TERMINE)) this.genererDepartReflexe();
       else if (this.seulementMR()) this.genererAppelRegulation();
       else this.genererAppel();
       this.prochainAppelA = this.now() + this.intervalleAppelMs();
@@ -228,9 +234,22 @@ class GameEngine extends EventEmitter {
    * plus les appels sont fréquents ; l'hôte peut accélérer ou ralentir.
    */
   intervalleAppelMs() {
-    const n = Math.max(1, Object.values(this.state.operateurs).filter((o) => o.connecte).length);
+    // Ce sont les ARM qui décrochent : le flux suit leur nombre (un médecin
+    // régulateur compte pour un demi-poste : il prend les rappels et les
+    // appels à réguler).
+    const connectes = Object.values(this.state.operateurs).filter((o) => o.connecte);
+    const arm = connectes.filter((o) => o.fonction !== FONCTIONS.MR).length;
+    const mr = connectes.length - arm;
+    const n = Math.max(1, arm + 0.5 * mr);
     const [min, max] = this.intervalleAppelsMs;
     return (min + this.random() * (max - min)) / n / this.state.reglages.rythmeAppels;
+  }
+
+  /** Trop d'appels attendent déjà par rapport au nombre d'ARM : on patiente. */
+  fileSaturee() {
+    const arm = Math.max(1, Object.values(this.state.operateurs).filter((o) => o.connecte && o.fonction !== FONCTIONS.MR).length);
+    const enFile = this.state.appels.filter((a) => a.statut === STATUT_APPEL.ENTRANT).length;
+    return enFile >= 2 + 2 * arm;
   }
 
   // ---- Lecture de l'état ------------------------------------------------
@@ -423,6 +442,7 @@ class GameEngine extends EventEmitter {
     if (attente === 'regulation') return null;
     const v = scenarios.trouverVariante(scenarios.trouverScenario(appel.scenarioId), appel.varianteId);
     const urgent = !!(v && ['P0', 'P1'].includes(v.attendu.priorite));
+    if (urgent && attente === 'sonnerie' && this.aleas && this.random() < PROBA_PATIENT_URGENT) return null;
     const [min, max] = this.patienceMs[urgent ? 'urgent' : 'autre'];
     return this.now() + min + this.random() * (max - min);
   }
@@ -1297,14 +1317,9 @@ class GameEngine extends EventEmitter {
     if (!appel || this.estMR(operateurId)) return;
     const dossierT = this.trouverDossier(appel.dossierId);
     if (dossierT && typeof texteTransmission === 'string') {
-      // Résumé oral de l'ARM au médecin : évalué sur les éléments essentiels.
-      const ev = transmission.evaluer(texteTransmission, {
-        motif: dossierT.regulation.motif,
-        commune: (dossierT.localisation && dossierT.localisation.commune) || dossierT.circonstances.commune,
-      });
-      dossierT.transmission = { texte: texteTransmission.trim(), par: this.nomOperateur(operateurId), a: this.now(), ...ev, appreciation: transmission.appreciation(ev) };
-      this.journal(dossierT, `Transmission ARM → MR (${ev.score}/${ev.total}, ${dossierT.transmission.appreciation}) : ${texteTransmission.trim() || '(vide)'}`);
-      this.message(operateurId, `Transmission ${dossierT.transmission.appreciation} (${ev.score}/${ev.total})${ev.manquants.length ? ` — il manquait : ${ev.manquants.join(', ')}` : ''}.`);
+      // Résumé oral de l'ARM au médecin (sans évaluation).
+      dossierT.transmission = { texte: texteTransmission.trim(), par: this.nomOperateur(operateurId), a: this.now() };
+      this.journal(dossierT, `Transmission ARM → MR : ${texteTransmission.trim() || '(vide)'}`);
     }
     this.ligne(appel, 'ARM', 'Je vous passe le médecin régulateur, restez en ligne.');
     this.ligne(appel, 'SYSTEME', 'Transféré en régulation médicale');
@@ -3499,15 +3514,22 @@ class GameEngine extends EventEmitter {
     const grave = scenarios.estGrave(dossier.scenarioId, dossier.varianteId, this.etatPatient(dossier));
     const delaiS = eff.visite ? eff.visite[0] + this.random() * (eff.visite[1] - eff.visite[0]) : 0;
     const visiteMin = Math.max(10, Math.round(delaiS / 60 / 5) * 5 * 2);
+    // Conseils adaptés au motif (celui saisi par la régulation, sinon le vrai).
+    const motifConseil = (dossier.regulation && dossier.regulation.motif) || (v && v.attendu.motif) || '';
+    const femme = scenarios.sexeVictime(scenarios.trouverScenario(dossier.scenarioId), v) === 'F';
+    const attente = conseils.enAttendant(motifConseil, femme);
+    const mortReelle = !!(v && /^ACR05/.test(v.attendu.motif));
+    const vSuspect = !!(v && ((v.prevenir || []).includes('FDO') || /FDO|police|gendarmerie|médico-légal/i.test(v.bilan || '')));
     const heures = differeMin ? `${Math.floor(differeMin / 60)} heure${differeMin >= 120 ? 's' : ''}${differeMin % 60 ? ` et demie` : ''}` : '';
     const textes = {
-      conseil: 'Voici ce que je vous conseille : du paracétamol, un gramme, jusqu\'à trois fois par jour, du repos et boire de l\'eau. Surveillez, et rappelez le 15 immédiatement si ça s\'aggrave.',
-      pharmacie: 'Vous pouvez aller à la pharmacie de garde : appelez le 3237 pour la trouver. Rappelez-nous si ça s\'aggrave.',
-      medecin_traitant: 'Appelez votre médecin traitant pour qu\'il vous voie aujourd\'hui. Si ça s\'aggrave d\'ici là, rappelez le 15.',
-      mmg: 'Allez à la maison médicale de garde la plus proche, sans rendez-vous. Rappelez le 15 si ça s\'aggrave.',
+      conseil: conseils.conseil(motifConseil, femme),
+      pharmacie: `Vous pouvez aller à la pharmacie de garde : appelez le 3237 pour la trouver.${attente} Rappelez-nous si ça s'aggrave.`,
+      medecin_traitant: `Appelez votre médecin traitant pour qu'il vous voie aujourd'hui.${attente} Si ça s'aggrave d'ici là, rappelez le 15.`,
+      mmg: `Allez à la maison médicale de garde la plus proche, sans rendez-vous.${attente} Rappelez le 15 si ça s'aggrave.`,
+      mort_apparente: conseils.mortApparente({ suspect: vSuspect, seul: /seul/i.test((v && v.r && v.r.entourage) || '') }),
       urgences_moyens: 'Il faut être vu aux urgences, mais vous pouvez y aller par vos propres moyens, accompagné. Ne conduisez pas vous-même.',
-      sos: `Je vous envoie un médecin de SOS Médecins à domicile, il sera là d'ici ${visiteMin} minutes environ. Rappelez si ça s'aggrave avant.`,
-      pdsa: `Le médecin de garde va passer vous voir, d'ici ${visiteMin} minutes environ. Rappelez le 15 si ça s'aggrave.`,
+      sos: `Je vous envoie un médecin de SOS Médecins à domicile, il sera là d'ici ${visiteMin} minutes environ.${attente} Rappelez si ça s'aggrave avant.`,
+      pdsa: `Le médecin de garde va passer vous voir, d'ici ${visiteMin} minutes environ.${attente} Rappelez le 15 si ça s'aggrave.`,
       dentiste: 'Il faut voir un dentiste : appelez le dentiste de garde du département, je vous donne le numéro. Pour la douleur, paracétamol en attendant. Rappelez si le visage gonfle ou si vous avez de la fièvre.',
       infirmier: 'Je vais faire passer un infirmier à domicile, ou contactez le vôtre : c\'est lui qui peut s\'en occuper. Rappelez le 15 si ça s\'aggrave.',
       specialiste: 'Il faut consulter un spécialiste, mais ce n\'est pas une urgence vitale : prenez rendez-vous rapidement, ou allez à sa consultation de garde. Rappelez le 15 si ça s\'aggrave.',
@@ -3517,6 +3539,10 @@ class GameEngine extends EventEmitter {
     }
     dossier.decision = { type: decision, label: differeMin ? `${eff.label}, dans ${heures}` : eff.label, a: this.now(), par: this.nomOperateur(operateurId) };
     this.journal(dossier, `Décision médicale (${dossier.decision.par}) : ${dossier.decision.label}`);
+    if (decision === 'mort_apparente') {
+      this.mortApparente(operateurId, dossier, { enLigne, mortReelle, vSuspect, texte: textes[decision] });
+      return;
+    }
     if (enLigne) {
       this.ligne(enLigne, 'MR', textes[decision]);
       const proteste = grave && decision !== 'urgences_moyens'
@@ -3553,6 +3579,39 @@ class GameEngine extends EventEmitter {
       if (this.random() < p) {
         const [min, max] = grave ? [60000, 150000] : priorite === 'P2' ? [150000, 300000] : [200000, 400000];
         dossier.suivi = { rappelA: this.now() + min + this.random() * (max - min), grave };
+      }
+    }
+    this.changed();
+  }
+
+  /**
+   * Procédure « mort apparente » : le MR fait arrêter (ou ne pas débuter) le
+   * massage devant des signes de mort évidente, et oriente vers le médecin
+   * traitant (certificat de décès) puis les pompes funèbres. Les forces de
+   * l'ordre sont à prévenir si la mort est suspecte ou la personne vivait seule.
+   */
+  mortApparente(operateurId, dossier, { enLigne, mortReelle, vSuspect, texte }) {
+    dossier.suivi = null;
+    dossier.mortApparente = { a: this.now(), justifiee: mortReelle };
+    if (enLigne) {
+      this.ligne(enLigne, 'MR', texte);
+      this.plusTard(enLigne, () => this.ligne(enLigne, 'APPELANT', mortReelle
+        ? this.choisir([
+          'D\'accord… je m\'en doutais… Merci docteur, j\'appelle son médecin.',
+          'Oui… il était tout froid… D\'accord, je ne touche à rien. Merci.',
+          'D\'accord. Je vais prévenir la famille… et le médecin. Merci de m\'avoir aidé.',
+        ])
+        : 'Comment ça, plus rien à faire ?! Mais… vous êtes sûr ? Il faut envoyer quelqu\'un !'));
+    }
+    if (!mortReelle) {
+      this.journal(dossier, '⚠ Procédure mort apparente alors que le patient n\'avait pas de signe de mort évidente');
+      this.notifier('alerte', `⚠ Mort apparente déclarée à tort — dossier ${dossier.numero} : le patient n'avait pas de signe de mort évidente`, { dossierId: dossier.id, pour: 'MR' });
+      // Le patient réellement en arrêt ou vivant : l'appelant rappellera.
+      dossier.suivi = { rappelA: this.now() + 60000 + this.random() * 60000, grave: true };
+    } else {
+      this.journal(dossier, 'Procédure mort apparente : pas de réanimation, médecin traitant pour le certificat de décès, pompes funèbres ensuite');
+      if (vSuspect && !(dossier.prevenus && dossier.prevenus.FDO)) {
+        this.message(operateurId, 'Mort suspecte ou personne seule : pensez à prévenir les forces de l\'ordre (bouton FDO).');
       }
     }
     this.changed();

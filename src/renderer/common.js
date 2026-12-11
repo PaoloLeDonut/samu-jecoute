@@ -36,7 +36,7 @@ const LIBELLES_STATUT_APPEL = {
   termine: 'Terminé',
 };
 /** Statut affiché d'un appel (un appel perdu : l'appelant a raccroché). */
-const libelleStatutAppel = (a) => (a.perdu ? 'Perdu (raccroché)' : LIBELLES_STATUT_APPEL[a.statut]);
+const libelleStatutAppel = (a) => (a.perdu ? 'Raccroché' : LIBELLES_STATUT_APPEL[a.statut]);
 
 const LIBELLES_TYPE_APPEL = { initial: 'Appel initial', rappel: 'Rappel', contre_appel: 'Contre-appel' };
 
@@ -1048,7 +1048,7 @@ function initReglages() {
   panneau.innerHTML = `<b>Réglages du poste</b>
     ${curseur('volumeClavier', 'Volume des touches')}
     ${curseur('volumeNotifs', 'Volume des sonneries et notifications')}
-    ${curseur('volumeAmbiance', 'Ambiance de la salle (téléphones, radio)')}
+    ${curseur('volumeAmbiance', 'Ambiance de la salle (téléphones, pas, voix au loin)')}
     <label class="case-reglage"><input type="checkbox" data-reglage-case="voix"> Voix des appelants (synthèse vocale)</label>
     ${curseur('volumeVoix', 'Volume des voix')}
     <label class="case-reglage"><input type="checkbox" data-reglage-case="bugs"> Petits bugs du logiciel (réalisme)</label>
