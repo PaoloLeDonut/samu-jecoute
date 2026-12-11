@@ -125,7 +125,7 @@ function selonEntourage(r) {
  * @param {string} o.hypothese titre de la variante
  * @param {(q: string) => string} o.reponse réponse de l'appelant à une question
  */
-function composerBilan({ texte, niveau, grave, motif, hypothese, reponse }) {
+function composerBilan({ texte, niveau, grave, motif, hypothese, reponse, sansSmur = false }) {
   const ps = phrases(texte);
   const premiere = ps[0] || texte;
   const cs = constantes(texte);
@@ -140,7 +140,7 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse }) {
       `Victime : ${vu.join(', ')}.`,
       `Conscience : ${conscience ? `Glasgow ${conscience[1]}` : 'consciente, répond aux questions'}.`,
       `Constantes : ${cs.filter(([n]) => n !== 'Glasgow').map(([n, v]) => `${n} ${v}`).join(', ') || (grave ? 'prise en cours' : 'dans les normes')}.`,
-      grave ? 'Victime en détresse : demande de renfort médical.' : 'Demande d\'avis pour l\'orientation.',
+      grave && !sansSmur ? 'Victime en détresse : demande de renfort médical.' : 'Demande d\'avis pour l\'orientation.',
     ].join('\n');
   }
 
@@ -149,7 +149,8 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse }) {
   const examen = [];
   const decision = [];
   for (const p of ps) {
-    const nette = medical ? sansDemandeSmur(p) : p;
+    // Équipe médicale déjà là, ou SMUR inutile : pas de « demande SMUR ».
+    const nette = medical || sansSmur ? sansDemandeSmur(p).replace(/transport médicalisé/gi, (m) => (medical ? m : 'Transport')) : p;
     if (!nette) continue;
     if (/^(demande|alerte|orientation|transport|hospitalisation|laissée?s? sur place|conseil|police|prise en charge|surveillance hospitalière)/i.test(nette)) decision.push(nette);
     else examen.push(nette);
@@ -171,7 +172,7 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse }) {
     lignes.push(`Décision : ${decision.join(' ') || (grave ? 'Transport médicalisé, accord du régulateur pour l\'établissement receveur.' : 'Demande d\'orientation.')}`);
   } else {
     lignes.push('Soins : VVP, O2 si besoin, antalgie selon protocole infirmier.');
-    lignes.push(decision.join(' ') || (grave ? 'Demande de renfort SMUR.' : 'Demande d\'orientation.'));
+    lignes.push(decision.join(' ') || (grave && !sansSmur ? 'Demande de renfort SMUR.' : 'Demande d\'orientation.'));
   }
   return lignes.join('\n');
 }

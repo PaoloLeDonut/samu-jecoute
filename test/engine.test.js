@@ -235,6 +235,8 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
         for (const r of v.clinique.regles) {
           assert.ok(v.clinique.etats[r.de], `${v.id} : ${r.de}`);
           if (r.vers) assert.ok(v.clinique.etats[r.vers], `${v.id} : ${r.vers}`);
+          for (const i of r.issues || []) assert.ok(v.clinique.etats[i.vers], `${v.id} : issue ${i.vers}`);
+          if (r.issues) assert.ok(Math.abs(r.issues.reduce((t, i) => t + i.proba, 0) - 1) < 1e-9, `${v.id} : probabilités des issues`);
           if (r.consigne) assert.ok(CONSIGNES.some((c) => c.id === r.consigne), `${v.id} : ${r.consigne}`);
           assert.ok(r.consigne || r.apresS != null, `${v.id} : règle sans déclencheur`);
         }
@@ -1983,4 +1985,216 @@ test('grands événements : le lieu de la variante est imposé (Feria, Mosson)',
   engine.dispatch('local', { type: 'RACCROCHER' });
   const r = decrocherTirage(engine, 'feria-public', 'ami-ivre');
   assert.strictEqual(r.appel.lieu.commune, 'Béziers');
+});
+
+test('ACR : le défibrillateur ne fait pas toujours repartir le cœur', () => {
+  const scenarios = require('../src/shared/scenarios');
+  const issues = [0, 0.5, 0.9].map((t) => scenarios.effetConsigne('chute-rue', 'acr', 'acr_rcp', 'dae', t));
+  assert.deepStrictEqual(issues.map((e) => e.vers), ['acr_dae', 'acr_rcp_choc', 'acr_rcp_sans_choc']);
+  assert.deepStrictEqual(issues.map((e) => e.reprise), [true, false, false]);
+  assert.deepStrictEqual(issues.map((e) => e.choc), [true, true, false]);
+  assert.match(scenarios.reponse('chute-rue', 'acr', 'respire', 'acr_rcp_choc'), /^Non/);
+  // Le DAE déjà posé ne retire pas au sort.
+  assert.strictEqual(scenarios.effetConsigne('chute-rue', 'acr', 'acr_rcp_sans_choc', 'dae', 0).vers, null);
+  const gen = [0, 0.5, 0.9].map((t) => scenarios.effetConsigne('douleur-thoracique', 'infarctus', 'gen_acr_rcp', 'dae', t).vers);
+  assert.deepStrictEqual(gen, ['gen_acr_dae', 'gen_acr_rcp_choc', 'gen_acr_rcp_sans_choc']);
+});
+
+test('ACR : le médecin régulateur qui prend l\'appel entend la situation actuelle (massage en cours)', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('mr', { type: 'CONNEXION', nom: 'House', prenom: 'Greg', fonction: 'MR' });
+  const { appel, dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  avancer(3000);
+  dossier.degradation = { a: 0 };
+  avancer(3000);
+  engine.dispatch('local', { type: 'DONNER_CONSIGNE', consigneId: 'rcp' });
+  avancer(3000);
+  assert.strictEqual(dossier.clinique.etat, 'gen_acr_rcp');
+  engine.dispatch('local', { type: 'TRANSFERER_RM' });
+  engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel.id });
+  avancer(3000);
+  const derniere = appel.dialogue.filter((l) => l.qui === 'APPELANT').at(-1).texte;
+  assert.match(derniere, /respire plus/);
+  assert.match(derniere, /poitrine/);
+  assert.doesNotMatch(derniere, /très mal à la poitrine/);
+});
+
+test('fausse route en arrêt : le massage n\'expulse pas toujours le morceau', () => {
+  const scenarios = require('../src/shared/scenarios');
+  assert.strictEqual(scenarios.regleTemporelle('detresse-respiratoire', 'fausse-route', 'rcp', 60, 0.2).vers, 'reprise');
+  assert.strictEqual(scenarios.regleTemporelle('detresse-respiratoire', 'fausse-route', 'rcp', 60, 0.8).vers, 'rcp_echec');
+  assert.strictEqual(scenarios.regleTemporelle('detresse-respiratoire', 'fausse-route', 'rcp', 20, 0.2), null);
+  assert.match(scenarios.reponse('detresse-respiratoire', 'fausse-route', 'respire_normal', 'reprise'), /l'air passe/);
+});
+
+test('filières spécialisées : psychiatrie, ophtalmologie, SOS Mains, neurochirurgie', () => {
+  const lits = require('../src/shared/lits');
+  assert.strictEqual(lits.filiere({ motif: 'PSY01 - Idées suicidaires', priorite: 'P2', grave: false }), 'PSY');
+  assert.strictEqual(lits.filiere({ motif: 'PSY02', priorite: 'P1', grave: true }), 'REA');
+  assert.strictEqual(lits.filiere({ motif: 'DOUL04', priorite: 'P3', grave: false }), 'OPHTALMO');
+  assert.strictEqual(lits.filiere({ motif: 'TRAU09', priorite: 'P2', grave: false, bilan: 'Section du pouce droit à la scie' }), 'MAIN');
+  assert.strictEqual(lits.filiere({ motif: 'TRAU09', priorite: 'P1', grave: true, bilan: 'Amputation de la jambe' }), 'DECHOC');
+  assert.strictEqual(lits.filiere({ motif: 'TRAU04', priorite: 'P1', grave: true, bilan: 'TC grave, Glasgow 7' }), 'NEUROCHIR');
+  assert.strictEqual(lits.verite('PSY', { bilan: 'Patient agité, menaçant, refuse les soins' }), 'contrainte');
+  assert.strictEqual(lits.verite('MAIN', { bilan: 'Amputation de l\'index' }), 'amputation');
+  const { HOPITAUX } = require('../src/shared/hopitaux');
+  for (const f of ['PSY', 'OPHTALMO', 'MAIN', 'NEUROCHIR']) {
+    assert.ok(HOPITAUX.some((h) => h.services.includes(f)), `un établissement a le service ${f}`);
+    assert.ok(lits.FILIERES[f].question.options.length >= 2);
+  }
+});
+
+test('lits : plus de places au départ (CHU > CH > clinique)', () => {
+  const lits = require('../src/shared/lits');
+  const { HOPITAUX } = require('../src/shared/hopitaux');
+  const l = lits.litsInitiaux(HOPITAUX, () => 0);
+  assert.ok(l.CHU_LAP.REA >= 4 && l.CH_BEZ.REA >= 3 && l.CL_MIL.USIC >= 2);
+  assert.ok(l.CHU_LAP.PSY >= 5);
+  assert.strictEqual(lits.litsMax(HOPITAUX.find((h) => h.id === 'CHU_LAP'), 'REA'), 8);
+});
+
+test('part d\'arrêts cardiaques réglable par l\'hôte (5 % le jour, 4,5 % la nuit par défaut)', () => {
+  const scenarios = require('../src/shared/scenarios');
+  const mesure = (options) => {
+    let x = 7;
+    const r = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+    let acr = 0;
+    let recents = [];
+    for (let i = 0; i < 20000; i++) {
+      const t = scenarios.tirerScenario(r, recents, options);
+      recents = [t.scenario.id, ...recents].slice(0, 12);
+      if (/^ACR0[1-4]/.test(t.variante.attendu.motif)) acr++;
+    }
+    return acr / 20000;
+  };
+  assert.ok(Math.abs(mesure({ partAcr: 0.15 }) - 0.15) < 0.015, 'plus d\'ACR');
+  assert.ok(mesure({ partAcr: 0.01 }) < 0.02, 'moins d\'ACR');
+  assert.strictEqual(mesure({ partAcr: 0 }), 0, 'aucun ACR');
+  assert.ok(Math.abs(mesure({ nuit: true }) - 0.045) < 0.01);
+  const { engine } = creer({ hoteId: 'local' });
+  assert.deepStrictEqual([engine.state.reglages.acrJour, engine.state.reglages.acrNuit], [5, 4.5]);
+  engine.dispatch('local', { type: 'REGLER_SESSION', acrJour: '8', acrNuit: '2,5' });
+  assert.deepStrictEqual([engine.state.reglages.acrJour, engine.state.reglages.acrNuit], [8, 2.5]);
+  engine.dispatch('local', { type: 'REGLER_SESSION', acrJour: 'abc' });
+  assert.strictEqual(engine.state.reglages.acrJour, 8, 'valeur invalide ignorée');
+});
+
+test('environ 5 % d\'arrêts cardiaques parmi les appels', () => {
+  const scenarios = require('../src/shared/scenarios');
+  let x = 42;
+  const r = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+  let acr = 0;
+  const N = 20000;
+  let recents = [];
+  for (let i = 0; i < N; i++) {
+    const t = scenarios.tirerScenario(r, recents);
+    recents = [t.scenario.id, ...recents].slice(0, 12);
+    if (/^ACR0[1-4]/.test(t.variante.attendu.motif)) acr++;
+  }
+  assert.ok(acr / N > 0.035 && acr / N < 0.065, `${(100 * acr / N).toFixed(1)} %`);
+});
+
+test('patient grave : parfois une VLSM (infirmier) suffit, parfois le VSAV seul', () => {
+  // Un infirmier suffit : le VSAV demande une VLSM, la VLSM passe un bilan sans SMUR.
+  {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine); // chute-rue / avc (P1)
+    localiser(engine, dossier);
+    dossier.besoin = 'infirmier';
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+    avancer(240000);
+    const flash = dossier.bilans.find((b) => b.type === 'flash');
+    assert.ok(flash, 'bilan flash');
+    assert.strictEqual(flash.demande, 'Renfort infirmier (VLSM)');
+    assert.match(flash.texte, /renfort infirmier/);
+    assert.doesNotMatch(flash.texte, /SMUR/);
+    const vlsm = engine.state.vehicules.find((v) => v.type === 'VLSM' && v.statut === 'disponible');
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlsm.id, dossierId: dossier.id });
+    assert.ok(flash.traite, 'la VLSM engagée répond à la demande');
+    avancer(3600000);
+    assert.strictEqual(dossier.bilans.filter((b) => b.type === 'flash').length, 1, 'la VLSM ne redemande pas de SMUR');
+    const complet = dossier.bilans.find((b) => b.type === 'complet' && b.vehiculeId === vlsm.id);
+    assert.ok(complet, 'bilan infirmier');
+    assert.strictEqual(complet.niveau, 'infirmier');
+    assert.doesNotMatch(complet.texte, /SMUR/);
+  }
+  // Patient finalement stable : pas de bilan flash, le VSAV passe son bilan complet.
+  {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine);
+    localiser(engine, dossier);
+    dossier.besoin = 'aucun';
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+    avancer(900000);
+    assert.ok(!dossier.bilans.some((b) => b.type === 'flash'));
+    const complet = dossier.bilans.find((b) => b.type === 'complet');
+    assert.ok(complet);
+    assert.doesNotMatch(complet.texte, /renfort médical/);
+  }
+  // P0 / arrêt cardiaque : toujours un SMUR.
+  {
+    const { engine } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine, 'chute-rue', 'acr');
+    dossier.besoin = 'aucun';
+    assert.strictEqual(engine.besoinMedical(dossier), 'smur');
+  }
+});
+
+test('appelant : peu de « dépêchez-vous », et une question reposée après « je ne sais pas » obtient une réponse', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  avancer(3000);
+  appel.humeur = 'panique';
+  for (let i = 0; i < 12; i++) { engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'conscient' }); avancer(2500); }
+  const presses = appel.dialogue.filter((l) => l.qui === 'APPELANT' && /Dépêchez|Faites vite/.test(l.texte)).length;
+  assert.ok(presses <= 2, `${presses} « dépêchez-vous »`);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'poids' });
+  avancer(2500);
+  assert.match(appel.dialogue.at(-1).texte, /sais pas/);
+  engine.dispatch('local', { type: 'POSER_QUESTION', questionId: 'poids' });
+  avancer(2500);
+  assert.match(appel.dialogue.at(-1).texte, /kilos/, 'il a réfléchi');
+  // Un témoin qui ne connaît pas la victime ne s'invente pas ses antécédents.
+  const scenarios = require('../src/shared/scenarios');
+  assert.strictEqual(scenarios.reponseRelance('acr-public', 'supermarche', 'antecedents'), null);
+  assert.strictEqual(scenarios.reponseRelance('chute-rue', 'avc', 'douleur_type'), null, 'pas de douleur inventée');
+});
+
+test('scénarios insolites : une centaine de variantes peu graves (VSAV ou ambulance)', () => {
+  const insolites = [
+    ...require('../src/shared/scenarios/familles/insolites'),
+    ...require('../src/shared/scenarios/familles/insolites-2'),
+  ];
+  const { SCENARIOS } = require('../src/shared/scenarios');
+  const variantes = insolites.flatMap((s) => s.variantes);
+  assert.strictEqual(variantes.length, 100);
+  for (const s of insolites) assert.ok(SCENARIOS.some((x) => x.id === s.id), s.id);
+  for (const v of variantes) {
+    assert.ok(['P2', 'P3'].includes(v.attendu.priorite), `${v.id} : ${v.attendu.priorite}`);
+    assert.ok(!/SMUR/.test(v.bilan), `${v.id} : pas de SMUR`);
+  }
+});
+
+test('hélico et Dragon font SMUR + transport, comme une AR', () => {
+  for (const id of ['DRAGON_34', 'SIN_HELICO']) {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    engine.dispatch('local', { type: 'REGLER_SESSION', heureDebut: 12, meteo: 'beau' });
+    avancer(1000);
+    const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+    localiser(engine, dossier);
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: id });
+    const aero = engine.trouverVehicule(id);
+    assert.ok(aero.dossierId, `${id} engagé`);
+    avancer(aero.mission.arriveeA - engine.now() + 400000);
+    // L'équipe médicale de l'appareil passe le bilan, pas le VSAV.
+    const complet = dossier.bilans.find((b) => b.type === 'complet');
+    assert.ok(complet, `${id} : bilan`);
+    assert.strictEqual(complet.vehiculeId, id);
+    assert.ok(!dossier.bilans.some((b) => b.type === 'flash' && !b.traite), 'pas de demande de SMUR en plus');
+    engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP' });
+    assert.strictEqual(aero.statut, 'transport', `${id} transporte`);
+    assert.notStrictEqual(engine.trouverVehicule('VSAV_200').statut, 'transport', 'le VSAV rentre');
+    assert.ok(dossier.journal.some((l) => /Transport médicalisé/.test(l.texte || l)), 'transport médicalisé');
+  }
 });

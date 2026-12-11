@@ -38,6 +38,8 @@ const SCENARIOS = [
   ...require('./familles/dps'),
   ...require('./familles/lieux-publics'),
   ...require('./familles/lieux-publics-2'),
+  ...require('./familles/insolites'),
+  ...require('./familles/insolites-2'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.
@@ -49,7 +51,7 @@ for (const s of SCENARIOS) {
 }
 const { QUESTIONS, CONSIGNES } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
-const { COUCHE, profil, corriger, sans } = require('./coherence');
+const { COUCHE, profil, corriger, sans, classerRespiration } = require('./coherence');
 const parole = require('./parole');
 
 // Réponses ciblées selon le motif réel de chaque variante (reponses-motif.js),
@@ -100,28 +102,38 @@ function poidsScenario(s, nuit) {
   return m === 'nuit' ? 0.6 : m === 'jour' ? 1.5 : 1;
 }
 
+const estAcr = (v) => /^ACR0[1-4]/.test(v.attendu.motif);
+/** Part d'arrêts cardiaques par défaut (réglable par l'hôte) : 5 % le jour, 4,5 % la nuit. */
+const PART_ACR = { jour: 0.05, nuit: 0.045 };
+
 /**
  * Tire au sort un scénario et une de ses variantes, en évitant les
  * scénarios tirés récemment (`recents` : liste d'ids) ; la nuit, les
- * appels de nuit sortent plus souvent.
+ * appels de nuit sortent plus souvent. `partAcr` (0 à 1) : part
+ * d'arrêts cardiaques visée parmi les appels.
  */
-const PART_ACR = 0.06; // part d'arrêts cardiaques tirés en plus du tirage normal
-const estAcr = (v) => /^ACR0[1-4]/.test(v.attendu.motif);
-
-function tirerScenario(random = Math.random, recents = [], { nuit = false } = {}) {
-  // Un appel sur ~16 : un arrêt cardio-respiratoire (tous scénarios confondus).
-  if (random() >= 1 - PART_ACR) {
-    const acr = SCENARIOS.filter((s) => !s.rare && !recents.includes(s.id) && poidsScenario(s, nuit) > 0)
-      .flatMap((scenario) => scenario.variantes.filter(estAcr).map((variante) => ({ scenario, variante })));
-    if (acr.length) return acr[Math.floor(random() * acr.length)];
-  }
+function tirerScenario(random = Math.random, recents = [], { nuit = false, partAcr = null } = {}) {
+  const cible = Math.max(0, Math.min(1, partAcr ?? (nuit ? PART_ACR.nuit : PART_ACR.jour)));
   const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsScenario(s, nuit) > 0);
   const liste = candidats.length ? candidats : SCENARIOS.filter((s) => !s.rare);
   const total = liste.reduce((t, s) => t + poidsScenario(s, nuit), 0);
-  let r = random() * total;
-  const scenario = liste.find((s) => (r -= poidsScenario(s, nuit)) < 0) || liste[liste.length - 1];
-  const variante = scenario.variantes[Math.floor(random() * scenario.variantes.length)];
-  return { scenario, variante };
+  // Part d'ACR que donnerait le tirage normal.
+  const naturelle = total ? liste.reduce((t, s) => t + poidsScenario(s, nuit) * (s.variantes.filter(estAcr).length / s.variantes.length), 0) / total : 0;
+  // Pas assez d'ACR : on en ajoute ; trop : on en écarte une partie.
+  if (cible > naturelle && random() >= 1 - (cible - naturelle) / (1 - naturelle)) {
+    const acr = liste.flatMap((scenario) => scenario.variantes.filter(estAcr).map((variante) => ({ scenario, variante })));
+    if (acr.length) return acr[Math.floor(random() * acr.length)];
+  }
+  const garder = naturelle > 0 && cible < naturelle ? cible / naturelle : 1;
+  let tirage = null;
+  for (let essai = 0; essai < 30; essai++) {
+    let r = random() * total;
+    const scenario = liste.find((s) => (r -= poidsScenario(s, nuit)) < 0) || liste[liste.length - 1];
+    const variante = scenario.variantes[Math.floor(random() * scenario.variantes.length)];
+    tirage = { scenario, variante };
+    if (!estAcr(variante) || garder >= 1 || random() < garder) return tirage;
+  }
+  return tirage;
 }
 
 const PRECISIONS = require('./precisions');
@@ -265,6 +277,79 @@ function reponse(scenarioId, varianteId, questionId, etat = null, random = null)
 }
 
 const ANNEE = new Date().getFullYear();
+
+const NE_SAIT_PAS = /sais pas|sais plus|aucune idée|je ne (le|la) connais pas|pas la moindre idée/i;
+
+/**
+ * Question reposée alors que l'appelant avait dit « je ne sais pas » : le
+ * stress retombe, il réfléchit, regarde autour de lui ou demande à
+ * quelqu'un. Retourne une réponse plus précise si elle est plausible
+ * (null sinon : il ne sait vraiment pas, ou ne connaît pas la victime).
+ */
+function reponseRelance(scenarioId, varianteId, questionId, etat = null, random = Math.random) {
+  const s = trouverScenario(scenarioId);
+  const v = trouverVariante(s, varianteId);
+  const p = profilVictime(s, v, etat);
+  const R = (q) => reponse(scenarioId, varianteId, q, etat);
+  const { il, Il } = p.g;
+  const soi = appelantEstVictime(s, v);
+  const inconnu = !soi && /connais pas/.test(sans(R('antecedents')));
+  const choisir = (l) => l[Math.floor(random() * l.length)];
+  const reflexion = choisir(['Attendez, je réfléchis… ', 'Pardon, j\'étais paniqué… ', 'Euh… oui, attendez… ', 'Je reprends mes esprits… ', '']);
+  const conscient = p.conscience !== 'aucune';
+  const age = Number((/(\d+)\s*ans/.exec(sans(R('age'))) || [])[1]);
+  switch (questionId) {
+    case 'heure_debut':
+    case 'debut': {
+      const depuis = R('depuis');
+      if (NE_SAIT_PAS.test(depuis)) return null;
+      return `${reflexion}${depuis.replace(/^(oui|non),?\s*/i, '').replace(/^./, (c) => c.toUpperCase())}`;
+    }
+    case 'naissance':
+      if (!age || inconnu) return null;
+      return `${reflexion}${soi ? 'Je suis' : `${Il} est`} de ${ANNEE - age - (random() < 0.5 ? 1 : 0)}${soi ? '' : ', je crois'}.`;
+    case 'poids': {
+      if (p.bebe) return `${reflexion}Dans les ${7 + Math.floor(random() * 5)} kilos, je dirais.`;
+      if (p.enfant && age) return `${reflexion}Je dirais ${Math.max(12, Math.round((age * 3 + 8) / 5) * 5)} kilos, à peu près.`;
+      const base = p.g.il === 'elle' ? 55 : 70;
+      const kilos = base + 5 * Math.floor(random() * 5);
+      if (inconnu) return `${reflexion}À vue d'œil, je dirais ${kilos} kilos.`;
+      return `${reflexion}${soi ? 'Je fais' : `${Il} fait`} à peu près ${kilos} kilos.`;
+    }
+    case 'dae': {
+      const lieu = s.lieuType;
+      if (['public', 'travail'].includes(lieu)) return `${reflexion}Ah si, il y en a un, à l'accueil ! Quelqu'un va le chercher.`;
+      if (lieu === 'rue') return `${reflexion}Je crois qu'il y en a un à la pharmacie, au coin de la rue.`;
+      return `${reflexion}Non, on n'en a pas ici, j'en suis sûr.`;
+    }
+    case 'douleur_type': {
+      if (!conscient || !p.douleur) return null;
+      const c = p.code;
+      const qui = soi ? 'Ça' : `${Il} dit que ça`;
+      if (/^CARD0[1-3]/.test(c)) return `${reflexion}${qui} serre, comme un poids sur la poitrine.`;
+      if (/^DIG|^OBS/.test(c)) return `${reflexion}${qui} tord, comme des crampes, par vagues.`;
+      if (/^TRAU|^AVP/.test(c)) return `${reflexion}${qui} lance, surtout quand ${soi ? 'je bouge' : `${il} bouge`}.`;
+      if (/^NEUR05|^DOUL/.test(c)) return `${reflexion}${qui} tape, ça pulse.`;
+      return `${reflexion}${qui} brûle un peu, c'est difficile à décrire.`;
+    }
+    default:
+      break;
+  }
+  // Histoire médicale : un proche finit par retrouver l'information.
+  if (FORMULATIONS.HISTOIRE.includes(questionId) && !inconnu) {
+    const trt = R('traitement');
+    const ant = R('antecedents');
+    if (['antecedents', 'traitement'].includes(questionId)) {
+      const autre = questionId === 'antecedents' ? trt : ant;
+      if (!NE_SAIT_PAS.test(autre)) return `${choisir(['Attendez, je regarde ses ordonnances… ', 'Je viens de trouver ses papiers… ', reflexion])}${autre}`;
+      return `${reflexion}Je ne crois pas qu'${il} ait quelque chose de particulier, ${il} ne prend rien.`;
+    }
+    if (['allergies', 'operation', 'deja_arrive', 'vaccins', 'voyage', 'tabac'].includes(questionId)) {
+      return `${reflexion}${choisir(['Non, je ne crois pas.', 'Non, pas que je sache.', 'Non, rien de ce côté-là.'])}`;
+    }
+  }
+  return null;
+}
 const MOTS_COEUR = /infarctus|stent|pontage|insuffisan\w* cardiaque|pacemaker|\bpile\b|arythmie|fibrillation|coeur fatigue|cardiaque|angine de poitrine|valve/;
 const MOTS_DIABETE = /diabet|insuline|metformine|diamicron|glucophage/;
 const MOTS_ANTICOAG = /previscan|eliquis|xarelto|coumadine|sintrom|pradaxa|lovenox|anticoagul/;
@@ -340,8 +425,8 @@ function consigneEcrite(s, v, etat, consigneId) {
  * « j'appuie, un, deux, trois » sur quelqu'un qui parle), sinon la réponse
  * standard de la consigne.
  */
-function reponseConsigne(scenarioId, varianteId, etat, consigneId) {
-  const effet = effetConsigne(scenarioId, varianteId, etat, consigneId);
+function reponseConsigne(scenarioId, varianteId, etat, consigneId, tirage = 0) {
+  const effet = effetConsigne(scenarioId, varianteId, etat, consigneId, tirage);
   if (effet.texte) return effet.texte;
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
@@ -391,12 +476,18 @@ function reponseContreAppel(scenarioId, varianteId, etat = null) {
  *   propre à la situation (null = réponse par défaut de la consigne),
  *   vers = nouvel état clinique éventuel.
  */
-function effetConsigne(scenarioId, varianteId, etat, consigneId) {
+function effetConsigne(scenarioId, varianteId, etat, consigneId, tirage = 0) {
   const s = trouverScenario(scenarioId);
   const v = trouverVariante(s, varianteId);
   const c = blocDe(scenarioId, varianteId, etat);
-  const regle = c && c.regles.find((r) => r.de === etat && r.consigne === consigneId);
-  if (regle) return { texte: regle.reponse || null, vers: regle.vers || null };
+  const trouvee = c && c.regles.find((r) => r.de === etat && r.consigne === consigneId);
+  const regle = trouvee && issue(trouvee, tirage);
+  if (regle) {
+    const vers = regle.vers || null;
+    const reprise = !!vers && classerRespiration(reponse(scenarioId, varianteId, 'respire', etat)) === 'absente'
+      && classerRespiration(reponse(scenarioId, varianteId, 'respire', vers)) !== 'absente';
+    return { texte: regle.reponse || null, vers, choc: !!regle.choc, reprise };
+  }
   const e = etatClinique(scenarioId, varianteId, etat);
   const texte = (e.consignes && e.consignes[consigneId])
     || (v && v.consignes && v.consignes[consigneId])
@@ -407,9 +498,37 @@ function effetConsigne(scenarioId, varianteId, etat, consigneId) {
 }
 
 /** Règle d'aggravation déclenchée après `ecouleS` secondes dans l'état. */
-function regleTemporelle(scenarioId, varianteId, etat, ecouleS) {
+function regleTemporelle(scenarioId, varianteId, etat, ecouleS, tirage = 0) {
   const c = blocDe(scenarioId, varianteId, etat);
-  return (c && c.regles.find((r) => r.de === etat && r.apresS != null && ecouleS >= r.apresS)) || null;
+  const regle = c && c.regles.find((r) => r.de === etat && r.apresS != null && ecouleS >= r.apresS);
+  return (regle && issue(regle, tirage)) || null;
+}
+
+/**
+ * Règle à plusieurs issues possibles (`issues: [{ proba, vers, reponse|annonce }]`) :
+ * celle que désigne le tirage (0 ≤ tirage < 1). Une règle simple est rendue telle quelle.
+ */
+function issue(regle, tirage) {
+  if (!regle.issues) return regle;
+  let cumul = 0;
+  for (const i of regle.issues) {
+    cumul += i.proba;
+    if (tirage < cumul) return { ...regle, ...i, issues: undefined };
+  }
+  return { ...regle, ...regle.issues[regle.issues.length - 1], issues: undefined };
+}
+
+/**
+ * Ce que dit l'appelant quand le médecin régulateur prend l'appel, si l'état
+ * du patient a changé depuis son premier appel (arrêt cardiaque, massage en
+ * cours, reprise…) ; null sinon (il répète ce qui l'amène).
+ */
+function situationActuelle(scenarioId, varianteId, etat) {
+  if (!etat) return null;
+  const e = etatClinique(scenarioId, varianteId, etat);
+  const t = e.situation || e.reponseContreAppel;
+  if (!t) return null;
+  return t.replace(/^All[ôo]\s*[?!…. ]*\s*/i, '').replace(/^Oui,\s*/, '').replace(/^./, (c) => c.toUpperCase());
 }
 
 /** La victime relève-t-elle d'un renfort médical (SMUR) ? */
@@ -450,6 +569,9 @@ module.exports = {
   sexeVictime,
   appelantEstVictime,
   effetConsigne,
+  situationActuelle,
+  reponseRelance,
+  NE_SAIT_PAS,
   regleTemporelle,
   estGrave,
   bilan,

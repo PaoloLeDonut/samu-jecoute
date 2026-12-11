@@ -2,7 +2,8 @@
 // victime (un homme) peut faire un arrêt cardiaque.
 //
 // États : acr (pas de massage) → acr_rcp (massage par un témoin)
-//         → acr_dae (défibrillateur posé, choc délivré)
+//         → défibrillateur : acr_dae (choc et reprise), acr_rcp_choc (choc
+//           sans reprise) ou acr_rcp_sans_choc (rythme non choquable)
 //         acr sans massage trop longtemps → acr_prolonge.
 
 const REPONSES_ACR = {
@@ -60,6 +61,7 @@ function blocAcr({ de, apresS, annonce, patient }) {
         reponses: { ...REPONSES_ACR, evolution: "On masse, mais il bouge toujours pas…" },
         consignes: CONSIGNES_INUTILES_ACR,
         reponseContreAppel: "Allô ? On masse toujours, il bouge pas…",
+        situation: "Il respire plus ! On a commencé à masser un peu tard… il bouge toujours pas…",
         bilanFlash: `${patient}, ACR, massage débuté tardivement par un témoin. Demande SMUR.`,
         bilan: `${patient}, ACR, massage débuté tardivement par un témoin (no-flow de plusieurs minutes). Rythme non choquable au DSA, RCP en cours. Demande SMUR.`,
       },
@@ -68,8 +70,35 @@ function blocAcr({ de, apresS, annonce, patient }) {
         reponses: { ...REPONSES_ACR, evolution: "Toujours rien, il bouge pas, on continue de masser !" },
         consignes: CONSIGNES_INUTILES_ACR,
         reponseContreAppel: "Allô ?! Oui, on lui appuie sur la poitrine, comme vous avez dit !",
+        situation: "Il respire plus, il bouge plus ! On lui appuie sur la poitrine depuis tout à l'heure, comme on nous a dit !",
         bilanFlash: `${patient}, ACR devant témoin, massage par témoin dès les premières minutes. Demande SMUR.`,
         bilan: `${patient}, ACR devant témoin, massage par témoin dès les premières minutes. FV au DSA, 2 chocs délivrés, RCP en cours. Demande SMUR.`,
+      },
+      acr_rcp_choc: {
+        grave: true,
+        reponses: {
+          ...REPONSES_ACR,
+          evolution: "Le défibrillateur a choqué, mais il bouge toujours pas… on continue de masser !",
+          dae: "Oui, il est collé, il a mis un choc, il refait une analyse toutes les deux minutes.",
+        },
+        consignes: { ...CONSIGNES_INUTILES_ACR, dae: "Il est déjà posé ! Il refait une analyse toutes les deux minutes, on masse entre deux." },
+        reponseContreAppel: "Allô ?! Le défibrillateur a mis un choc, mais il respire toujours pas ! On masse !",
+        situation: "Le défibrillateur a mis un choc, mais il respire toujours pas ! On continue de masser !",
+        bilanFlash: `${patient}, ACR devant témoin, RCP et 1 choc par DAE avant notre arrivée, pas de reprise. Demande SMUR.`,
+        bilan: `${patient}, ACR devant témoin, RCP par témoin et 1 choc délivré par le DAE avant notre arrivée. FV persistante, 2 chocs supplémentaires, RCP en cours. Demande SMUR.`,
+      },
+      acr_rcp_sans_choc: {
+        grave: true,
+        reponses: {
+          ...REPONSES_ACR,
+          evolution: "Le défibrillateur dit « pas de choc », on continue de masser, il bouge toujours pas…",
+          dae: "Oui, il est collé, mais il dit « choc non recommandé ».",
+        },
+        consignes: { ...CONSIGNES_INUTILES_ACR, dae: "Il est déjà posé, il dit toujours « choc non recommandé, reprenez le massage »." },
+        reponseContreAppel: "Allô ?! Le défibrillateur dit qu'il faut pas choquer, on continue de masser !",
+        situation: "On a mis le défibrillateur, il dit « pas de choc », on continue de masser ! Il respire toujours pas !",
+        bilanFlash: `${patient}, ACR devant témoin, RCP et DAE posé par les témoins, rythme non choquable. Demande SMUR.`,
+        bilan: `${patient}, ACR devant témoin, RCP par témoin, DAE sans choc (rythme non choquable). Asystolie, RCP en cours, adrénaline à prévoir. Demande SMUR.`,
       },
       acr_dae: {
         grave: true,
@@ -81,6 +110,7 @@ function blocAcr({ de, apresS, annonce, patient }) {
           dae: "Oui, il est collé sur lui, il a mis un choc !",
         },
         reponseContreAppel: "Allô ! Le défibrillateur a mis un choc, et il respire maintenant !",
+        situation: "On a massé, le défibrillateur a mis un choc… et il respire maintenant ! Il est toujours inconscient.",
         bilanFlash: `${patient}, ACR choqué par DAE avec reprise d'activité cardiaque. Demande SMUR.`,
         bilan: `${patient}, ACR devant témoin, RCP et DAE par les témoins : 1 choc avant notre arrivée, reprise d'activité circulatoire. Inconscient, respire, pouls perçu, TA 95/60. Demande SMUR.`,
       },
@@ -92,7 +122,17 @@ function blocAcr({ de, apresS, annonce, patient }) {
       { de: 'acr', consigne: 'dae', reponse: "Quelqu'un est parti le chercher… mais on fait quoi en attendant ?!" },
       { de: 'acr', apresS: 120, vers: 'acr_prolonge' },
       { de: 'acr_prolonge', consigne: 'rcp', vers: 'acr_rcp_tardive', reponse: "D'accord… j'appuie… un, deux, trois…" },
-      { de: 'acr_rcp', consigne: 'dae', vers: 'acr_dae', reponse: "On l'a ! Je colle les trucs… il dit « choc recommandé, écartez-vous »… Il a choqué ! Il… il respire !" },
+      // Défibrillateur : rythme choquable ou non, reprise ou non après le choc.
+      {
+        de: 'acr_rcp',
+        consigne: 'dae',
+        issues: [
+          { proba: 0.4, vers: 'acr_dae', choc: true, reponse: "On l'a ! Je colle les trucs… il dit « choc recommandé, écartez-vous »… Il a choqué ! Il… il respire !" },
+          { proba: 0.3, vers: 'acr_rcp_choc', choc: true, reponse: "On l'a ! Je colle les trucs… « choc recommandé »… Il a choqué… mais il respire toujours pas ! Il dit de reprendre le massage, on continue !" },
+          { proba: 0.3, vers: 'acr_rcp_sans_choc', reponse: "On l'a, je colle les électrodes… il dit « choc non recommandé, reprenez la réanimation »… On continue de masser !" },
+        ],
+      },
+      { de: 'acr_rcp_tardive', consigne: 'dae', vers: 'acr_rcp_sans_choc', reponse: "Je colle les électrodes… il dit « choc non recommandé »… On continue de masser…" },
     ],
   };
 }

@@ -42,7 +42,7 @@ votre **fonction** :
   90 s (plus souvent à plusieurs joueurs). Le lieu est une **vraie adresse**
   tirée au sort parmi ~1 700 adresses réelles réparties dans 340 communes du
   département (les communes peuplées sortent plus souvent).
-- **112 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
+- **152 scénarios** (malaises, douleurs, pédiatrie, obstétrique, accidents,
   intoxications, psychiatrie, demandes diverses…) de **5 variantes** chacun :
   vraies urgences (pendaison, électrisation, plaie par arme, ensevelissement,
   hémorragie digestive…), urgences relatives (syncope, tension, vertiges,
@@ -280,6 +280,38 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.1.11
+
+- **Hélico (SMUH) et Dragon traités comme une AR** : les deux ont une équipe médicale à bord et transportent. Engagés, ils répondent à une demande de SMUR, passent le bilan médical et emmènent le patient. Les autres moyens sur place (VSAV, VLM, VLSM) rentrent alors à la base. Il en va de même quand c'est une AR qui transporte.
+
+### Nouveautés de la version 1.1.10
+
+- **Appelants moins stressés** : nettement moins de « dépêchez-vous » (au plus deux fois par appel) et moins d'appelants paniqués.
+- **Reposer une question** : un appelant qui a répondu « je ne sais pas » sous le coup du stress répond souvent quand on lui repose la question (heure de début, date de naissance, poids, défibrillateur, type de douleur, antécédents, traitement…). Un témoin qui ne connaît pas la victime continue de ne pas savoir.
+- **100 nouveaux scénarios insolites et peu graves**, où un VSAV, une ambulance ou un simple conseil suffit. Ils sont répartis en 20 familles :
+  - animaux : morsure de chien, vipère, méduse, chute de cheval, griffure de chat ;
+  - bricolage et jardinage : cloueuse, tronçonneuse, colle forte dans l'œil ;
+  - objets coincés ou avalés : bague, aimants, pile bouton, petit pois dans le nez, tête dans les barreaux ;
+  - loisirs : trampoline, trottinette, paddle, karting, parapentiste dans un arbre ;
+  - soirées : EVJF, mascotte en plein soleil, fontaine, bougies d'anniversaire ;
+  - personnes âgées : coincée dans la baignoire, fauteuil releveur, champignons de cueillette (avec le centre antipoison) ;
+  - touristes, métiers, enfants, accidents domestiques, personnes coincées (ascenseur, toilettes, menottes), cuisine, transports, campagne, fêtes de famille, adolescents, école et bureau, pêche et mer, nuit, petits pépins du quotidien (hoquet, fermeture éclair, cire chaude…).
+- **Fenêtre 2** : la case « Bilans des moyens sur place » est plus grande, et « État des moyens » plus petite.
+
+### Nouveautés des versions 1.1.6 à 1.1.9
+
+- **Services hospitaliers** : beaucoup plus de lits. Le nombre dépend de l'établissement (CHU jusqu'à 8 par service, CH 5, clinique 4) et les lits se libèrent un peu plus vite qu'ils ne se remplissent.
+- **Nouveaux services, avec leur spécialiste de garde à appeler avant d'orienter** :
+  - **psychiatrie** (CHU Lapeyronie, CHU La Colombière, CH Béziers, CH Sète) : soins libres ou sans consentement ;
+  - **urgences ophtalmologiques** (CHU Gui de Chauliac, CH Béziers) ;
+  - **SOS Mains** (Clinique Saint-Jean, Polyclinique Champeau) : amputations et plaies de la main ;
+  - **neurochirurgie** (CHU Gui de Chauliac) : traumatismes crâniens graves.
+- **Moins de SMUR** : un patient grave (P1) n'a pas toujours besoin d'un médecin. Selon les cas, le VSAV demande un **renfort infirmier (VLSM)** plutôt qu'un SMUR, ou passe directement son bilan si le patient est stable. La VLSM engagée passe alors son bilan infirmier et demande l'orientation. P0, arrêt cardiaque, aggravation et infarctus avec sus-décalage ST : toujours un SMUR.
+- **Arrêts cardiaques** : 5 % des appels le jour et 4,5 % la nuit par défaut, réglables par l'hôte dans « Session hôte ».
+- Le défibrillateur ne fait plus repartir le cœur à tous les coups.
+- Le médecin régulateur qui prend l'appel entend la situation actuelle (massage en cours, choc, reprise).
+- Barre d'outils : le bouton Interphone ne décale plus le compteur ni « Raccrocher ».
+
 ### Nouveautés de la version 1.1.5
 
 - **Ambiance sonore** : plus de souffle continu, seulement des téléphones au loin, des pas et des voix basses.
@@ -287,7 +319,7 @@ votre **fonction** :
 - **Flux adapté** au nombre d'ARM (et de MR), et la file d'attente ne déborde plus. Départs réflexes des pompiers beaucoup plus rares.
 - **Procédure mort apparente** : nouvelle décision du MR (pas de massage, prévenir le médecin traitant et les pompes funèbres). La police est à prévenir si la mort est suspecte.
 - **Décision médicale** visible dans la fenêtre du dossier, sous « Consignes à l'appelant ».
-- **Plus d'ACR** (environ 8 % des appels).
+- **Plus d'ACR**.
 - Les appels **raccrochés ou perdus** sont affichés « Raccroché », en gris, dans le fil.
 - **100 nouveaux scénarios** dans des lieux publics : gare, centre commercial, piscine, école, autoroute, concert, restaurant, plage, salle de spectacle, bureau, chantier, tram/bus, aéroport, fête, club de sport, camping/hôtel, rue, salle des fêtes, université, parking/station-service.
 - **34 nouvelles questions ciblées**, avec des réponses propres à chaque motif et des formulations variées.

@@ -417,7 +417,7 @@ function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
     return `<option value="${h.id}">${echapper(h.court)}${accord} — ${km.toFixed(0)} km — ${echapper(services)}${lits ? ` — lits : ${echapper(lits)}` : ''}</option>`;
   }).join('');
   // Une équipe médicale sur place : accompagne-t-elle le transport ?
-  const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'VLSM'].includes(v.type));
+  const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type));
   const victime = victimeId && d.victimes ? d.victimes.find((x) => x.id === victimeId) : null;
   const dv = victimeId ? ` data-victime="${victimeId}"` : '';
   return `<div class="orientation" data-orientation="${d.id}|${victimeId || ''}">
@@ -479,12 +479,14 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false } = {}) 
         <div class="entete-bilan">
           <span>${formatHeure(b.a, true)} — ${titre} — ${echapper(b.vehicule)}${b.niveau === 'medical' && b.type !== 'effecteur' ? ' (médical)' : b.niveau === 'infirmier' ? ' (infirmier)' : ''}</span>
           ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}
-          ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort SMUR</button>` : ''}
+          ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort ${/infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR'}</button>` : ''}
           ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
         <div class="texte-bilan">${echapper(b.texte)}</div>
         ${b.ecg ? htmlEcg(d, b) : ''}
-        ${flash && !b.traite ? '<div class="consigne-bilan"><b>Demande de renfort SMUR :</b> engagez un VLM, une AR ou un VLSM (le bilan disparaîtra et c\'est l\'équipe médicale qui demandera l\'orientation), ou refusez le renfort.</div>' : ''}
+        ${flash && !b.traite ? (/infirmier/.test(b.demande || '')
+    ? '<div class="consigne-bilan"><b>Demande de renfort infirmier :</b> engagez une VLSM (ou un SMUR si vous le jugez nécessaire) : c\'est l\'équipe qui demandera l\'orientation. Ou refusez le renfort.</div>'
+    : '<div class="consigne-bilan"><b>Demande de renfort SMUR :</b> engagez un VLM, une AR ou un VLSM (le bilan disparaîtra et c\'est l\'équipe médicale qui demandera l\'orientation), ou refusez le renfort.</div>') : ''}
         ${b.suite ? `<div class="suite-bilan">→ ${echapper(b.suite)}</div>` : ''}
         ${orientations.get(b.id) || ''}
       </div>`);
@@ -770,7 +772,7 @@ function htmlDecisions(d, etat, actif) {
   return `<span class="titre-decisions">DÉCISION MÉDICALE :</span>${boutons}${effecteur}`;
 }
 
-const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI'];
+const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
 
 // ---- Partenaires et citoyens sauveteurs ----
 
@@ -951,6 +953,9 @@ function initSessionHote() {
     <label>Arrivée des appels
       <select data-rythme>${RYTHMES.map(([r, l]) => `<option value="${r}">${l} (×${r})</option>`).join('')}</select></label>
     <label><input type="checkbox" data-pause> Mettre les appels en pause</label>
+    <label title="Part des appels qui sont des arrêts cardio-respiratoires">Arrêts cardiaques (% des appels)
+      <span class="ligne-heure">Jour <input type="number" data-acr-jour min="0" max="50" step="0.5" class="champ-pourcent"> %
+      Nuit <input type="number" data-acr-nuit min="0" max="50" step="0.5" class="champ-pourcent"> %</span></label>
     <label>Date et heure de jeu (pour tous les joueurs)
       <span class="ligne-heure"><input type="date" data-date-jeu><input type="time" data-heure-jeu>
       <button type="button" class="btn btn-petit" data-appliquer-heure>Appliquer</button></span></label>
@@ -979,6 +984,12 @@ function initSessionHote() {
   });
   panneau.querySelector('[data-pause]').addEventListener('change', (e) => {
     window.samu.dispatch({ type: 'REGLER_SESSION', pause: e.target.checked });
+  });
+  panneau.querySelector('[data-acr-jour]').addEventListener('change', (e) => {
+    window.samu.dispatch({ type: 'REGLER_SESSION', acrJour: e.target.value });
+  });
+  panneau.querySelector('[data-acr-nuit]').addEventListener('change', (e) => {
+    window.samu.dispatch({ type: 'REGLER_SESSION', acrNuit: e.target.value });
   });
   panneau.querySelector('[data-appel-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_APPEL' }));
   panneau.querySelector('[data-novi-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_NOVI' }));
@@ -1110,6 +1121,10 @@ function majSessionHote(etat) {
     select.value = String(proche);
   }
   panneau.querySelector('[data-pause]').checked = !!r.pause;
+  for (const [sel, cle] of [['[data-acr-jour]', 'acrJour'], ['[data-acr-nuit]', 'acrNuit']]) {
+    const champ = panneau.querySelector(sel);
+    if (champ && document.activeElement !== champ && r[cle] !== undefined) champ.value = String(r[cle]);
+  }
   const connectes = Object.values(etat.operateurs).filter((o) => o.connecte);
   panneau.querySelector('.info-hote').textContent = `${connectes.length} joueur(s) connecté(s) : ${connectes.map((o) => o.poste).join(', ')}`;
 }

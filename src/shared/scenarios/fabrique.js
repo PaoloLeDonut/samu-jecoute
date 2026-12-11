@@ -198,7 +198,7 @@ function reponsesBanalesSoi(d, sexe) {
     entourage: d.appelant.seul ? `Non, je suis tout${e} seul${e}.` : 'Oui, il y a quelqu\'un avec moi.',
     aupres: 'C\'est moi le patient, c\'est pour moi que j\'appelle.',
     nom_patient: d.patient.nom || `C'est moi : ${d.appelant.nom}`,
-    naissance: d.patient.naissance || 'Je ne sais plus… attendez… je suis un peu perdu, là.',
+    naissance: d.patient.naissance || `Je ne sais plus… attendez… je suis un peu perdu${e}, là.`,
     medecin: d.patient.medecin || 'Le docteur… je ne me souviens plus de son nom.',
     ouvrir: 'Oui, je vous ouvrirai.',
   };
