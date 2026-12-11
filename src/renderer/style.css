@@ -212,6 +212,8 @@ body {
 .ligne.appelant b { color: #a00000; }
 .ligne.mr b { color: #006400; }
 .ligne.systeme { color: #806000; }
+.ligne.partenaire b { color: #6a1b9a; }
+.ligne.partenaire { background: #f6effa; }
 
 .priorites { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-top: 3px; }
 .priorite { display: inline-block; }
@@ -655,6 +657,9 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .btn-partenaire { padding: 3px 8px; }
 .btn-partenaire.fait { background: #dfe9d8; color: #1d5a1d; font-weight: bold; }
 .btn-partenaire.fait:disabled { color: #1d5a1d; text-shadow: none; }
+.groupe-conference { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding-left: 6px; border-left: 1px solid #9aa6b2; font-size: 11px; white-space: nowrap; }
+.btn-conference { padding: 2px 6px; }
+.btn-conference.en-cours { background: #f1e3f8; color: #6a1b9a; font-weight: bold; }
 .btn-citoyens { background: #fbe3e3; }
 .btn-citoyens.recherche { background: #fff4c2; color: #6b5300; }
 .btn-citoyens.en_route { background: #ffe1b8; color: #7a3d00; }
@@ -886,3 +891,17 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .btn-consigne.btn-orienter.posee { background: #123f5e; }
 .btn-consigne.btn-orienter:disabled { background: var(--gris); color: var(--ombre); }
 .fonction-reglage { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; padding-top: 5px; border-top: 1px solid #b8b8b8; }
+
+/* ECG télétransmis */
+.ecg { margin: 4px 0; }
+.ecg summary { cursor: pointer; font-weight: bold; color: #8a1c1c; font-size: 11px; }
+.ecg-svg { display: block; max-width: 100%; height: auto; border: 1px solid #e3a7a7; margin: 3px 0; }
+.ecg-fond { stroke: none; }
+.ecg-grille-fine { stroke: #f7d4d4; stroke-width: 0.5; }
+.ecg-grille { stroke: #eba3a3; stroke-width: 0.9; }
+.ecg-trace { fill: none; stroke: #111; stroke-width: 1.2; stroke-linejoin: round; }
+.ecg-label { font: bold 10px sans-serif; fill: #333; }
+.ecg-boutons { font-size: 11px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ecg-lecture { font-size: 11px; }
+.ecg-lecture.juste b { color: #1d5a1d; }
+.ecg-lecture.fausse b { color: #a00000; }

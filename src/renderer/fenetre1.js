@@ -131,7 +131,7 @@ function rendu(nouvelEtat, evenement) {
   if (evenement && evenement.type === 'INTERRUPTION' && appel && evenement.appelId === appel.id) alarme();
 
   renduBarre(appel);
-  majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel));
+  majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel, appel || null));
   $('decisions').hidden = !estMR(etat);
   majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
   renduDialogue(appel);

@@ -9,6 +9,8 @@
 const FILIERES = {
   USIC: {
     service: 'USIC',
+    alerte: 'Alerte cathétérisme (coronarographie)',
+    criteres: 'Douleur thoracique avec sus-décalage du segment ST à l\'ECG : admission directe en salle de cathétérisme, sans passer par les urgences.',
     specialiste: 'cardiologue de garde',
     question: {
       texte: 'Vous avez un ECG ? Il y a un sus-décalage du segment ST ?',
@@ -21,6 +23,8 @@ const FILIERES = {
   },
   UNV: {
     service: 'UNV',
+    alerte: 'Alerte thrombolyse (unité neurovasculaire)',
+    criteres: 'Déficit neurologique brutal (visage, bras, parole) avec heure de début connue de moins de 4 h 30 : imagerie et thrombolyse en urgence.',
     specialiste: 'neurologue de garde (UNV)',
     question: {
       texte: 'Quelle est l\'heure de début des symptômes ? On est dans les délais pour une thrombolyse ?',
@@ -33,6 +37,8 @@ const FILIERES = {
   },
   DECHOC: {
     service: 'DECHOC',
+    alerte: 'Centre de traumatologie (déchocage)',
+    criteres: 'Traumatisé grave (critères de Vittel : cinétique, lésions, constantes) : trauma center avec déchocage, chirurgie et radiologie interventionnelle.',
     specialiste: 'réanimateur du déchocage',
     question: {
       texte: 'Il est stable sur le plan hémodynamique ?',
@@ -64,6 +70,32 @@ const FILIERES = {
       ],
     },
   },
+  BRULES: {
+    service: 'BRULES',
+    alerte: 'Centre des brûlés',
+    criteres: 'Brûlure de plus de 20 % de la surface corporelle (10 % chez l\'enfant), du visage ou des voies aériennes, circulaire, électrique ou chimique : centre des brûlés du CHU de Montpellier.',
+    specialiste: 'anesthésiste-réanimateur du centre des brûlés',
+    question: {
+      texte: 'Quelle surface brûlée, et est-ce qu\'il y a une atteinte du visage ou des voies aériennes ?',
+      options: [
+        { id: 'grave', texte: 'Plus de 20 % de surface brûlée, ou atteinte du visage / des voies aériennes.' },
+        { id: 'limitee', texte: 'Brûlure limitée, moins de 10 %, sans zone fonctionnelle ni voies aériennes.' },
+      ],
+    },
+  },
+  CAISSON: {
+    service: 'CAISSON',
+    alerte: 'Oxygénothérapie hyperbare (caisson)',
+    criteres: 'Intoxication au monoxyde de carbone avec perte de connaissance, signes neurologiques ou cardiaques, ou grossesse : séance de caisson hyperbare.',
+    specialiste: 'médecin du caisson hyperbare',
+    question: {
+      texte: 'Il y a eu une perte de connaissance, des signes neurologiques ou cardiaques ? C\'est une femme enceinte ?',
+      options: [
+        { id: 'criteres', texte: 'Oui : perte de connaissance, signes neurologiques ou cardiaques, ou grossesse.' },
+        { id: 'aucun', texte: 'Non : céphalées et nausées seulement.' },
+      ],
+    },
+  },
   MATER: {
     service: 'MATER',
     specialiste: 'gynécologue-obstétricien de garde',
@@ -92,9 +124,13 @@ function ageAns(texte) {
  * générales, sans accord préalable).
  * @param {object} p { motif: 'CARD01 - …', priorite, grave, age }
  */
-function filiere({ motif, priorite, grave, age }) {
+function filiere({ motif, priorite, grave, age, force = null }) {
+  // Filière désignée par le scénario (brûlé, monoxyde de carbone…).
+  if (force) return { CATHE: 'USIC', THROMBOLYSE: 'UNV', TRAUMA: 'DECHOC' }[force] || force;
   if (!grave && !['P0', 'P1'].includes(priorite)) return null;
   const code = String(motif || '').split(' ')[0];
+  if (code === 'CIRC01') return 'BRULES';
+  if (code === 'TOX02') return 'CAISSON';
   if (age !== null && age !== undefined && age < 15 && !/^OBS/.test(code)) return 'SAU_PED';
   if (/^(CARD0[1-3])$/.test(code)) return 'USIC';
   if (/^NEUR01$/.test(code)) return 'UNV';
@@ -129,6 +165,12 @@ function verite(f, { bilan, heureDebut, depuis, grave }) {
       return /intub|acr|arret|glasgow [3-8]\b|noradre|detresse|choc|coma/.test(b) || grave ? 'defaillance' : 'stable';
     case 'SAU_PED':
       return grave ? 'grave' : 'stable';
+    case 'BRULES': {
+      const pct = Math.max(0, ...[...b.matchAll(/(\d+) ?%/g)].map((m) => Number(m[1])));
+      return pct >= 20 || /visage|voies aeriennes|voix rauque|circulaire|electri|chimique|inhalation/.test(b) ? 'grave' : 'limitee';
+    }
+    case 'CAISSON':
+      return /perte de connaissance|\bpc\b|coma|convuls|glasgow|enceinte|grossesse|confus|deficit|douleur thoracique|ecg anormal|troubles? (de la conscience|neuro)/.test(b) && !/pas de perte de connaissance/.test(b) ? 'criteres' : 'aucun';
     case 'MATER':
       return /hemorragi|eclampsi|accouchement|imminent|saign|premature|pre-eclampsie/.test(b) || grave ? 'urgence' : 'pas_urgence';
     default:
@@ -155,6 +197,14 @@ function decision(f, reponse) {
       return 'D\'accord, j\'ai un lit, admission directe en réanimation.';
     case 'SAU_PED':
       return 'On l\'attend en réanimation pédiatrique, je préviens l\'équipe.';
+    case 'BRULES':
+      return reponse === 'grave'
+        ? 'Je le prends au centre des brûlés directement, on prépare le box. Pensez au remplissage et à la protection thermique.'
+        : 'Ça ne relève pas du centre des brûlés : urgences de proximité, on le reverra en consultation si besoin. Bon, envoyez-le, je préviens.';
+    case 'CAISSON':
+      return reponse === 'criteres'
+        ? 'Indication de caisson : je le prends pour une séance d\'oxygénothérapie hyperbare, oxygène au masque haute concentration pendant le transport.'
+        : 'Pas d\'indication de caisson : oxygène normobare au masque, urgences de proximité. Je vous le prends quand même si vous préférez.';
     case 'MATER':
       return reponse === 'urgence'
         ? 'On l\'attend directement en salle de naissance, je préviens l\'anesthésiste.'

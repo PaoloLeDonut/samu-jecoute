@@ -64,6 +64,10 @@ function scenario(d) {
     ...(d.moment ? { moment: d.moment } : {}),
     // Jamais tiré au hasard (afflux de victimes, déclenché à part).
     ...(d.rare ? { rare: true } : {}),
+    // Appel eCall : flux de données du véhicule (position GPS, passagers).
+    ...(d.ecall ? { ecall: true } : {}),
+    // Partenaire à mettre en conférence avec l'appelant (CAP, SP, FDO).
+    ...(d.conference ? { conference: d.conference } : {}),
   };
 }
 
@@ -223,6 +227,14 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.autres ? { autresReponses: o.autres } : {}),
     // Appelant qui ne peut que tapoter sur le téléphone (1 coup : oui, 2 : non).
     ...(o.tapote ? { tapote: o.tapote } : {}),
+    // eCall : données transmises par le véhicule { vehicule, passagers, declenchement, sens }.
+    ...(o.ecall ? { ecall: o.ecall } : {}),
+    // Partenaire à mettre en conférence ('CAP', 'SP', 'FDO') et sa réponse.
+    ...(o.conference ? { conference: o.conference } : {}),
+    // Tracé ECG transmis par l'équipe (sans SMUR) : 'st_ant', 'st_inf', 'bav', 'fa', 'tv', 'normal'.
+    ...(o.ecg ? { ecg: o.ecg } : {}),
+    // Filière à alerter (THROMBOLYSE, CATHE, TRAUMA, BRULES, CAISSON).
+    ...(o.filiere ? { filiere: o.filiere } : {}),
     reponses: o.r || {},
   };
 }

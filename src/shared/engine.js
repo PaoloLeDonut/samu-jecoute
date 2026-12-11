@@ -133,6 +133,8 @@ class GameEngine extends EventEmitter {
     this.saturation = opts.saturation ?? this.aleas;
     // L'appelant rappelle quand les secours tardent (« Ils arrivent quand ? »).
     this.relances = opts.relances ?? this.aleas;
+    // Départs réflexes : le CTA-CODIS engage un VSAV sans appeler le 15.
+    this.probaDepartReflexe = opts.probaDepartReflexe ?? (this.aleas ? 0.06 : 0);
     // Opérateur hôte de la partie : lui seul règle la session (rythme des appels).
     this.hoteId = opts.hoteId || null;
     this.recents = []; // derniers scénarios tirés (pour varier)
@@ -209,7 +211,8 @@ class GameEngine extends EventEmitter {
     } else if (this.now() >= this.prochainAppelA) {
       // Que des médecins régulateurs connectés : un ARM « automatique »
       // décroche et leur transfère les appels.
-      if (this.seulementMR()) this.genererAppelRegulation();
+      if (this.probaDepartReflexe > 0 && this.random() < this.probaDepartReflexe) this.genererDepartReflexe();
+      else if (this.seulementMR()) this.genererAppelRegulation();
       else this.genererAppel();
       this.prochainAppelA = this.now() + this.intervalleAppelMs();
     }
@@ -359,6 +362,16 @@ class GameEngine extends EventEmitter {
       }
     }
     return change;
+  }
+
+  /** La situation demandait une conférence à trois qui n'a pas été faite. */
+  verifierConference(dossier) {
+    const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+    if (!v || !v.conference || dossier.departReflexe) return;
+    const p = v.conference.partenaire;
+    if ((dossier.conferences || []).includes(p)) return;
+    const nom = { CAP: 'le centre antipoison', SP: 'les sapeurs-pompiers', FDO: 'les forces de l\'ordre' }[p];
+    this.journal(dossier, `⚠ L'appelant aurait dû être mis en conférence à trois avec ${nom}`);
   }
 
   /**
@@ -648,6 +661,8 @@ class GameEngine extends EventEmitter {
       ACQUITTER_BILAN: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
+      CONFERENCE: () => this.conference(operateurId, action.partenaire),
+      LIRE_ECG: () => this.lireEcg(operateurId, action.dossierId, action.bilanId, action.lecture),
       ALERTER_CITOYENS: () => this.alerterCitoyens(operateurId, action.dossierId),
       REGLER_SESSION: () => this.reglerSession(operateurId, action),
       DECISION_MEDICALE: () => this.decisionMedicale(operateurId, action.dossierId, action.decision),
@@ -799,14 +814,67 @@ class GameEngine extends EventEmitter {
     return appel;
   }
 
+  /** Scénarios qu'un CTA-CODIS traite en départ réflexe (voie publique, malaise…). */
+  static estDepartReflexe(s, v) {
+    return !s.ligne && !s.soignant && !s.rare && !s.piege && !s.origines && !s.deja && !v.novi && !v.tapote
+      && ['route', 'rue', 'public', 'travail', 'nature', 'domicile'].includes(s.lieuType)
+      && ['P1', 'P2'].includes(v.attendu.priorite) && !/^(DIV|PSY)/.test(String(v.attendu.motif));
+  }
+
+  /**
+   * Départ réflexe : le CTA-CODIS a reçu l'appel (18, 112) et engagé un VSAV
+   * sans passer par le 15. Le dossier est créé sans appel ; le régulateur
+   * reçoit le bilan d'une intervention qu'il n'a pas régulée.
+   */
+  genererDepartReflexe(tirage = null) {
+    let t = tirage;
+    for (let i = 0; !t && i < 30; i++) {
+      const x = this.tirerScenario();
+      if (GameEngine.estDepartReflexe(x.scenario, x.variante)) t = x;
+    }
+    if (!t) return null;
+    const { scenario, variante } = t;
+    const lieu = this.lieuScenario(scenario);
+    const vsav = this.state.vehicules
+      .filter((x) => x.type === 'VSAV' && x.statut === STATUT_VEHICULE.DISPONIBLE && !x.dossierId)
+      .sort((a, b) => geo.distanceKm(a.position, lieu) - geo.distanceKm(b.position, lieu))[0];
+    if (!vsav) return null;
+    const dossier = this.creerDossier({
+      id: null, scenarioId: scenario.id, varianteId: variante.id, lieu, telephone: '', humeur: 'normale',
+    }, 'CODIS');
+    dossier.appelIds = [];
+    dossier.degradation = null; // personne en ligne pour l'annoncer
+    dossier.departReflexe = true;
+    dossier.relancePrevue = true; // personne au bout du fil pour rappeler
+    Object.assign(dossier.appelant, { provenance: 'CTA-CODIS local pour information', telephone: '', rappel: '' });
+    Object.assign(dossier.circonstances, { adresse: lieu.adresse, commune: lieu.commune });
+    dossier.localisation = {
+      lat: lieu.lat, lon: lieu.lon, commune: lieu.commune, precision: 'adresse', libelle: `${lieu.adresse}, ${lieu.commune}`,
+    };
+    dossier.prevenus = { SP: { a: this.now(), unite: 'Sapeurs-pompiers', repondu: true, surPlace: true } };
+    this.journal(dossier, `Départ réflexe du CTA-CODIS (appel 18/112) : ${dossier.localisation.libelle}`);
+    this.engagerMoyen(null, vsav.id, dossier.id);
+    const m = dossier.moyens.find((x) => x.vehiculeId === vsav.id);
+    if (m) m.parPartenaire = true;
+    this.mainCourante(`CTA-CODIS : départ réflexe de ${vsav.nom} à ${lieu.commune} (sans régulation préalable)`);
+    this.notifier('demande', `Départ réflexe CODIS : ${vsav.nom} engagé à ${lieu.commune} — dossier ${dossier.numero}`, { dossierId: dossier.id });
+    this.changed();
+    return dossier;
+  }
+
   /** Lieu, humeur, ligne et profil particulier de l'appelant d'un nouvel appel. */
   preparerAppel(appel, scenario, variante) {
     appel.lieu = this.lieuScenario(scenario);
     appel.humeur = this.tirerHumeur(scenario);
     if (scenario.ligne) appel.ligne = scenario.ligne;
+    if (scenario.ecall) {
+      appel.ecall = variante.ecall || {};
+      appel.telephone = 'eCall 112';
+      appel.humeur = 'normale';
+    }
     if (variante.novi) appel.novi = true;
     if (variante.tapote) appel.humeur = 'normale';
-    if (this.traits && !variante.tapote) {
+    if (this.traits && !variante.tapote && !scenario.ecall) {
       const profil = scenarios.profilVictime(scenario, variante, null);
       appel.trait = appelants.tirerTrait({
         scenario, profil, random: this.random,
@@ -819,7 +887,7 @@ class GameEngine extends EventEmitter {
         if (appel.trait.type !== 'perdu') appel.humeur = 'normale';
       }
     }
-    if (this.aleas && !scenario.soignant && !scenario.ligne && !variante.novi && !variante.tapote) this.preparerRealisme(appel, scenario, variante);
+    if (this.aleas && !scenario.soignant && !scenario.ligne && !scenario.ecall && !variante.novi && !variante.tapote) this.preparerRealisme(appel, scenario, variante);
     if (appel.statut === STATUT_APPEL.ENTRANT) appel.patienceA = this.patience(appel, 'sonnerie');
   }
 
@@ -1151,8 +1219,9 @@ class GameEngine extends EventEmitter {
     this.prendreEnCharge(operateurId, appel);
     appel.decrocheA = this.now();
     if (!appel.dossierId) appel.dossierId = this.creerDossier(appel, operateurId).id;
-    this.demarrerGeoloc(appel);
+    if (!appel.ecall) this.demarrerGeoloc(appel);
     this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
+    if (appel.ecall && appel.type === TYPE_APPEL.INITIAL) this.ligne(appel, 'SYSTEME', this.texteEcall(appel));
     this.changed();
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
@@ -1627,6 +1696,19 @@ class GameEngine extends EventEmitter {
     return true;
   }
 
+  /** Données minimales (MSD) transmises par le véhicule lors d'un eCall. */
+  texteEcall(appel) {
+    const e = appel.ecall || {};
+    const l = appel.lieu || {};
+    return [
+      `FLUX eCALL — déclenchement ${e.declenchement || 'automatique'}${e.declenchement === 'manuel' ? ' (bouton SOS)' : ' (capteurs de choc, airbags)'}`,
+      `Véhicule : ${e.vehicule || 'véhicule léger'}`,
+      `Position GPS : ${(l.lat || 0).toFixed(5)}, ${(l.lon || 0).toFixed(5)} — ${l.adresse || ''}, ${l.commune || ''}`,
+      `Sens de circulation : ${e.sens || 'inconnu'}`,
+      `Occupants (ceintures bouclées) : ${e.passagers || 'inconnu'}`,
+    ].join(' · ');
+  }
+
   /** Ce que l'ARM répond quand on lui demande le délai d'arrivée des secours. */
   texteDelaiSecours(dossier) {
     const engages = dossier ? this.moyensDuDossier(dossier.id) : [];
@@ -1818,6 +1900,7 @@ class GameEngine extends EventEmitter {
       .filter((a) => a.dossierId === dossierId && a.statut !== STATUT_APPEL.TERMINE)
       .forEach((a) => this.terminerAppel(a));
     this.verifierCarence(dossier);
+    this.verifierConference(dossier);
     dossier.statut = STATUT_DOSSIER.TERMINE;
     dossier.termineA = this.now();
     dossier.fin = fin;
@@ -1980,6 +2063,17 @@ class GameEngine extends EventEmitter {
     }
     // Afflux de victimes : les victimes à trier et à évacuer.
     if (v && v.novi && !appel.doublon) this.creerNovi(dossier, v.novi);
+    // eCall : la position GPS du véhicule arrive avec l'appel.
+    if (sc && sc.ecall && appel.lieu) {
+      const e = appel.ecall || {};
+      Object.assign(dossier.circonstances, { adresse: appel.lieu.adresse, commune: appel.lieu.commune });
+      dossier.appelant.provenance = 'Flux data eCall';
+      dossier.localisation = {
+        lat: appel.lieu.lat, lon: appel.lieu.lon, commune: appel.lieu.commune, precision: 'adresse',
+        libelle: `${appel.lieu.adresse}, ${appel.lieu.commune} (GPS eCall)`,
+      };
+      this.journal(dossier, `eCall : position GPS du véhicule reçue (${appel.lieu.lat.toFixed(5)}, ${appel.lieu.lon.toFixed(5)}), ${e.passagers || '?'} occupant(s) déclaré(s)`);
+    }
     // Ligne partenaire : l'adresse est transmise, un VSAV peut déjà être sur place.
     if (sc && sc.ligne && appel.lieu) {
       Object.assign(dossier.circonstances, { adresse: appel.lieu.adresse, commune: appel.lieu.commune });
@@ -2544,6 +2638,16 @@ class GameEngine extends EventEmitter {
       demande: flash ? 'Renfort SMUR' : 'Orientation',
       traite: false,
     };
+    // Douleur thoracique, malaise, palpitations sans SMUR : l'équipe
+    // télétransmet un ECG que le médecin régulateur doit lire.
+    const trace = (!victime || victime.principale) ? this.traceEcg(v, dossier, etat) : null;
+    if (trace) {
+      bilan.ecg = { trace, lecture: null, luPar: null };
+      // Les secouristes ne posent pas le diagnostic : c'est au régulateur de lire.
+      bilan.texte = bilan.texte.replace(/,? ?(avec (un )?)?sus-décalage (du segment )?ST[^.,]*/gi, '').replace(/ +\./g, '.');
+      bilan.texte += ' ECG 12 dérivations réalisé et télétransmis au CRRA : à interpréter par le médecin régulateur.';
+      dossier.ecgTransmis = true;
+    }
     dossier.bilans.push(bilan);
     this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}`);
     if (!flash && (!victime || victime.principale)) this.constaterDeces(v, dossier, etat, bilan);
@@ -2551,6 +2655,69 @@ class GameEngine extends EventEmitter {
       ? `${v.nom} : bilan flash, demande de renfort SMUR — dossier ${dossier.numero}`
       : `${v.nom} : bilan ${bilan.niveau === 'medical' ? 'médical' : bilan.niveau === 'infirmier' ? 'infirmier' : 'secouriste'} — dossier ${dossier.numero}`, { dossierId: dossier.id });
     this.emit('change', { type: 'BILAN', dossierId: dossier.id, bilanId: bilan.id });
+  }
+
+  /**
+   * Tracé ECG télétransmis par un VSAV, une ASSU ou un VLSM (pas de SMUR
+   * engagé) pour un motif cardiaque : 'normal', 'st_ant', 'st_inf', 'bav',
+   * 'fa' ou 'tv' ; null si pas d'ECG.
+   */
+  traceEcg(v, dossier, etat) {
+    if (dossier.ecgTransmis || !['VSAV', 'ASSU', 'VLSM'].includes(v.type)) return null;
+    const smur = this.equipe(dossier, this.victimeDe(v)).some((x) => TYPES_MOYENS[x.type].medicalise);
+    if (smur) return null;
+    const variante = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+    if (!variante) return null;
+    if (variante.ecg) return variante.ecg;
+    if (!/^CARD0[1-4]/.test(String(variante.attendu.motif))) return null;
+    return GameEngine.ecgDuBilan(scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, 'complet'));
+  }
+
+  /** Tracé ECG déduit du bilan médical d'une variante. */
+  static ecgDuBilan(texte) {
+    const b = String(texte || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/sus-decalage|st\+|sca st|stemi/.test(b) && !/sans sus-decalage|pas de sus/.test(b)) {
+      return /inferieur|inferieure/.test(b) ? 'st_inf' : 'st_ant';
+    }
+    if (/tachycardie ventriculaire|\btv\b/.test(b)) return 'tv';
+    if (/\bbav\b|bloc auriculo/.test(b)) return 'bav';
+    if (/fibrillation|acfa|\bfa\b/.test(b)) return 'fa';
+    return 'normal';
+  }
+
+  /**
+   * Le médecin régulateur lit l'ECG télétransmis : 'normal', 'st' (sus-
+   * décalage : alerte cathétérisme) ou 'rythme' (trouble du rythme ou de la
+   * conduction).
+   */
+  lireEcg(operateurId, dossierId, bilanId, lecture) {
+    const dossier = this.trouverDossier(dossierId);
+    const bilan = dossier && dossier.bilans.find((b) => b.id === bilanId);
+    if (!bilan || !bilan.ecg || bilan.ecg.lecture || !['normal', 'st', 'rythme'].includes(lecture)) return;
+    if (!this.estMR(operateurId)) {
+      this.message(operateurId, 'Seul le médecin régulateur interprète l\'ECG.');
+      return;
+    }
+    const t = bilan.ecg.trace;
+    const vrai = /^st_/.test(t) ? 'st' : t === 'normal' ? 'normal' : 'rythme';
+    const LIB = {
+      normal: 'ECG sans anomalie aiguë', st: 'sus-décalage du segment ST', rythme: 'trouble du rythme ou de la conduction',
+    };
+    const DETAIL = {
+      normal: 'rythme sinusal, pas de trouble de la repolarisation', st_ant: 'sus-décalage ST en antérieur (V1-V4)',
+      st_inf: 'sus-décalage ST en inférieur (DII, DIII, aVF)', bav: 'bloc auriculo-ventriculaire complet',
+      fa: 'fibrillation atriale rapide', tv: 'tachycardie ventriculaire',
+    };
+    Object.assign(bilan.ecg, { lecture, luPar: this.nomOperateur(operateurId), juste: lecture === vrai });
+    this.journal(dossier, `ECG télétransmis lu par ${this.nomOperateur(operateurId)} : ${LIB[lecture]}`);
+    if (lecture !== vrai) {
+      this.journal(dossier, `⚠ ECG mal interprété : le tracé montrait ${DETAIL[t]}`);
+    } else if (vrai === 'st') {
+      dossier.alerteCathe = true;
+      this.journal(dossier, 'Alerte cathétérisme : SCA ST+ — appeler le cardiologue de garde pour une admission directe en salle de cathétérisme, sans passer par les urgences');
+      this.notifier('demande', `ECG : sus-décalage ST — alerte cathétérisme, dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+    }
+    this.changed();
   }
 
   /** Bilan complet, plus ou moins détaillé selon l'équipe qui le passe. */
@@ -2961,6 +3128,91 @@ class GameEngine extends EventEmitter {
     const appel = this.appelActif(operateurId);
     if (appel && appel.dossierId === dossier.id) this.ligne(appel, 'SYSTEME', `${unite} prévenu(e)`);
     this.changed();
+  }
+
+  /**
+   * Conférence à trois : l'ARM ou le médecin met l'appelant en relation avec
+   * le centre antipoison, les pompiers ou la police, sans raccrocher.
+   * Le partenaire entend directement l'appelant et lui donne ses consignes ;
+   * pompiers et forces de l'ordre engagent leurs moyens dans la foulée.
+   */
+  conference(operateurId, partenaire) {
+    const appel = this.appelActif(operateurId);
+    if (!appel || !['CAP', 'SP', 'FDO'].includes(partenaire)) return;
+    const dossier = this.trouverDossier(appel.dossierId);
+    if (!dossier) return;
+    if (appel.conference) {
+      this.message(operateurId, 'Une conférence est déjà en cours sur cet appel.');
+      return;
+    }
+    dossier.conferences = dossier.conferences || [];
+    if (dossier.conferences.includes(partenaire)) {
+      this.message(operateurId, 'Ce partenaire a déjà été mis en conférence pour ce dossier.');
+      return;
+    }
+    const police = this.zonePolice(dossier);
+    const noms = {
+      CAP: ['Centre antipoison', 'CENTRE ANTIPOISON'],
+      SP: ['CTA-CODIS 34', 'CTA-CODIS'],
+      FDO: police ? ['Police nationale (CIC)', 'POLICE (CIC)'] : ['Gendarmerie (CORG)', 'GENDARMERIE (CORG)'],
+    };
+    const [unite, nom] = noms[partenaire];
+    dossier.conferences.push(partenaire);
+    appel.conference = partenaire;
+    this.ligne(appel, 'SYSTEME', `Conférence à trois : ${unite} en ligne avec l'appelant`);
+    this.journal(dossier, `Conférence à trois avec ${unite} (par ${this.nomOperateur(operateurId)})`);
+    const s = scenarios.trouverScenario(appel.scenarioId);
+    const v = scenarios.trouverVariante(s, appel.varianteId);
+    const conf = (v && v.conference && v.conference.partenaire === partenaire && v.conference) || {};
+    const commune = (dossier.localisation && dossier.localisation.commune) || 'votre commune';
+    const etat = this.etatPatient(dossier);
+    const decrit = conf.appelant
+      || scenarios.reponse(appel.scenarioId, appel.varianteId, 'quoi', etat, this.random)
+      || 'Je vous ai tout dit, il faut venir !';
+    const accueil = {
+      CAP: 'Centre antipoison, bonjour, je suis le médecin toxicologue. Dites-moi : quel produit, quelle quantité, à quelle heure, et pour qui ?',
+      SP: 'CTA-CODIS 34, je vous écoute. Qu\'est-ce qui se passe exactement, et où ?',
+      FDO: `${police ? 'Police secours' : 'Gendarmerie'}, je vous écoute. Où êtes-vous, et qu'est-ce qui se passe ?`,
+    }[partenaire];
+    const reponseDefaut = {
+      CAP: 'Avec ce que vous me décrivez, je n\'ai pas d\'élément de toxicité particulière à vous signaler. Je laisse le médecin du SAMU décider de la suite.',
+      SP: `Bien reçu, on engage des engins sur ${commune}. Si vous êtes en danger, sortez et fermez la porte derrière vous.`,
+      FDO: 'Une patrouille part tout de suite. Mettez-vous en sécurité, enfermez-vous si vous le pouvez, et restez en ligne avec le SAMU.',
+    }[partenaire];
+    const script = [
+      ['PARTENAIRE', accueil],
+      ['APPELANT', decrit],
+      ...(conf.question ? [['PARTENAIRE', conf.question], ['APPELANT', conf.reponse || 'Je… je ne sais pas.']] : []),
+      ['PARTENAIRE', this.texte(appel, conf.avis || reponseDefaut)],
+    ];
+    let delai = 0;
+    const coupure = appel.coupure || 0;
+    script.forEach(([qui, texte], i) => {
+      delai += i === 0 ? 2500 : 3000 + Math.min(4000, texte.length * 25);
+      this.schedule(() => {
+        if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || (appel.coupure || 0) !== coupure) { appel.conference = null; return; }
+        if (qui === 'PARTENAIRE') appel.dialogue.push({ a: this.now(), qui: 'PARTENAIRE', nom, texte });
+        else this.ligne(appel, 'APPELANT', this.texte(appel, texte));
+        if (i === script.length - 1) this.finConference(appel, dossier, partenaire, unite, conf);
+        this.changed();
+      }, delai);
+    });
+    this.changed();
+  }
+
+  /** Fin de la conférence : avis du centre antipoison, moyens des partenaires. */
+  finConference(appel, dossier, partenaire, unite, conf) {
+    appel.conference = null;
+    this.ligne(appel, 'SYSTEME', `${unite} a quitté la conférence`);
+    if (partenaire === 'CAP') {
+      dossier.avisCap = conf.resume || 'pas d\'élément de toxicité particulière';
+      this.journal(dossier, `Avis du centre antipoison : ${dossier.avisCap}`);
+      return;
+    }
+    dossier.prevenus = dossier.prevenus || {};
+    if (!dossier.prevenus[partenaire]) {
+      dossier.prevenus[partenaire] = { a: this.now(), unite, par: 'conférence à trois', repondu: false, reponseA: this.now() + 5000 };
+    }
   }
 
   /** Les partenaires prévenus accusent réception et engagent leurs moyens. */
@@ -3808,6 +4060,7 @@ class GameEngine extends EventEmitter {
       priorite: v.attendu.priorite,
       grave: scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat),
       age: lits.ageAns(scenarios.reponse(dossier.scenarioId, dossier.varianteId, 'age', etat)),
+      force: v.filiere || null,
     });
   }
 
@@ -3938,10 +4191,13 @@ class GameEngine extends EventEmitter {
       }
       const etat = this.etatPatient(dossier);
       const R = (q) => scenarios.reponse(dossier.scenarioId, dossier.varianteId, q, etat);
-      const vrai = lits.verite(f, {
+      let vrai = lits.verite(f, {
         bilan: avis.bilan, heureDebut: R('heure_debut'), depuis: R('depuis'),
         grave: scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat),
       });
+      // ECG télétransmis : c'est le tracé qui fait foi.
+      const ecg = dossier.bilans.find((b) => b.ecg);
+      if (f === 'USIC' && ecg) vrai = /^st_/.test(ecg.ecg.trace) ? 'st_plus' : ecg.ecg.trace === 'normal' ? 'pas_ecg' : 'st_moins';
       if (vrai && choixId !== vrai) avis.erreurs.push(`réponse inexacte à « ${fil.question.texte} »`);
       plusTard(() => {
         const places = this.state.lits[avis.hopitalId] || {};
@@ -3963,7 +4219,8 @@ class GameEngine extends EventEmitter {
     this.ligneAvis(dossier, 'SPECIALISTE', texte);
     if (statut === 'accord') {
       dossier.accord = { hopitalId: avis.hopitalId, filiere: avis.filiere, a: this.now(), erreurs: avis.erreurs.slice() };
-      this.journal(dossier, `Accord de ${avis.hopital} (${avis.service})${avis.erreurs.length ? ` — transmission à revoir : ${avis.erreurs.join(', ')}` : ''}`);
+      const fil = avis.filiere && lits.FILIERES[avis.filiere];
+      this.journal(dossier, `Accord de ${avis.hopital} (${avis.service})${fil && fil.alerte ? ` — ${fil.alerte}` : ''}${avis.erreurs.length ? ` — transmission à revoir : ${avis.erreurs.join(', ')}` : ''}`);
     } else {
       this.journal(dossier, `${avis.hopital} (${avis.service}) : ${statut === 'refus' ? 'refus' : 'en attente d\'informations'}`);
     }
