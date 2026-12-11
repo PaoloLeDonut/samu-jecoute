@@ -280,7 +280,7 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
-### Nouveautés des versions 1.1.6 à 1.1.8
+### Nouveautés des versions 1.1.6 à 1.1.9
 
 - **Services hospitaliers** : beaucoup plus de lits. Le nombre dépend de l'établissement (CHU jusqu'à 8 par service, CH 5, clinique 4) et les lits se libèrent un peu plus vite qu'ils ne se remplissent.
 - **Nouveaux services, avec leur spécialiste de garde à appeler avant d'orienter** :
@@ -288,7 +288,10 @@ votre **fonction** :
   - **urgences ophtalmologiques** (CHU Gui de Chauliac, CH Béziers) ;
   - **SOS Mains** (Clinique Saint-Jean, Polyclinique Champeau) : amputations et plaies de la main ;
   - **neurochirurgie** (CHU Gui de Chauliac) : traumatismes crâniens graves.
-- **Arrêts cardiaques** : environ 5 % des appels (au lieu de 8 %). Le défibrillateur ne fait plus repartir le cœur à tous les coups. Le médecin régulateur qui prend l'appel entend la situation actuelle (massage en cours, choc, reprise).
+- **Moins de SMUR** : un patient grave (P1) n'a pas toujours besoin d'un médecin. Selon les cas, le VSAV demande un **renfort infirmier (VLSM)** plutôt qu'un SMUR, ou passe directement son bilan si le patient est stable. La VLSM engagée passe alors son bilan infirmier et demande l'orientation. P0, arrêt cardiaque, aggravation et infarctus avec sus-décalage ST : toujours un SMUR.
+- **Arrêts cardiaques** : 5 % des appels le jour et 4,5 % la nuit par défaut, réglables par l'hôte dans « Session hôte ».
+- Le défibrillateur ne fait plus repartir le cœur à tous les coups.
+- Le médecin régulateur qui prend l'appel entend la situation actuelle (massage en cours, choc, reprise).
 - Barre d'outils : le bouton Interphone ne décale plus le compteur ni « Raccrocher ».
 
 ### Nouveautés de la version 1.1.5

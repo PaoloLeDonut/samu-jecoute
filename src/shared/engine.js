@@ -50,6 +50,14 @@ const ROTATION_MOYENS_MS = [90000, 240000]; // changements de disponibilité
 // Moyens qui passent le bilan complet quand ils sont engagés (équipe médicale
 // ou infirmière) : les autres moyens sur place les attendent.
 const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI'];
+
+/** Bilan flash dont la demande de SMUR devient une demande de VLSM (infirmier). */
+function demandeInfirmier(texte) {
+  const sans = String(texte)
+    .replace(/[,.]?\s*(Demande (de )?(renfort )?SMUR[^.]*|SMUR (sur place|en route|en renfort)[^.]*)\.?/gi, '.')
+    .replace(/\.\s*\./g, '.').trim();
+  return `${sans.replace(/\.?$/, '.')} Demande d'un renfort infirmier (VLSM).`;
+}
 const FONCTIONS = { ARM: 'ARM', MR: 'MR' };
 const REPORT_BILAN_MS = 15000; // bilan secouriste reporté tant que la demande de SMUR n'est pas tranchée
 const RECHERCHE_CITOYEN_MS = [15000, 35000]; // l'application cherche un citoyen sauveteur
@@ -157,7 +165,7 @@ class GameEngine extends EventEmitter {
       seq: { appel: 0, dossier: 0, bilan: 0, notif: 0, radio: 0 },
       mainCourante: [], // événements généraux (disponibilité des moyens…)
       notifications: [], // alertes affichées aux joueurs (arrivée SMUR, bilan…)
-      reglages: { rythmeAppels: 1, pause: false },
+      reglages: { rythmeAppels: 1, pause: false, acrJour: 5, acrNuit: 4.5 },
       gardeNuit: false, // garde ambulancière réduite (nuit)
       // Heure de jeu = heure réelle + décalage (l'hôte choisit l'heure de début).
       horloge: { decalageMs: opts.decalageMs || 0 },
@@ -807,7 +815,9 @@ class GameEngine extends EventEmitter {
 
   /** Tire le scénario d'un nouvel appel, en évitant les plus récents (la nuit : appels de nuit). */
   tirerScenario() {
-    const tirage = scenarios.tirerScenario(this.random, this.recents, { nuit: this.estNuit() });
+    const nuit = this.estNuit();
+    const r = this.state.reglages;
+    const tirage = scenarios.tirerScenario(this.random, this.recents, { nuit, partAcr: (nuit ? r.acrNuit : r.acrJour) / 100 });
     this.recents = [tirage.scenario.id, ...this.recents].slice(0, 12);
     return tirage;
   }
@@ -1225,8 +1235,7 @@ class GameEngine extends EventEmitter {
     this.ligne(appel, 'MR', 'Bonjour, je suis le médecin régulateur. Je vous écoute, que se passe-t-il ?');
     this.changed();
     // L'état du patient a changé depuis l'appel (arrêt, massage, reprise…) : l'appelant dit où on en est.
-    const cl = dossier && dossier.clinique;
-    const situation = cl && cl.historique.length ? scenarios.situationActuelle(appel.scenarioId, appel.varianteId, cl.etat) : null;
+    const situation = dossier && this.etatAChange(dossier) ? scenarios.situationActuelle(appel.scenarioId, appel.varianteId, dossier.clinique.etat) : null;
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', situation ? this.texte(appel, situation)
       : appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
@@ -2543,14 +2552,49 @@ class GameEngine extends EventEmitter {
     const etat = this.etatPatient(dossier);
     const vid = this.victimeDe(v);
     const victime = vid && dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
-    const grave = victime && !victime.principale ? victime.grave : scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat);
+    const besoin = this.besoinMedical(dossier, vid, etat);
     const medicalEngage = this.equipe(dossier, vid).some((x) => TYPES_MOYENS[x.type].medicalise);
     this.demanderRenforts(v, dossier);
+    // Besoin d'un infirmier seulement : la VLSM sur place n'appelle personne.
+    const suffit = besoin === 'infirmier' && v.type === 'VLSM';
     if (!TYPES_MOYENS[v.type].medicalise && !medicalEngage && !this.bilansVictime(dossier, vid).some((b) => b.type === 'flash')
-      && !this.vlsmPrendLaMain(v, dossier) && grave) {
+      && !this.vlsmPrendLaMain(v, dossier) && besoin && !suffit) {
       m.flashA = tirer(BILAN_FLASH_MS);
     }
     m.bilanA = tirer(BILAN_COMPLET_MS);
+  }
+
+  /** L'état du patient a-t-il évolué depuis le début (aggravation, arrêt, massage, reprise…) ? */
+  etatAChange(dossier) {
+    const etat = this.etatPatient(dossier);
+    if (!etat) return false;
+    const c = scenarios.clinique(dossier.scenarioId, dossier.varianteId);
+    return etat !== ((c && c.initial) || null);
+  }
+
+  /**
+   * Équipe dont la victime a besoin en plus des secouristes : 'smur',
+   * 'infirmier' (une VLSM suffit) ou null (le VSAV suffit, patient stable).
+   * P0, arrêt cardiaque ou aggravation : SMUR. Sinon, pour un patient grave,
+   * le niveau est tiré une fois pour le dossier.
+   */
+  besoinMedical(dossier, vid = null, etat = this.etatPatient(dossier)) {
+    const victime = vid && dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
+    if (victime && !victime.principale) return victime.grave ? 'smur' : null;
+    if (!scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat)) return null;
+    const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+    const aggrave = this.etatAChange(dossier);
+    // Infarctus avec sus-décalage ST : toujours un SMUR (thrombolyse, coronarographie).
+    const stPlus = v && (v.filiere === 'CATHE' || /^st_/.test(v.ecg || '') || (/sus-décalage/i.test(v.bilan || '') && !/sans sus-décalage/i.test(v.bilan || '')));
+    if (!v || v.attendu.priorite === 'P0' || this.enArret(dossier) || aggrave || dossier.novi || stPlus) return 'smur';
+    if (!dossier.besoin) {
+      // Polytraumatisé, grand brûlé : le plus souvent un SMUR.
+      const lourd = ['TRAUMA', 'BRULES'].includes(v.filiere);
+      const [smur, infirmier] = lourd ? [0.7, 0.25] : [0.4, 0.35];
+      const r = this.random();
+      dossier.besoin = r < smur ? 'smur' : r < smur + infirmier ? 'infirmier' : 'aucun';
+    }
+    return dossier.besoin === 'aucun' ? null : dossier.besoin;
   }
 
   /**
@@ -2635,9 +2679,13 @@ class GameEngine extends EventEmitter {
     const flash = type === 'flash';
     const vid = this.victimeDe(v);
     const victime = vid && dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
+    const besoin = this.besoinMedical(dossier, vid, etat);
     let texte = flash
       ? scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, type)
-      : this.texteBilanComplet(v, dossier, etat);
+      : this.texteBilanComplet(v, dossier, etat, besoin);
+    // Un infirmier suffit : la demande de renfort vise une VLSM, pas un SMUR.
+    const infirmier = flash && besoin === 'infirmier';
+    if (infirmier) texte = demandeInfirmier(texte);
     if (victime && !victime.principale) {
       // Autre victime : son propre bilan (décrit dans la variante).
       const def = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId).victimes[Number(vid.slice(1)) - 1];
@@ -2656,7 +2704,7 @@ class GameEngine extends EventEmitter {
       type,
       texte,
       niveau: flash ? null : niveauBilan(v.type),
-      demande: flash ? 'Renfort SMUR' : 'Orientation',
+      demande: flash ? (infirmier ? 'Renfort infirmier (VLSM)' : 'Renfort SMUR') : 'Orientation',
       traite: false,
     };
     // Douleur thoracique, malaise, palpitations sans SMUR : l'équipe
@@ -2673,7 +2721,7 @@ class GameEngine extends EventEmitter {
     this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}`);
     if (!flash && (!victime || victime.principale)) this.constaterDeces(v, dossier, etat, bilan);
     this.notifier(flash ? 'bilan_flash' : 'bilan', flash
-      ? `${v.nom} : bilan flash, demande de renfort SMUR — dossier ${dossier.numero}`
+      ? `${v.nom} : bilan flash, demande de renfort ${infirmier ? 'infirmier (VLSM)' : 'SMUR'} — dossier ${dossier.numero}`
       : `${v.nom} : bilan ${bilan.niveau === 'medical' ? 'médical' : bilan.niveau === 'infirmier' ? 'infirmier' : 'secouriste'} — dossier ${dossier.numero}`, { dossierId: dossier.id });
     this.emit('change', { type: 'BILAN', dossierId: dossier.id, bilanId: bilan.id });
   }
@@ -2742,13 +2790,14 @@ class GameEngine extends EventEmitter {
   }
 
   /** Bilan complet, plus ou moins détaillé selon l'équipe qui le passe. */
-  texteBilanComplet(v, dossier, etat) {
+  texteBilanComplet(v, dossier, etat, besoin = this.besoinMedical(dossier, this.victimeDe(v), etat)) {
     const { scenarioId, varianteId } = dossier;
     const variante = scenarios.trouverVariante(scenarios.trouverScenario(scenarioId), varianteId);
     return composerBilan({
       texte: scenarios.bilan(scenarioId, varianteId, etat, 'complet'),
       niveau: niveauBilan(v.type),
-      grave: scenarios.estGrave(scenarioId, varianteId, etat),
+      grave: !!besoin,
+      sansSmur: besoin !== 'smur',
       motif: variante ? variante.attendu.motif : '',
       hypothese: variante ? variante.titre : 'non précisée',
       reponse: (q) => scenarios.reponse(scenarioId, varianteId, q, etat),
@@ -2765,8 +2814,9 @@ class GameEngine extends EventEmitter {
     if (!b || b.traite) return;
     b.traite = true;
     if (b.type === 'flash') {
-      b.suite = 'Pas de renfort SMUR';
-      this.journal(dossier, `Renfort SMUR non engagé (${this.nomOperateur(operateurId)}) : ${b.vehicule} poursuit son bilan`);
+      const quoi = /infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR';
+      b.suite = `Pas de renfort ${quoi}`;
+      this.journal(dossier, `Renfort ${quoi} non engagé (${this.nomOperateur(operateurId)}) : ${b.vehicule} poursuit son bilan`);
     }
     this.changed();
   }
@@ -3946,7 +3996,7 @@ class GameEngine extends EventEmitter {
 
   /** L'hôte règle la session : rythme des appels, pause. */
   reglerSession(operateurId, {
-    rythmeAppels, pause, heureDebut, heureJeu, dateJeu, meteo,
+    rythmeAppels, pause, heureDebut, heureJeu, dateJeu, meteo, acrJour, acrNuit,
   }) {
     if (!this.hoteId || operateurId !== this.hoteId) {
       this.message(operateurId, 'Seul l\'hôte de la partie peut régler la session.');
@@ -3958,6 +4008,13 @@ class GameEngine extends EventEmitter {
       reglages.rythmeAppels = Math.min(RYTHME_APPELS[1], Math.max(RYTHME_APPELS[0], r));
     }
     if (typeof pause === 'boolean') reglages.pause = pause;
+    // Part d'arrêts cardiaques (en %), le jour et la nuit.
+    for (const [cle, val] of [['acrJour', acrJour], ['acrNuit', acrNuit]]) {
+      const n = Number(String(val ?? '').replace(',', '.'));
+      if (val === undefined || val === null || val === '' || !Number.isFinite(n)) continue;
+      reglages[cle] = Math.round(Math.min(50, Math.max(0, n)) * 10) / 10;
+      this.mainCourante(`Session : ${reglages[cle]} % d'arrêts cardiaques ${cle === 'acrJour' ? 'le jour' : 'la nuit'}`);
+    }
     // Heure de jeu : « réelle » ou une heure de début (0 à 23).
     if (heureDebut === 'reelle') this.state.horloge.decalageMs = 0;
     else if (heureDebut !== undefined && Number.isInteger(Number(heureDebut)) && Number(heureDebut) >= 0 && Number(heureDebut) <= 23) {

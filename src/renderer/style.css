@@ -777,6 +777,7 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .rouge { color: #c00000; }
 
 .panneau-hote .ligne-heure { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.panneau-hote .champ-pourcent { width: 52px; }
 .panneau-hote .ligne-heure input { font-size: 11px; }
 .novi-annonce { font-size: 11px; font-weight: bold; margin: 3px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .novi-attente { font-size: 11px; font-style: italic; color: #6a3d8f; margin-top: 3px; }

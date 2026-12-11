@@ -2053,6 +2053,32 @@ test('lits : plus de places au départ (CHU > CH > clinique)', () => {
   assert.strictEqual(lits.litsMax(HOPITAUX.find((h) => h.id === 'CHU_LAP'), 'REA'), 8);
 });
 
+test('part d\'arrêts cardiaques réglable par l\'hôte (5 % le jour, 4,5 % la nuit par défaut)', () => {
+  const scenarios = require('../src/shared/scenarios');
+  const mesure = (options) => {
+    let x = 7;
+    const r = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+    let acr = 0;
+    let recents = [];
+    for (let i = 0; i < 20000; i++) {
+      const t = scenarios.tirerScenario(r, recents, options);
+      recents = [t.scenario.id, ...recents].slice(0, 12);
+      if (/^ACR0[1-4]/.test(t.variante.attendu.motif)) acr++;
+    }
+    return acr / 20000;
+  };
+  assert.ok(Math.abs(mesure({ partAcr: 0.15 }) - 0.15) < 0.015, 'plus d\'ACR');
+  assert.ok(mesure({ partAcr: 0.01 }) < 0.02, 'moins d\'ACR');
+  assert.strictEqual(mesure({ partAcr: 0 }), 0, 'aucun ACR');
+  assert.ok(Math.abs(mesure({ nuit: true }) - 0.045) < 0.01);
+  const { engine } = creer({ hoteId: 'local' });
+  assert.deepStrictEqual([engine.state.reglages.acrJour, engine.state.reglages.acrNuit], [5, 4.5]);
+  engine.dispatch('local', { type: 'REGLER_SESSION', acrJour: '8', acrNuit: '2,5' });
+  assert.deepStrictEqual([engine.state.reglages.acrJour, engine.state.reglages.acrNuit], [8, 2.5]);
+  engine.dispatch('local', { type: 'REGLER_SESSION', acrJour: 'abc' });
+  assert.strictEqual(engine.state.reglages.acrJour, 8, 'valeur invalide ignorée');
+});
+
 test('environ 5 % d\'arrêts cardiaques parmi les appels', () => {
   const scenarios = require('../src/shared/scenarios');
   let x = 42;
@@ -2066,4 +2092,50 @@ test('environ 5 % d\'arrêts cardiaques parmi les appels', () => {
     if (/^ACR0[1-4]/.test(t.variante.attendu.motif)) acr++;
   }
   assert.ok(acr / N > 0.035 && acr / N < 0.065, `${(100 * acr / N).toFixed(1)} %`);
+});
+
+test('patient grave : parfois une VLSM (infirmier) suffit, parfois le VSAV seul', () => {
+  // Un infirmier suffit : le VSAV demande une VLSM, la VLSM passe un bilan sans SMUR.
+  {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine); // chute-rue / avc (P1)
+    localiser(engine, dossier);
+    dossier.besoin = 'infirmier';
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+    avancer(240000);
+    const flash = dossier.bilans.find((b) => b.type === 'flash');
+    assert.ok(flash, 'bilan flash');
+    assert.strictEqual(flash.demande, 'Renfort infirmier (VLSM)');
+    assert.match(flash.texte, /renfort infirmier/);
+    assert.doesNotMatch(flash.texte, /SMUR/);
+    const vlsm = engine.state.vehicules.find((v) => v.type === 'VLSM' && v.statut === 'disponible');
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlsm.id, dossierId: dossier.id });
+    assert.ok(flash.traite, 'la VLSM engagée répond à la demande');
+    avancer(3600000);
+    assert.strictEqual(dossier.bilans.filter((b) => b.type === 'flash').length, 1, 'la VLSM ne redemande pas de SMUR');
+    const complet = dossier.bilans.find((b) => b.type === 'complet' && b.vehiculeId === vlsm.id);
+    assert.ok(complet, 'bilan infirmier');
+    assert.strictEqual(complet.niveau, 'infirmier');
+    assert.doesNotMatch(complet.texte, /SMUR/);
+  }
+  // Patient finalement stable : pas de bilan flash, le VSAV passe son bilan complet.
+  {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine);
+    localiser(engine, dossier);
+    dossier.besoin = 'aucun';
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+    avancer(900000);
+    assert.ok(!dossier.bilans.some((b) => b.type === 'flash'));
+    const complet = dossier.bilans.find((b) => b.type === 'complet');
+    assert.ok(complet);
+    assert.doesNotMatch(complet.texte, /renfort médical/);
+  }
+  // P0 / arrêt cardiaque : toujours un SMUR.
+  {
+    const { engine } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine, 'chute-rue', 'acr');
+    dossier.besoin = 'aucun';
+    assert.strictEqual(engine.besoinMedical(dossier), 'smur');
+  }
 });
