@@ -109,8 +109,10 @@ function rendu(nouvelEtat) {
   $('statut-dossier').className = `statut-dossier ${dossier.statut}`;
 
   // Boutons
-  $('btn-contre-appel').disabled = occupe || termine;
-  $('btn-contre-appel').title = termine
+  // Un dossier « Autres » (raccroché sans secours) se rouvre au contre-appel.
+  const autres = termine && dossier.classe === 'autres';
+  $('btn-contre-appel').disabled = occupe || (termine && !autres);
+  $('btn-contre-appel').title = termine && !autres
     ? 'Réouvrez le dossier pour contre-appeler'
     : occupe ? 'Un appel est déjà en cours' : 'Rappeler l\'appelant';
   $('btn-raccrocher').disabled = !appel;
@@ -171,7 +173,17 @@ function renduSuivi(dossier) {
       </tr>`;
     }).join('')
     : '<tr><td colspan="6" class="vide">Aucun moyen engagé.</td></tr>');
-  majHTML($('journal'), `<div class="titre-journal">Journal du dossier</div>${dossier.journal.slice().reverse().map((j) => `
+  const t = dossier.transmission;
+  const db = dossier.debrief;
+  const blocs = [
+    t ? `<div class="bloc-transmission"><b>Transmission ARM → MR</b> (${echapper(t.par)}, ${formatHeure(t.a, true)}) — <i>${echapper(t.appreciation)} ${t.score}/${t.total}</i>
+      <div>« ${echapper(t.texte)} »</div>${t.manquants.length ? `<div class="manquants">Manquait : ${echapper(t.manquants.join(', '))}</div>` : ''}</div>` : '',
+    db ? `<div class="bloc-debrief ${db.dejoue ? 'ok' : 'rate'}"><b>Débriefing — cas piège ${db.dejoue ? 'déjoué ✔' : 'non déjoué ✘'} (${db.score}/${db.total})</b>
+      <div>C'était : <b>${echapper(db.cache)}</b></div>
+      <ul>${db.criteres.map((c) => `<li class="${c.ok ? 'ok' : 'rate'}">${c.ok ? '✔' : '✘'} ${echapper(c.label)}</li>`).join('')}</ul>
+      <div class="lecon">${echapper(db.lecon)}</div></div>` : '',
+  ].join('');
+  majHTML($('journal'), `${blocs}<div class="titre-journal">Journal du dossier</div>${dossier.journal.slice().reverse().map((j) => `
     <div class="ligne-journal"><span class="mono">${formatHeure(j.a, true)}</span> ${echapper(j.texte)}</div>`).join('')}`);
 }
 

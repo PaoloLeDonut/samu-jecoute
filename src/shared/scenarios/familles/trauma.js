@@ -14,18 +14,48 @@ module.exports = [
     reponses: { ...TEMOIN, quoi: 'Une voiture a percuté un arbre.', danger: 'Il y a de la fumée qui sort du moteur.', autres_secours: 'Je ne sais pas si quelqu\'un a appelé les pompiers.', chute: 'Non, c\'est un accident de voiture.' },
     variantes: [
       v('accrochage', 'Accrochage sans gravité', 'AVP03', 'P3', {
-        bilan: 'AVP VL contre VL à faible vitesse, deux conducteurs ceinturés, airbags non déclenchés, cervicalgies modérées chez l\'un d\'eux, examen normal. Laissés sur place, consultation si besoin.',
-        r: { quoi: 'Deux voitures se sont touchées à un carrefour.', conscient: 'Oui, ils sont sortis, ils se disputent.', danger: 'Non.' },
+        bilan: 'AVP VL contre VL à faible vitesse, premier conducteur ceinturé, airbag non déclenché, cervicalgies modérées, examen normal. Laissé sur place, consultation si besoin.',
+        r: { quoi: 'Deux voitures se sont touchées à un carrefour.', conscient: 'Oui, ils sont sortis, ils se disputent.', danger: 'Non.', nb_victimes: 'Les deux conducteurs, mais ils ont l\'air d\'aller bien.' },
+        victimes: [
+          { label: 'premier conducteur', grave: false },
+          {
+            label: 'second conducteur, 60 ans', grave: false,
+            bilan: 'Second conducteur, 60 ans, ceinturé, choc à faible vitesse, conscient, aucune douleur, examen normal, constantes normales. Refuse le transport. Laissé sur place.',
+          },
+        ],
       }),
       v('incarcere', 'Victime incarcérée', 'AVP03', 'P0', {
         bilan: 'AVP VL seul contre arbre à 90 km/h, conducteur incarcéré, Glasgow 10, détresse respiratoire, déformation du bassin, TA 80/45. Désincarcération en cours. SMUR, trauma center.',
         flash: 'VL contre arbre, victime incarcérée, Glasgow 10, instable. SMUR.',
-        r: { conscient: 'Il gémit, il ne répond pas vraiment.', se_lever: 'Il est coincé, la portière est écrasée.', ou_saigne: 'Il saigne de la tête.' },
+        r: {
+          conscient: 'Il gémit, il ne répond pas vraiment.', se_lever: 'Il est coincé, la portière est écrasée.', ou_saigne: 'Il saigne de la tête.',
+          nb_victimes: 'Deux : le conducteur coincé, et sa passagère qui est sortie toute seule.',
+          entourage: 'Il y a sa passagère, elle est assise sur le talus, elle se tient la poitrine.',
+        },
+        victimes: [
+          { label: 'conducteur incarcéré', grave: true },
+          {
+            label: 'passagère, 35 ans', grave: false,
+            bilan: 'Passagère avant ceinturée, 35 ans, sortie seule du véhicule, consciente, Glasgow 15, douleur thoracique sur le trajet de la ceinture, pas de détresse respiratoire, TA 125/80, FC 95, SpO2 98 %. Hématome thoracique, pas de douleur abdominale. Transport aux urgences pour bilan.',
+          },
+        ],
       }),
       v('tonneau', 'Tonneau, éjection', 'AVP03', 'P0', {
         bilan: 'AVP VL tonneaux sur autoroute, passager éjecté non ceinturé, Glasgow 6, anisocorie, SpO2 85 %. Demande hélicoptère et SMUR.',
         flash: 'Éjection lors de tonneaux, Glasgow 6. SMUR + hélico.',
-        r: { quoi: 'La voiture a fait des tonneaux et quelqu\'un a été éjecté dans le champ !', conscient: 'Non, il ne bouge pas.', respire: 'Il fait des bruits bizarres.' },
+        r: {
+          quoi: 'La voiture a fait des tonneaux et quelqu\'un a été éjecté dans le champ !', conscient: 'Non, il ne bouge pas.', respire: 'Il fait des bruits bizarres.',
+          nb_victimes: 'Deux : celui qui a été éjecté, et le conducteur qui est encore dans la voiture, il parle.',
+          entourage: 'Le conducteur est resté dans la voiture, il saigne de la tête mais il parle.',
+        },
+        victimes: [
+          { label: 'passager éjecté', grave: true },
+          {
+            label: 'conducteur, 25 ans', grave: true,
+            flash: 'Conducteur ceinturé, tonneaux à haute cinétique, plaie du scalp, douleur cervicale, TA 95/60, FC 120 : instable. Demande SMUR.',
+            bilan: 'Conducteur ceinturé, 25 ans, tonneaux à haute cinétique, conscient, Glasgow 14, plaie du scalp hémorragique, douleur cervicale (collier posé), douleur abdominale, TA 95/60, FC 120. Suspicion de lésion hémorragique : trauma center.',
+          },
+        ],
       }),
       v('enceinte', 'Femme enceinte ceinturée', 'AVP03', 'P1', {
         bilan: 'AVP VL, conductrice enceinte de 30 SA ceinturée, choc frontal à 50 km/h, douleur abdominale, contractions. Constantes stables. Transport vers maternité niveau 3 avec monitoring.',

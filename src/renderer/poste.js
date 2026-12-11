@@ -1,0 +1,414 @@
+// Poste de prise d'appel : raccourcis clavier, transmission ARM → MR,
+// voix des appelants (synthèse vocale), ambiance sonore de la salle,
+// question libre (tapée ou dictée).
+/* global window, document, REF, REGLAGES, etat, appelEnCours, envoyer, ui, $, estMR,
+   STATUTS_ENGAGEABLES, delaiArriveeMs, AudioContext */
+
+// ---- Raccourcis clavier --------------------------------------------------------
+//
+// F1 à F4 : priorité P0 à P3 du dossier en cours.
+// F5 : engage le VSAV le plus proche (ou l'ASSU de garde si l'intervention a
+// lieu dans une maison particulière et que l'ASSU arrive plus vite).
+
+// Message du poste (raccourcis, question libre) : affiché quelques secondes
+// dans la barre d'état, par-dessus le message habituel.
+let messageLocal = null;
+function messagePoste(texte) {
+  messageLocal = { texte, a: Date.now(), jusquA: Date.now() + 5000 };
+  afficherMessageLocal();
+}
+function afficherMessageLocal() {
+  // Un message plus récent du moteur (transmission évaluée…) passe devant.
+  const op = etat && etat.operateurs[window.samu.operateurId];
+  if (messageLocal && op && op.message && op.message.a > messageLocal.a) messageLocal = null;
+  if (!messageLocal || Date.now() > messageLocal.jusquA) { messageLocal = null; return; }
+  ui.etatMessage.textContent = messageLocal.texte;
+  ui.etatMessage.classList.add('alerte');
+}
+
+function dossierEnCours() {
+  const appel = appelEnCours();
+  return appel && etat ? etat.dossiers.find((d) => d.id === appel.dossierId) : null;
+}
+
+function engagerPlusProche() {
+  const dossier = dossierEnCours();
+  if (!dossier) return messagePoste('F5 : aucun appel en cours.');
+  const lieu = dossier.localisation;
+  if (!lieu) return messagePoste('F5 : localisez d\'abord l\'intervention (adresse ou commune).');
+  const now = Date.now();
+  const plusProche = (type) => etat.vehicules
+    .filter((v) => v.type === type && STATUTS_ENGAGEABLES.includes(v.statut))
+    .map((v) => ({ v, delai: delaiArriveeMs(v, lieu, now) }))
+    .sort((a, b) => a.delai - b.delai)[0];
+  const vsav = plusProche('VSAV');
+  const assu = plusProche('ASSU');
+  const maison = /^Maison particuli/i.test((dossier.circonstances && dossier.circonstances.typeLieu) || '');
+  const choix = maison && assu && (!vsav || assu.delai < vsav.delai) ? assu : vsav;
+  if (!choix) return messagePoste('F5 : aucun VSAV ni ASSU disponible.');
+  envoyer({ type: 'ENGAGER_MOYEN', vehiculeId: choix.v.id, dossierId: dossier.id });
+  return messagePoste(`F5 : ${choix.v.nom} engagé (arrivée dans ${Math.round(choix.delai / 60000)} min)${choix === assu ? ' — ASSU plus proche pour une maison particulière' : ''}.`);
+}
+
+document.addEventListener('keydown', (e) => {
+  const prio = { F1: 'P0', F2: 'P1', F3: 'P2', F4: 'P3' }[e.key];
+  if (prio) {
+    e.preventDefault();
+    const dossier = dossierEnCours();
+    if (!dossier) return messagePoste(`${e.key} : aucun appel en cours.`);
+    envoyer({ type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.priorite', valeur: prio });
+    return messagePoste(`Priorité ${prio} (${e.key}).`);
+  }
+  if (e.key === 'F5') {
+    e.preventDefault();
+    if (!estMR(etat) || dossierEnCours()) engagerPlusProche();
+  }
+  return undefined;
+});
+
+// ---- Transmission ARM → MR ----------------------------------------------------------
+
+const modale = document.createElement('div');
+modale.className = 'modale-fond';
+modale.hidden = true;
+modale.innerHTML = `<div class="modale fenetre-xp">
+  <div class="titre-modale">Transmission au médecin régulateur</div>
+  <div class="corps-modale">
+    <p>Rédigez le résumé que vous donnez oralement au médecin régulateur avant de lui passer l'appel.</p>
+    <textarea id="texte-transmission" data-saisie-libre rows="6" placeholder="Ex. : Homme de 65 ans à Lunel, douleur thoracique depuis 30 min, conscient, respire, antécédent d'infarctus, a pris sa trinitrine…"></textarea>
+    <p class="aide-modale">Éléments attendus : âge et sexe, plainte principale, conscience, respiration, lieu, terrain (antécédents, traitements), ce qui a été fait.</p>
+  </div>
+  <div class="boutons-modale">
+    <button type="button" class="btn btn-bleu" data-modale="transferer">Transférer au MR</button>
+    <button type="button" class="btn" data-modale="annuler">Annuler</button>
+  </div>
+</div>`;
+document.body.appendChild(modale);
+
+function ouvrirTransmission() {
+  if (!appelEnCours()) return;
+  modale.hidden = false;
+  const t = $('texte-transmission');
+  t.value = '';
+  setTimeout(() => t.focus(), 0);
+}
+
+modale.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-modale]');
+  if (!b) return;
+  if (b.dataset.modale === 'transferer') {
+    const texte = $('texte-transmission').value.trim();
+    if (!texte) {
+      $('texte-transmission').classList.add('erreur');
+      setTimeout(() => $('texte-transmission').classList.remove('erreur'), 800);
+      return;
+    }
+    envoyer({ type: 'TRANSFERER_RM', transmission: texte });
+  }
+  modale.hidden = true;
+});
+modale.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') modale.hidden = true;
+  if (e.key === 'Enter' && e.ctrlKey) modale.querySelector('[data-modale="transferer"]').click();
+});
+
+// ---- Voix des appelants (synthèse vocale du navigateur, hors ligne) -----------------------
+
+let voixFr = [];
+function chargerVoix() {
+  try {
+    voixFr = window.speechSynthesis.getVoices().filter((v) => /^fr/i.test(v.lang));
+  } catch {
+    voixFr = [];
+  }
+}
+if (window.speechSynthesis) {
+  chargerVoix();
+  window.speechSynthesis.addEventListener('voiceschanged', chargerVoix);
+}
+
+/** Voix « féminine » ou « masculine » d'après le nom de la voix système. */
+const FEMININES = /female|femme|hortense|julie|amelie|amélie|audrey|aurelie|aurélie|marie|celine|céline|virginie|denise|elise|élise|lea|léa|sylvie|claire|chantal|caroline|eloise|eloïse|vivienne|brigitte|josephine/i;
+const MASCULINES = /male|homme|paul|thomas|nicolas|henri|claude|guillaume|antoine|daniel|jerome|jérôme|remy|rémy|alain|mathieu|gerard|gérard|olivier|sebastien|sébastien|bernard/i;
+
+function choisirVoix(sexe, cle) {
+  if (!voixFr.length) return null;
+  const feminines = voixFr.filter((v) => FEMININES.test(v.name) && !/\bmale\b/i.test(v.name.replace(/female/i, '')));
+  const masculines = voixFr.filter((v) => MASCULINES.test(v.name) && !FEMININES.test(v.name));
+  const liste = (sexe === 'F' ? feminines : masculines).length ? (sexe === 'F' ? feminines : masculines) : voixFr;
+  // Même appel → même voix ; appels différents → voix différentes si possible.
+  let h = 0;
+  for (const c of String(cle)) h = (h * 31 + c.charCodeAt(0)) % 997;
+  return liste[h % liste.length];
+}
+
+/** Texte prononcé : sans didascalies (« (le téléphone tombe) ») ni grésillements. */
+function textePrononce(t) {
+  return String(t)
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/crr…/gi, ' ')
+    .replace(/…/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+let dernierParle = { appel: null, n: 0 };
+
+function parler(appel, ligne) {
+  if (!window.speechSynthesis || !REGLAGES.voix || !(Number(REGLAGES.volumeVoix) > 0)) return;
+  const texte = textePrononce(ligne.texte);
+  if (!texte) return;
+  try {
+    const u = new window.SpeechSynthesisUtterance(texte);
+    const voix = appel.voix || { sexe: 'H', age: 'adulte' };
+    u.lang = 'fr-FR';
+    const v = choisirVoix(voix.sexe, `${appel.id}|${ligne.nom || ''}`);
+    if (v) u.voice = v;
+    let pitch = voix.sexe === 'F' ? 1.2 : 0.85;
+    let rate = 1;
+    if (voix.age === 'enfant') pitch = 1.75;
+    if (voix.age === 'age') { pitch -= 0.15; rate = 0.85; }
+    if (appel.humeur === 'panique' || ligne.urgent) rate = 1.3;
+    else if (appel.humeur === 'agace') rate = 1.12;
+    else if (appel.humeur === 'calme') rate = Math.min(rate, 0.95);
+    let volume = Math.min(1, (Number(REGLAGES.volumeVoix) || 0) / 100);
+    if (voix.chuchote || /chuchot/i.test(ligne.texte)) { volume *= 0.35; rate = 0.9; pitch = Math.max(0.5, pitch - 0.2); }
+    u.pitch = Math.max(0, Math.min(2, pitch));
+    u.rate = Math.max(0.5, Math.min(2, rate));
+    u.volume = volume;
+    window.speechSynthesis.speak(u);
+  } catch {
+    // synthèse vocale indisponible
+  }
+}
+
+/** Appelé après chaque rendu de la fenêtre : prononce les nouvelles répliques de l'appelant. */
+function voixApresRendu(appel) {
+  if (!appel) {
+    if (dernierParle.appel && window.speechSynthesis) window.speechSynthesis.cancel();
+    dernierParle = { appel: null, n: 0 };
+    return;
+  }
+  if (dernierParle.appel !== appel.id) {
+    // Nouvel appel : on ne relit pas l'historique, seulement la dernière réplique.
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    dernierParle = { appel: appel.id, n: Math.max(0, appel.dialogue.length - 1) };
+  }
+  const nouvelles = appel.dialogue.slice(dernierParle.n);
+  dernierParle.n = appel.dialogue.length;
+  for (const l of nouvelles) if (l.qui === 'APPELANT') parler(appel, l);
+}
+
+// ---- Ambiance de la salle de régulation ------------------------------------------------
+//
+// Fond sonore discret, synthétisé : téléphones qui sonnent au loin, radio
+// des moyens (souffle + bip), brouhaha.
+
+let ambiance = null;
+
+function volumeAmbiance() {
+  return Math.max(0, Math.min(2, (Number(REGLAGES.volumeAmbiance) || 0) / 100));
+}
+
+function demarrerAmbiance() {
+  if (ambiance || volumeAmbiance() <= 0) return;
+  try {
+    const ctx = new AudioContext();
+    const maitre = ctx.createGain();
+    maitre.gain.value = 0.25 * volumeAmbiance();
+    maitre.connect(ctx.destination);
+    // Brouhaha : bruit filtré très grave.
+    const duree = 4;
+    const tampon = ctx.createBuffer(1, ctx.sampleRate * duree, ctx.sampleRate);
+    const d = tampon.getChannelData(0);
+    let dernier = 0;
+    for (let i = 0; i < d.length; i++) {
+      dernier = (dernier + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      d[i] = dernier * 3;
+    }
+    const bruit = ctx.createBufferSource();
+    bruit.buffer = tampon;
+    bruit.loop = true;
+    const passeBas = ctx.createBiquadFilter();
+    passeBas.type = 'lowpass';
+    passeBas.frequency.value = 500;
+    const gainBruit = ctx.createGain();
+    gainBruit.gain.value = 0.18;
+    bruit.connect(passeBas).connect(gainBruit).connect(maitre);
+    bruit.start();
+    ambiance = { ctx, maitre, minuteries: [] };
+    const plusTard = (fn, min, max) => {
+      const id = setTimeout(() => { fn(); plusTard(fn, min, max); }, min + Math.random() * (max - min));
+      ambiance.minuteries.push(id);
+    };
+    plusTard(() => sonnerieLointaine(ctx, maitre), 9000, 26000);
+    plusTard(() => radioLointaine(ctx, maitre, tampon), 14000, 40000);
+  } catch {
+    ambiance = null;
+  }
+}
+
+function arreterAmbiance() {
+  if (!ambiance) return;
+  ambiance.minuteries.forEach(clearTimeout);
+  try { ambiance.ctx.close(); } catch { /* déjà fermé */ }
+  ambiance = null;
+}
+
+function sonnerieLointaine(ctx, sortie) {
+  const t = ctx.currentTime;
+  const f = 700 + Math.random() * 300;
+  for (let r = 0; r < 2; r++) {
+    for (let i = 0; i < 2; i++) {
+      const debut = t + r * 1.6 + i * 0.32;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, debut);
+      g.gain.exponentialRampToValueAtTime(0.05, debut + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, debut + 0.28);
+      osc.connect(g).connect(sortie);
+      osc.start(debut);
+      osc.stop(debut + 0.3);
+    }
+  }
+}
+
+function radioLointaine(ctx, sortie, tampon) {
+  const t = ctx.currentTime;
+  // Bip d'alternat puis souffle filtré (voix inintelligible au loin).
+  const bip = ctx.createOscillator();
+  const gb = ctx.createGain();
+  bip.frequency.value = 1750;
+  gb.gain.setValueAtTime(0.0001, t);
+  gb.gain.exponentialRampToValueAtTime(0.03, t + 0.01);
+  gb.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  bip.connect(gb).connect(sortie);
+  bip.start(t);
+  bip.stop(t + 0.13);
+  const souffle = ctx.createBufferSource();
+  souffle.buffer = tampon;
+  const bande = ctx.createBiquadFilter();
+  bande.type = 'bandpass';
+  bande.frequency.value = 1200;
+  bande.Q.value = 1.5;
+  const gs = ctx.createGain();
+  const duree = 1.2 + Math.random() * 1.8;
+  gs.gain.setValueAtTime(0.0001, t + 0.15);
+  gs.gain.exponentialRampToValueAtTime(0.25, t + 0.2);
+  // « Syllabes » : modulation du souffle.
+  for (let x = t + 0.3; x < t + duree; x += 0.12 + Math.random() * 0.1) gs.gain.setValueAtTime(0.08 + Math.random() * 0.2, x);
+  gs.gain.exponentialRampToValueAtTime(0.0001, t + duree + 0.1);
+  souffle.connect(bande).connect(gs).connect(sortie);
+  souffle.start(t + 0.15, Math.random() * 2);
+  souffle.stop(t + duree + 0.2);
+}
+
+function majAmbiance() {
+  const v = volumeAmbiance();
+  if (v <= 0) return arreterAmbiance();
+  if (!ambiance) return demarrerAmbiance();
+  ambiance.maitre.gain.value = 0.25 * v;
+  if (ambiance.ctx.state === 'suspended') ambiance.ctx.resume().catch(() => {});
+  return undefined;
+}
+
+// L'audio ne démarre qu'après une action de l'utilisateur (politique du navigateur).
+document.addEventListener('pointerdown', majAmbiance);
+window.addEventListener('storage', (e) => { if (e.key === 'regul15.reglages') setTimeout(majAmbiance, 0); });
+setInterval(majAmbiance, 3000);
+
+// ---- Question libre (tapée ou dictée) ----------------------------------------------------
+
+const MOTS_VIDES = new Set(('le la les un une des de du d l est ce c qu que qui il elle on vous votre vos t ce cette '
+  + 'et ou a au aux en y se s ne n pas plus est-ce est-il est-elle-ce quoi comment quel quelle quels quelles '
+  + 'il-y a-t-il t-il t-elle je j me m mon ma mes son sa ses').split(/\s+/));
+
+const normaliserQuestion = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/[^a-z0-9 ]+/g, ' ');
+const racine = (m) => m.replace(/(ement|ements|ation|ations|ait|aient|ez|er|es|e|s|x)$/, '').slice(0, 7);
+const mots = (t) => normaliserQuestion(t).split(/\s+/).filter((m) => m.length > 1 && !MOTS_VIDES.has(m)).map(racine);
+
+/** Question du catalogue (ou de « situation précise ») la plus proche d'une phrase libre. */
+function questionProche(phrase, appel) {
+  const cible = new Set(mots(phrase));
+  if (!cible.size) return null;
+  const candidates = [...REF.catalog.QUESTIONS, ...((appel && appel.precisions) || [])];
+  let meilleure = null;
+  for (const q of candidates) {
+    const m = new Set([...mots(q.texte), ...mots(q.label)]);
+    let commun = 0;
+    for (const x of cible) if (m.has(x)) commun += 1;
+    if (!commun) continue;
+    const score = commun / Math.sqrt(cible.size * m.size) + commun * 0.05;
+    if (!meilleure || score > meilleure.score) meilleure = { q, score };
+  }
+  return meilleure && meilleure.score >= 0.3 ? meilleure.q : null;
+}
+
+const zoneLibre = document.createElement('div');
+zoneLibre.className = 'question-libre';
+zoneLibre.innerHTML = `<input type="text" id="question-libre" data-saisie-libre placeholder="Question libre : tapez-la (ou 🎤 dictez-la) puis Entrée…" autocomplete="off">
+  <button type="button" class="btn btn-petit" id="dicter" title="Dicter la question (reconnaissance vocale)">🎤</button>`;
+const zoneQuestions = document.querySelector('.zone-questions');
+zoneQuestions.insertBefore(zoneLibre, $('questions'));
+
+function poserLibre() {
+  const input = $('question-libre');
+  const appel = appelEnCours();
+  if (!appel) return messagePoste('Aucun appel en cours.');
+  const q = questionProche(input.value, appel);
+  if (!q) return messagePoste(`Question non reconnue : « ${input.value} ». Reformulez ou choisissez dans la liste.`);
+  envoyer({ type: 'POSER_QUESTION', questionId: q.id });
+  input.value = '';
+  return messagePoste(`Question reconnue : « ${q.texte} »`);
+}
+
+$('question-libre').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); poserLibre(); }
+});
+
+let reconnaissance = null;
+$('dicter').addEventListener('click', () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return messagePoste('Dictée vocale indisponible sur ce poste : tapez la question.');
+  if (reconnaissance) { reconnaissance.abort(); return undefined; }
+  try {
+    reconnaissance = new SR();
+    reconnaissance.lang = 'fr-FR';
+    reconnaissance.interimResults = false;
+    reconnaissance.maxAlternatives = 1;
+    $('dicter').classList.add('ecoute');
+    messagePoste('🎤 Parlez : posez votre question…');
+    reconnaissance.onresult = (e) => {
+      $('question-libre').value = e.results[0][0].transcript;
+      poserLibre();
+    };
+    reconnaissance.onerror = (e) => {
+      messagePoste(e.error === 'not-allowed' ? 'Micro refusé : autorisez le micro, ou tapez la question.'
+        : 'Dictée vocale indisponible (la reconnaissance vocale nécessite un service en ligne) : tapez la question.');
+    };
+    reconnaissance.onend = () => { reconnaissance = null; $('dicter').classList.remove('ecoute'); };
+    reconnaissance.start();
+  } catch {
+    reconnaissance = null;
+    $('dicter').classList.remove('ecoute');
+    messagePoste('Dictée vocale indisponible sur ce poste : tapez la question.');
+  }
+  return undefined;
+});
+
+/** Appelé par la fenêtre après chaque rendu. */
+// eslint-disable-next-line no-unused-vars
+function apresRendu(appel) {
+  voixApresRendu(appel);
+  afficherMessageLocal();
+  zoneLibre.classList.toggle('inactif', !appel);
+  $('question-libre').disabled = !appel;
+  $('dicter').disabled = !appel;
+  if (!appel) modale.hidden = true;
+}
+
+// eslint-disable-next-line no-unused-vars
+const POSTE = { ouvrirTransmission, questionProche, textePrononce };

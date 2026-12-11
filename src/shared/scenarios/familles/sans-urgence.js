@@ -463,16 +463,34 @@ module.exports = [
       quoi: '… (silence) …',
     },
     variantes: [
-      v('violences', 'Femme en danger qui ne peut pas parler', 'VIOL02', 'P1', {
-        pitch: "… (chuchoté) … je peux pas parler… il est là…",
-        bilan: "Femme de 31 ans victime de violences conjugales, ne peut pas parler librement, conjoint présent, menace en cours. Questions fermées, adresse obtenue, FDO engagées en urgence.",
+      v('violences', 'Femme en danger qui ne peut pas parler (répond en tapotant)', 'VIOL02', 'P1', {
+        pitch: "… (silence… une respiration retenue… au loin, une voix d'homme qui crie) …",
+        bilan: "Femme de 31 ans victime de violences conjugales, ne peut pas parler, conjoint présent et armé (couteau), blessée au visage. Code oui/non par tapotements, questions fermées, localisation par géolocalisation. FDO engagées en urgence, consigne de rester cachée.",
+        prevenir: ['FDO'],
+        contreAppel: "… (on décroche… silence… une respiration… puis on raccroche) …",
+        autres: "… (silence… une respiration retenue) …",
+        // Elle ne peut que tapoter (1 coup : oui, 2 coups : non), une fois le code donné.
+        tapote: {
+          conscient: 'oui', respire: 'oui', respire_normal: 'oui', danger: 'oui', arme: 'oui', douleur: 'oui',
+          saigne_abondamment: 'non', quantite: 'non', tete: 'oui', pc: 'non', chute: 'oui', ventre: 'oui', se_lever: 'oui',
+          entourage: 'oui', aupres: 'oui', autres_secours: 'non', ouvrir: 'non', secours_place: 'non',
+          enceinte: 'non', alcool: 'non', deja_arrive: 'oui', evolution: 'oui', idees_noires: 'non', vomit_sang: 'non',
+          'p:cachee': 'oui', 'p:enfants': 'oui', 'p:sortir': 'non', 'p:armee_lui': 'oui', 'p:il_a_bu': 'oui', 'p:porte': 'oui',
+        },
+        precisions: [
+          { id: 'cachee', label: 'Cachée, à l\'abri ?', texte: 'Êtes-vous dans une pièce à l\'abri, enfermée ?', reponse: '(toc)' },
+          { id: 'enfants', label: 'Des enfants ?', texte: 'Y a-t-il des enfants dans le logement ?', reponse: '(toc)' },
+          { id: 'sortir', label: 'Pouvez-vous sortir ?', texte: 'Pouvez-vous sortir du logement sans danger ?', reponse: '(toc… toc)' },
+          { id: 'armee_lui', label: 'Il est armé ?', texte: 'Est-ce que lui, il a une arme ? Un couteau ?', reponse: '(toc)' },
+          { id: 'il_a_bu', label: 'Il a bu ?', texte: 'Est-ce qu\'il a bu ?', reponse: '(toc)' },
+          { id: 'porte', label: 'Porte d\'entrée fermée ?', texte: 'La porte d\'entrée est-elle fermée à clé ?', reponse: '(toc)' },
+        ],
         r: {
-          quoi: "(chuchoté) Oui… il m'a frappée… il est dans la pièce à côté…",
-          conscient: '(chuchoté) Oui…', nom_appelant: '(chuchoté) Sarah…', qualite: "(chuchoté) C'est moi…",
-          age: '(chuchoté) 31…', sexe: '(chuchoté) Une femme.', danger: '(chuchoté) Oui… il a un couteau dans la cuisine…',
-          saigne_abondamment: '(chuchoté) Un peu… la lèvre…', ou_saigne: '(chuchoté) La bouche.',
-          adresse: '(chuchoté) {adresse}… deuxième étage…', commune: '(chuchoté) {commune}…', arme: '(chuchoté) Un couteau… dans la cuisine…',
-          respire: '(chuchoté) Oui…', douleur: '(chuchoté) Oui… le visage…', douleur_ou: '(chuchoté) Le visage, le ventre…',
+          quoi: "… (silence : elle ne peut pas répondre ; une voix d'homme crie au loin) …",
+          conscient: '(toc)', respire: '(toc)', danger: '(toc)', arme: '(toc)', douleur: '(toc)',
+          saigne_abondamment: '(toc… toc)', ou_saigne: '… (silence) …', nom_appelant: '… (silence) …', qualite: '… (silence) …',
+          age: '… (silence) …', sexe: '… (silence) …', adresse: '… (silence : elle ne peut pas le dire) …', commune: '… (silence) …',
+          douleur_ou: '… (silence) …', entourage: '(toc)', aupres: '(toc)',
         },
       }),
       v('aphasie', 'AVC : ne peut plus parler', 'NEUR01', 'P0', {

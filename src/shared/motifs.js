@@ -173,9 +173,13 @@ function motif(code) {
 // ---- Consignes données à l'appelant ----------------------------------------
 // c(id, libellé du bouton, phrase dite par l'ARM, réponse par défaut)
 const c = (id, label, texte, reponse) => ({ id, label, texte, reponse });
+// o(…) : renseignement ou réorientation (appelant sans urgence), bloc à part.
+const o = (id, label, texte) => ({ id, label, texte, reponse: 'D\'accord, merci.', groupe: 'orienter' });
 
 const CONSIGNES = [
   c('rcp', 'Débuter la RCP', 'Il faut masser : à genoux à côté de la victime, mains au milieu de la poitrine, bras tendus, appuyez fort et vite, deux fois par seconde. Comptez avec moi : un, deux, trois…', 'D\'accord… j\'appuie… un, deux, trois…'),
+  c('rcp_relance', 'Relancer le massage', 'Continuez, vous faites ça très bien ! Ne vous arrêtez pas : appuyez fort, au milieu de la poitrine, suivez mon rythme : un, deux, trois, quatre…', 'D\'accord… je continue…'),
+  c('rcp_relais', 'Passer le relais', 'Y a-t-il quelqu\'un à côté de vous ? Changez de masseur maintenant, sans vous arrêter : il se met à genoux, mains au milieu de la poitrine, et il appuie fort au même rythme.', 'D\'accord, on change…'),
   c('dae', 'Faire chercher le DAE', 'Envoyez quelqu\'un chercher un défibrillateur. Allumez-le, collez les électrodes sur la poitrine et suivez ce qu\'il dit.', 'D\'accord, on va le chercher.'),
   c('desobstruction', 'Désobstruction', 'Penchez la personne en avant et donnez 5 grandes claques entre les omoplates. Si ça ne sort pas : placez-vous derrière, le poing au creux de l\'estomac, tirez fort vers vous et vers le haut, 5 fois.', 'D\'accord… je tape dans le dos…'),
   c('pls', 'Mettre en PLS', 'Mettez la personne sur le côté, en position latérale de sécurité : un bras vers vous, le genou plié, faites-la rouler sur le côté, la tête basculée en arrière.', 'D\'accord, je la mets sur le côté.'),
@@ -194,6 +198,19 @@ const CONSIGNES = [
   c('accueil', 'Préparer l\'accueil des secours', 'Ouvrez la porte, allumez la lumière, attachez les animaux et envoyez quelqu\'un accueillir les secours.', 'D\'accord, je m\'en occupe.'),
   c('raccrocher', 'Je vous laisse raccrocher', 'Bien, c\'est noté, on s\'occupe de vous. Je vous laisse raccrocher ; si quoi que ce soit change, vous rappelez le 15 tout de suite.', 'D\'accord, merci beaucoup. Au revoir.'),
   c('surveiller', 'Surveiller, rappeler si aggravation', 'Restez à côté, surveillez-la, et rappelez le 15 immédiatement si ça s\'aggrave.', 'D\'accord, je vous rappelle si besoin.'),
+  c('code_tapes', 'Code oui / non (taper)', 'Si vous ne pouvez pas parler, tapez sur le téléphone : un coup pour dire oui, deux coups pour dire non. Je vais vous poser des questions simples.', 'Euh… je peux parler, vous savez.'),
+  c('rester_cache', 'Rester caché, ne pas raccrocher', 'Restez où vous êtes, cachée, sans bruit. Ne raccrochez pas, laissez le téléphone allumé : on vous envoie de l\'aide.', 'D\'accord… je reste là.'),
+  // Renseignements et réorientations (appels qui ne relèvent pas des secours).
+  o('info_pharmacie', 'Pharmacie de garde (3237)', 'Pour trouver la pharmacie de garde, appelez le 32 37, ou regardez sur le site des pharmacies de garde. Ils vous donneront la plus proche.'),
+  o('info_medecin_garde', 'Médecin de garde (116 117)', 'Pour joindre un médecin de garde, appelez le 116 117, le numéro de la permanence des soins. Si ça s\'aggrave, rappelez le 15.'),
+  o('info_dentiste', 'Dentiste de garde', 'Pour un dentiste de garde, appelez le numéro de la garde dentaire du département : il est sur le site de l\'Ordre des chirurgiens-dentistes. Je vous le donne : notez.'),
+  o('reorienter_17', 'Réorienter vers le 17', 'Ce n\'est pas une urgence médicale : pour ça, il faut appeler la police ou la gendarmerie, au 17.'),
+  o('reorienter_115', 'Réorienter vers le 115', 'Pour un hébergement ou de l\'aide ce soir, appelez le 115, le Samu social : c\'est gratuit, jour et nuit. Le CCAS de votre mairie peut aussi vous aider.'),
+  o('ecoute', 'Ligne d\'écoute (3114)', 'Si vous avez besoin de parler, vous pouvez appeler le 31 14, jour et nuit, ou SOS Amitié. Et si vous avez des idées noires, rappelez-nous.'),
+  o('reorienter_prive', 'Pas du ressort des secours', 'Ça ne relève pas des secours : il faut contacter un professionnel (désinsectiseur, vétérinaire, association…). Si quelqu\'un est blessé, rappelez le 15.'),
+  o('info_admin', 'Démarche administrative', 'Le 15 est réservé aux urgences. Pour cette démarche, adressez-vous à votre médecin traitant, ou faites une demande écrite au service concerné.'),
+  o('transport_prive', 'Transport non urgent', 'Pour un transport programmé, appelez une société d\'ambulances ou un taxi conventionné, avec la prescription de votre médecin.'),
+  o('rappel_cadre', 'Rappel du cadre du 15', 'Le 15 est un numéro d\'urgence, réservé aux personnes en danger. Votre appel est enregistré et votre numéro s\'affiche. Je vais raccrocher.'),
 ];
 
 module.exports = { FAMILLES_MOTIFS, MOTIFS, SYNONYMES_MOTIFS, motif, CONSIGNES };

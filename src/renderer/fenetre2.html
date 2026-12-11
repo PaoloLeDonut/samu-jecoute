@@ -24,6 +24,7 @@
         <button class="onglet actif" data-onglet="actif">Actifs <span></span></button>
         <button class="onglet" data-onglet="attente_rm">En attente RM <span></span></button>
         <button class="onglet" data-onglet="termine">Terminé <span></span></button>
+        <button class="onglet" data-onglet="autres" title="Appels raccrochés sans secours engagé ni transfert au médecin régulateur">Autres <span></span></button>
       </div>
       <div class="table-defilante enfonce onglet-contenu">
         <table class="table">
@@ -62,12 +63,22 @@
     </section>
 
     <section class="panneau zone-fil">
-      <h2>Fil des appels</h2>
-      <div class="table-defilante enfonce">
+      <h2 class="titre-onglets">
+        <button type="button" class="onglet-fil actif" data-vue-fil="fil">Fil des appels</button>
+        <button type="button" class="onglet-fil" data-vue-fil="radio">Radio <span id="compteur-radio"></span></button>
+      </h2>
+      <div class="table-defilante enfonce" id="vue-fil">
         <table class="table">
           <thead><tr><th>Reçu à</th><th>Téléphone</th><th>Type</th><th>Statut</th><th>Durée</th><th>Dossier</th><th></th></tr></thead>
           <tbody id="fil"></tbody>
         </table>
+      </div>
+      <div class="radio enfonce" id="vue-radio" hidden>
+        <div class="radio-appel">
+          <select id="radio-moyen" title="Moyen à appeler"></select>
+          <button type="button" class="btn btn-petit" id="radio-appeler">📻 Où en êtes-vous ?</button>
+        </div>
+        <div id="radio-messages" class="radio-messages"></div>
       </div>
     </section>
   </main>
@@ -89,5 +100,6 @@
   <script src="common.js"></script>
   <script src="carte.js"></script>
   <script src="fenetre2.js"></script>
+  <script src="bugs.js"></script>
 </body>
 </html>

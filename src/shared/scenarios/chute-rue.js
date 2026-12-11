@@ -7,6 +7,7 @@ const { blocAcr } = require('./acr');
 module.exports = {
   id: 'chute-rue',
   titre: 'Personne tombée dans la rue',
+  lieuType: 'rue',
   pitch: "Une personne vient de tomber dans la rue !",
   reponseParDefaut: "Je ne sais pas…",
   reponses: {

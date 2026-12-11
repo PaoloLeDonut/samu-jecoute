@@ -2,7 +2,8 @@
 /* global window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
-   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions */
+   LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
+   POSTE, apresRendu */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -38,7 +39,8 @@ const envoyer = (action) => api.dispatch(action);
 
 ui.suivant.addEventListener('click', () => envoyer({ type: 'APPEL_SUIVANT' }));
 ui.attente.addEventListener('click', () => envoyer({ type: 'METTRE_EN_ATTENTE' }));
-ui.rm.addEventListener('click', () => envoyer({ type: 'TRANSFERER_RM' }));
+// Transfert au médecin régulateur : l'ARM rédige d'abord sa transmission (poste.js).
+ui.rm.addEventListener('click', () => (typeof POSTE !== 'undefined' ? POSTE.ouvrirTransmission() : envoyer({ type: 'TRANSFERER_RM' })));
 ui.raccrocher.addEventListener('click', () => envoyer({ type: 'RACCROCHER' }));
 $('partenaires').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
@@ -52,6 +54,11 @@ $('decisions').addEventListener('pointerdown', (e) => {
 // F8 : simule un appel entrant immédiatement (pratique pour tester).
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F8') envoyer({ type: 'SIMULER_APPEL' });
+});
+
+ui.infoLieu.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-geoloc]');
+  if (b) envoyer({ type: 'LOCALISER_GEOLOC', dossierId: b.dataset.geoloc });
 });
 
 ui.moyens.addEventListener('pointerdown', (e) => {
@@ -142,14 +149,19 @@ function rendu(nouvelEtat, evenement) {
     dernierMessage = message.a;
     bipBilan();
   }
+  if (typeof apresRendu === 'function') apresRendu(appel, dossier);
 }
 
 function renduCarte(dossier) {
   carte.maj(etat, { dossier });
   const loc = dossier && dossier.localisation;
-  const cle = loc ? `${dossier.id}|${loc.lat}|${loc.lon}` : null;
+  // Pas encore localisé : on centre sur la géolocalisation de l'appelant.
+  const g = dossier && !loc && dossier.geoloc;
+  const cible = loc || g;
+  const cle = cible ? `${dossier.id}|${cible.lat}|${cible.lon}` : null;
   if (cle && cle !== lieuCentre) {
-    carte.centrer(loc, loc.precision === 'adresse' ? 14 : 12);
+    if (loc) carte.centrer(loc, loc.precision === 'adresse' ? 14 : 12);
+    else carte.centrer(g, g.etat === 'precise' ? 16 : 14);
     lieuCentre = cle;
   }
 }
@@ -195,13 +207,13 @@ function htmlFileRegulation() {
       || (x.a.transfereRmA || 0) - (y.a.transfereRmA || 0));
   if (!lignes.length) return '<p class="vide">Aucun appel à réguler.</p>';
   return `<table class="file-regulation">
-    <thead><tr><th>Prio.</th><th>Attente</th><th>Motif</th><th>Commune</th><th>Résumé ARM</th><th></th></tr></thead>
+    <thead><tr><th>Prio.</th><th>Attente</th><th>Motif</th><th>Commune</th><th>Transmission ARM</th><th></th></tr></thead>
     <tbody>${lignes.map(({ a, d }) => `<tr>
       <td><span class="pastille priorite-${echapper(d.regulation.priorite || '')}">${echapper(d.regulation.priorite || '?')}</span></td>
       <td>${formatDuree(now - (a.transfereRmA || a.recuA))}</td>
       <td>${echapper(d.regulation.motif || '—')}</td>
       <td>${echapper(d.circonstances.commune || '—')}</td>
-      <td class="resume-arm">${echapper(d.regulation.resume || '')}</td>
+      <td class="resume-arm">${d.transmission ? `${echapper(d.transmission.texte)} <i class="note-transmission">(${echapper(d.transmission.appreciation)}, ${d.transmission.score}/${d.transmission.total})</i>` : echapper(d.regulation.resume || '')}</td>
       <td><button type="button" class="btn btn-petit btn-vert" data-prendre="${a.id}">Prendre</button></td>
     </tr>`).join('')}</tbody></table>`;
 }
@@ -251,9 +263,18 @@ function renduMoyens(dossier) {
   const now = Date.now();
 
   ui.infoLieu.classList.toggle('alerte', !!dossier && !lieu);
-  ui.infoLieu.textContent = !dossier ? 'Aucun dossier en cours.'
-    : lieu ? `Lieu : ${lieu.libelle} (${lieu.precision === 'adresse' ? 'adresse précise' : 'centre commune'}) — moyens classés par délai d'arrivée`
+  const precisionLieu = (l) => (l.geoloc === 'approx' ? 'zone approximative'
+    : l.geoloc === 'precise' ? 'géolocalisation précise' : l.precision === 'adresse' ? 'adresse précise' : 'centre commune');
+  const texteLieu = !dossier ? 'Aucun dossier en cours.'
+    : lieu ? `Lieu : ${lieu.libelle} (${precisionLieu(lieu)}) — moyens classés par délai d'arrivée`
       : 'Lieu non localisé : choisissez une adresse ou une commune proposée pour classer et engager les moyens.';
+  // Géolocalisation de l'appelant : utilisable pour localiser le dossier.
+  const g = dossier && dossier.geoloc;
+  const dejaGeoloc = lieu && g && lieu.lat === g.lat && lieu.lon === g.lon;
+  const boutonGeoloc = g && !dejaGeoloc
+    ? ` <button type="button" class="btn btn-petit btn-geoloc ${g.etat}" data-geoloc="${dossier.id}" title="Localiser l'intervention sur la position du téléphone de l'appelant">📍 ${g.etat === 'precise' ? `Géoloc. précise ± ${g.rayon} m` : `Géoloc. approx. ± ${g.rayon} m (affinage en cours…)`} — Utiliser</button>`
+    : g && g.etat === 'approx' ? ' <span class="geoloc-attente">📍 affinage de la géolocalisation en cours…</span>' : '';
+  majHTML(ui.infoLieu, `${echapper(texteLieu)}${boutonGeoloc}`);
 
   const lignes = etat.vehicules
     .filter((v) => v.statut !== 'hors_garde')
