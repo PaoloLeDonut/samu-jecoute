@@ -35,8 +35,22 @@ try {
   }
 } catch { /* mémoire illisible : valeurs par défaut */ }
 
+const AIDES_AFFICHAGE = {
+  gpu: 'Accélération par la carte graphique.',
+  integre: 'Demande la carte graphique basse consommation, si l\'écran se brouille sur un portable.',
+  logiciel: 'Sans accélération graphique : le plus sûr si des images restent superposées.',
+};
+$('affichage').addEventListener('change', async () => {
+  const mode = $('affichage').value;
+  if (mode === defaut.affichage) { $('aide-affichage').textContent = AIDES_AFFICHAGE[mode]; return; }
+  $('aide-affichage').textContent = 'Le jeu redémarre pour appliquer l\'affichage…';
+  await window.samu.changerAffichage(mode);
+});
+
 window.samu.connexionDefaut().then((d) => {
   defaut = d;
+  if (d.affichage) $('affichage').value = d.affichage;
+  $('aide-affichage').textContent = AIDES_AFFICHAGE[$('affichage').value];
   if (!$('port').value) $('port').value = d.port;
   majAides();
 });

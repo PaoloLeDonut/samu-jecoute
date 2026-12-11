@@ -282,11 +282,15 @@ votre **fonction** :
 
 ### Nouveautés de la version 1.2.7
 
-- **Affichage brouillé corrigé** : sur certains PC (pilotes graphiques,
-  portables à deux cartes graphiques), des morceaux d'anciennes images
-  restaient superposés dans les fenêtres. Le jeu utilise désormais
-  l'affichage logiciel. Pour revenir à l'accélération matérielle, lancer
-  le jeu avec l'option `--gpu`.
+- **Choix de l'affichage** sur l'écran de connexion (rubrique Affichage) :
+  - *Carte graphique* (par défaut) ;
+  - *Graphiques intégrés* : demande la carte graphique basse consommation
+    sur les portables à deux cartes ;
+  - *Affichage logiciel* : sans accélération graphique, si des morceaux
+    d'anciennes images restent superposés dans les fenêtres (certains
+    pilotes graphiques).
+  Le choix est retenu, et le jeu redémarre pour l'appliquer. L'option de
+  lancement `--sans-gpu` force l'affichage logiciel.
 
 ### Nouveautés de la version 1.2.6
 

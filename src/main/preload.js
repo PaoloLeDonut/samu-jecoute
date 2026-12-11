@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('samu', {
   demarrer: (choix) => ipcRenderer.invoke('connexion:demarrer', choix),
   /** Écran de connexion : port par défaut et adresses de cette machine. */
   connexionDefaut: () => ipcRenderer.invoke('connexion:defaut'),
+  /** Écran de connexion : change le mode d'affichage ('gpu', 'integre', 'logiciel') et redémarre le jeu. */
+  changerAffichage: (mode) => ipcRenderer.invoke('affichage:changer', mode),
   /** Mode de jeu (solo, hébergement, réseau). */
   getInfos: () => ipcRenderer.invoke('jeu:infos'),
   /** Envoie une action au moteur, ex. { type: 'APPEL_SUIVANT' }. */

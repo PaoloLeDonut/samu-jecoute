@@ -35,6 +35,17 @@
       <label class="ligne-connexion" data-pour="heberger rejoindre"><span>Mot de passe</span><input id="mdp" type="password" placeholder="facultatif"></label>
       <p class="aide-connexion" id="aide-mode"></p>
     </fieldset>
+    <fieldset>
+      <legend>Affichage</legend>
+      <label class="ligne-connexion"><span>Graphismes</span>
+        <select id="affichage">
+          <option value="gpu">Carte graphique (par défaut)</option>
+          <option value="integre">Graphiques intégrés (portable à 2 cartes)</option>
+          <option value="logiciel">Affichage logiciel (si l'écran se brouille)</option>
+        </select>
+      </label>
+      <p class="aide-connexion" id="aide-affichage"></p>
+    </fieldset>
     <p id="erreur" class="erreur-connexion" hidden></p>
     <div class="boutons-connexion">
       <button type="submit" id="valider" class="btn btn-vert">Se connecter</button>
