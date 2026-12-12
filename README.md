@@ -280,6 +280,21 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.3.2
+
+- **Ce qui se dit à l'oral n'a jamais de bug** : questions d'interrogatoire,
+  réflexes, consignes, renseigner / réorienter ne restent jamais coincés et
+  restent cliquables même pendant une fenêtre d'erreur ou un gel.
+- **Bugs synchronisés entre les deux fenêtres** : l'« Erreur clé
+  d'identification » s'ouvre sur les deux écrans ; « Réessayer » dans l'une
+  la règle aussi dans l'autre.
+- **Nouveaux petits bugs** (désactivables dans les Réglages) : session
+  expirée (ressaisir le mot de passe), erreur d'imprimante (bac vide,
+  bourrage…), mémoire virtuelle insuffisante, logiciel figé quelques
+  secondes (sablier, « Pas de réponse »), zone d'écran qui ne se redessine
+  pas. Pendant une fenêtre d'erreur, le reste du logiciel ne répond plus et
+  la fenêtre clignote si l'on clique à côté.
+
 ### Nouveautés de la version 1.3.1
 
 - **Fiche BILAN détaillée** : Glasgow détaillé (Y / V / M) avec score total

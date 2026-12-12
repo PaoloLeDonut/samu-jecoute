@@ -862,6 +862,20 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .aide-modale { color: #555; font-size: 10px; }
 .boutons-modale { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 8px; }
 .erreur-cle .corps-modale { flex-direction: row; align-items: center; gap: 10px; min-height: 50px; }
+/* Petits bugs : fenêtres d'erreur (le fond laisse passer les clics « oraux »), gel, artefact */
+.fond-bug { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.fond-bug .fenetre-bug { pointer-events: auto; min-width: 340px; max-width: 460px; }
+.fenetre-bug .corps-modale { flex-direction: row; align-items: center; gap: 10px; min-height: 50px; }
+.fenetre-bug .champ-bug { margin-top: 4px; width: 200px; font: 12px var(--police); }
+.fenetre-bug .champ-bug.erreur { outline: 2px solid #c00000; }
+.attente-bug .fenetre-bug { cursor: wait; }
+.clignote-bug .titre-modale { animation: clignote-bug 0.12s steps(2) 4; }
+@keyframes clignote-bug { 50% { background: linear-gradient(90deg, #808080, #b0b0b0); } }
+body.gel-bug, body.gel-bug * { cursor: wait !important; }
+body.gel-bug-blanc > *:not(.fond-bug) { filter: brightness(1.35) saturate(0.4); transition: filter 0.6s; }
+.pas-de-reponse { font-weight: normal; margin-left: 6px; color: #fff; }
+.artefact-bug { position: fixed; z-index: 8000; pointer-events: none; background: #c0c0c0;
+  background-image: repeating-linear-gradient(0deg, rgba(0,0,0,0.06) 0 1px, transparent 1px 3px); }
 .icone-erreur { font-size: 26px; color: #c08000; }
 .icone-attente { font-size: 18px; }
 
