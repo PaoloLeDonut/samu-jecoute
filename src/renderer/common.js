@@ -1,5 +1,5 @@
 // Outils communs aux deux fenêtres : horloge, formatage, abonnement à l'état.
-/* global saisieProgiciel, window, document, HORAIRES */
+/* global BroadcastChannel, saisieProgiciel, window, document, HORAIRES */
 
 const pad2 = (n) => String(n).padStart(2, '0');
 // Heure de jeu = heure réelle + décalage choisi par l'hôte (début de nuit…).
@@ -936,6 +936,20 @@ function retenirNotifs(etat) {
   majHistoriqueNotifs();
 }
 
+// Notifications lues : partagées entre les fenêtres du jeu (fenêtre 1,
+// fenêtre 2, dossiers), pour que le compteur « non lues » soit le même partout.
+const canalNotifs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('regul15-notifs-lues') : null;
+function marquerNotifsLues(id) {
+  if (!(id > notifsLues)) return;
+  notifsLues = id;
+  if (canalNotifs) canalNotifs.postMessage(id);
+}
+if (canalNotifs) {
+  canalNotifs.onmessage = (e) => {
+    if (typeof e.data === 'number' && e.data > notifsLues) { notifsLues = e.data; majHistoriqueNotifs(); }
+  };
+}
+
 function initHistoriqueNotifs() {
   const menu = document.querySelector('.barre-menu');
   if (!menu || menu.querySelector('.menu-notifs')) return;
@@ -957,7 +971,7 @@ function initHistoriqueNotifs() {
   entree.addEventListener('click', () => {
     panneau.hidden = !panneau.hidden;
     if (!panneau.hidden) {
-      notifsLues = Math.max(0, ...historiqueNotifs.keys());
+      marquerNotifsLues(Math.max(0, ...historiqueNotifs.keys()));
       const r = entree.getBoundingClientRect();
       panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 470))}px`;
       panneau.style.top = `${r.bottom + 2}px`;
@@ -977,7 +991,7 @@ function majHistoriqueNotifs() {
   const panneau = document.querySelector('.panneau-notifs');
   if (!entree || !panneau) return;
   const toutes = [...historiqueNotifs.values()].sort((a, b) => b.id - a.id);
-  if (!panneau.hidden) notifsLues = Math.max(notifsLues, toutes.length ? toutes[0].id : 0);
+  if (!panneau.hidden) marquerNotifsLues(toutes.length ? toutes[0].id : 0);
   const nonLues = toutes.filter((n) => n.id > notifsLues).length;
   const badge = entree.querySelector('[data-non-lues]');
   badge.textContent = nonLues ? `(${nonLues})` : '';
