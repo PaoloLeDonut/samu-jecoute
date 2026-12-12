@@ -280,6 +280,53 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.3.0
+
+- **Écran d'accueil** : « Nouvelle partie » ou « Sauvegardes ». Trois
+  emplacements de sauvegarde (partie seule ou hébergée) : menu *Session
+  hôte* › *Sauvegarder la partie* › Emplacement 1, 2 ou 3. La partie est
+  ensuite sauvegardée automatiquement dans cet emplacement toutes les
+  2 minutes et en quittant. À la reprise, l'heure de jeu repart d'où elle
+  s'était arrêtée ; les appels qui étaient en ligne sont remis en attente.
+- **Fiche BILAN** :
+  - plus de bilan complet dans la notification bleue ni dans la partie
+    droite de la fiche : l'ARM remplit la fiche d'après le dialogue avec le
+    chef d'agrès ;
+  - bouton **TERMINER** (la fiche est figée, champs grisés) et **CORRIGER**
+    (de nouveau modifiable) ;
+  - un bilan **télétransmis** remplit directement la fiche du médecin
+    régulateur.
+- **Décision médicale** :
+  - plus de bilan dans la fenêtre : « Demande du moyen », renfort VLM / VLSM
+    possible pour un bilan complémentaire, et « Orientation plausible » ;
+  - choix de l'**hôpital puis du service**, sans blocage même si le service
+    n'a pas été appelé ;
+  - service spécialisé non prévenu : on se fait **remonter les bretelles**,
+    et parfois **refuser** le patient (surtout sans lit, ou s'il ne relève
+    pas du service) : il faut alors le réorienter vers un autre hôpital ;
+  - pas d'appel nécessaire pour les urgences, les urgences pédiatriques ou
+    un patient sans urgence vitale ;
+  - critères REA et USIC vérifiés (défaillance vitale, sus-décalage ST ou
+    trouble du rythme grave), et une grossesse adressée à la maternité y va.
+- **Prédécroché** : la tonalité d'attente tourne en boucle tant que la
+  personne appelée (contre-appel, conférence, service hospitalier) n'a pas
+  décroché.
+- **Recherche de dossier** (fenêtre 2) : par numéro (les derniers chiffres
+  suffisent, ex. 0024), par adresse ou commune, ou par moyen engagé.
+- **Fenêtre de dossier** plus compacte (tout tient sans plein écran), avec
+  une barre de titre façon ancien Windows (réduire, agrandir, fermer ;
+  double-clic pour agrandir).
+- **Fiche BILAN / DÉCISION transférable** : glissez-la par sa barre de titre
+  hors de sa fenêtre et lâchez-la au-dessus de l'autre fenêtre de jeu, elle
+  s'y ouvre.
+- **Notifications lues** synchronisées entre les deux fenêtres.
+- **Scénarios** : 50 nouvelles variantes d'appels (jardinage, grossesse,
+  demandes pratiques, aidants, sport amateur, jeunes parents, intempéries,
+  détresse psychique, trottinettes et piétons, soins à domicile) ; audit de
+  tous les appels (point de vue de l'appelant, accords, réponse possible par
+  une question, une consigne ou un bouton Renseigner / réorienter) et
+  quelques corrections.
+
 ### Nouveautés de la version 1.2.7
 
 - **Choix de l'affichage** sur l'écran de connexion (rubrique Affichage) :
