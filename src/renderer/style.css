@@ -1088,3 +1088,29 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .ecg-fiche { margin-top: 6px; padding: 4px; border: 1px solid #e3a7a7; background: #fff; }
 .bilan.bilan-resume .boutons-bilan-compact { margin-left: auto; display: flex; gap: 3px; }
 .bilan.bilan-resume.traite { opacity: 0.7; }
+
+/* ---- Fenêtre de dossier sans cadre : barre de titre façon ancien Windows ---- */
+.barre-titre-xp {
+  -webkit-app-region: drag;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 2px 2px 2px 6px;
+  min-height: 24px;
+  background: linear-gradient(90deg, var(--marine), #3a6ea5);
+  border-bottom: 1px solid var(--ombre-fonce);
+}
+.barre-titre-xp .icone-titre { color: #ff6060; font-size: 13px; }
+.barre-titre-xp .horloge { margin-right: 8px; }
+.controles-fenetre { display: flex; gap: 2px; -webkit-app-region: no-drag; }
+.controles-fenetre button {
+  -webkit-app-region: no-drag;
+  width: 20px; height: 18px; padding: 0;
+  font: bold 11px var(--police); line-height: 14px;
+  background: var(--gris); color: #000;
+  border: 1px solid; border-color: var(--blanc) var(--ombre-fonce) var(--ombre-fonce) var(--blanc);
+  cursor: pointer;
+}
+.controles-fenetre button:active { border-color: var(--ombre-fonce) var(--blanc) var(--blanc) var(--ombre-fonce); }
+.controles-fenetre button.fermer { margin-left: 2px; }
+.controles-fenetre button.fermer:hover { background: #e04343; color: #fff; }
+body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--ombre-fonce) var(--ombre-fonce) var(--gris-clair); }

@@ -103,7 +103,15 @@ function ouvrirDossier(dossierId) {
     // Rattachée au tableau de suivi : elle reste au-dessus de lui.
     parent: suivi,
     query: { id: dossierId },
+    // Pas de cadre Windows : la page dessine sa propre barre de titre (style ancien Windows).
+    frame: false,
+    minWidth: 760,
+    minHeight: 480,
   });
+  // Tout un peu plus petit, pour garder la disposition sans plein écran.
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(0.88));
+  win.on('maximize', () => win.webContents.send('fenetre:etat', 'agrandie'));
+  win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
   fenetresDossier.set(dossierId, win);
   win.on('closed', () => fenetresDossier.delete(dossierId));
 }
@@ -210,6 +218,13 @@ app.whenReady().then(() => {
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
+  ipcMain.on('fenetre:controle', (e, commande) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return;
+    if (commande === 'reduire') win.minimize();
+    else if (commande === 'agrandir') { if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
+    else if (commande === 'fermer') win.close();
+  });
   // Dictée vocale hors ligne (reconnaissance vocale de Windows).
   ipcMain.handle('dictee:ecouter', (e, autres) => {
     const { QUESTIONS } = require('../shared/catalog');

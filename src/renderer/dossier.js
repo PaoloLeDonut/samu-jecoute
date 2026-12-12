@@ -40,6 +40,19 @@ function passerEnEdition(oui) {
   formulaire.remplir(leDossier(), { force: true });
 }
 
+// Barre de titre maison (fenêtre sans cadre) : réduire, agrandir, fermer.
+document.querySelector('.controles-fenetre').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fenetre]');
+  if (b) api.controleFenetre(b.dataset.fenetre);
+});
+document.querySelector('.barre-titre-xp').addEventListener('dblclick', (e) => {
+  if (!e.target.closest('.controles-fenetre')) api.controleFenetre('agrandir');
+});
+api.onFenetre((etatFenetre) => {
+  const b = document.querySelector('[data-fenetre="agrandir"]');
+  b.textContent = etatFenetre === 'agrandie' ? '❐' : '□';
+  b.title = etatFenetre === 'agrandie' ? 'Restaurer' : 'Agrandir';
+});
 $('btn-modifier').addEventListener('click', () => passerEnEdition(true));
 $('btn-annuler').addEventListener('click', () => passerEnEdition(false));
 $('btn-enregistrer').addEventListener('click', () => {

@@ -8,10 +8,16 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="fenetre-dossier">
-  <header class="barre-titre">
+  <header class="barre-titre barre-titre-xp">
+    <span class="icone-titre">✚</span>
     <span id="titre-dossier">Dossier</span>
     <span class="effectifs" title="Opérateurs connectés"></span>
     <span class="horloge" data-horloge></span>
+    <span class="controles-fenetre">
+      <button type="button" data-fenetre="reduire" title="Réduire">_</button>
+      <button type="button" data-fenetre="agrandir" title="Agrandir">□</button>
+      <button type="button" data-fenetre="fermer" class="fermer" title="Fermer">✕</button>
+    </span>
   </header>
 
   <div class="barre-outils barre-dossier">
