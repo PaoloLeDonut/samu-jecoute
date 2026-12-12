@@ -40,6 +40,7 @@ const SCENARIOS = [
   ...require('./familles/lieux-publics-2'),
   ...require('./familles/insolites'),
   ...require('./familles/insolites-2'),
+  ...require('./familles/nouveaux'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.

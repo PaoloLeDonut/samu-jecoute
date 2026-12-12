@@ -179,6 +179,8 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
   if (/^PSY0[1345]$/.test(code) && !grave) return 'PSY';
   if (code === 'DOUL04') return 'OPHTALMO';
   if (code === 'TRAU09' && /\bmain|doigt|pouce|phalange/.test(b) && !/bras|jambe|avant-bras|cuisse|pied/.test(b)) return 'MAIN';
+  // Grossesse adressée à la maternité par l'équipe (perte des eaux, bébé qui bouge moins…).
+  if (/maternite/.test(b) && (/^OBS/.test(code) || /enceinte|\bsa\b/.test(b))) return 'MATER';
   if (!grave && !['P0', 'P1'].includes(priorite)) return null;
   if (code === 'CIRC01') return 'BRULES';
   if (code === 'TOX02') return 'CAISSON';
