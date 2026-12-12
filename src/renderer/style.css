@@ -1059,3 +1059,6 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .bilan.bilan-resume.flash:hover { background: #ffe2e2; }
 .bilan.bilan-resume .lien-dossier { margin-left: auto; }
 .ligne-connexion select { flex: 1; font: inherit; }
+/* Recherche de dossier (fenêtre 2) */
+.recherche-dossier { margin-left: auto; display: flex; align-items: center; gap: 3px; padding: 0 3px 2px; font-size: 11px; }
+.recherche-dossier input { width: 230px; font: inherit; padding: 1px 4px; }

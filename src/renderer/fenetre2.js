@@ -92,6 +92,29 @@ const COLONNES_ONGLET = {
   autres: ['Raccroché à', ''],
 };
 
+// Recherche de dossier : n° (les derniers chiffres suffisent), adresse,
+// commune, moyen engagé (même libéré), patient, appelant.
+const sansAccents = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function dossierCorrespond(d, recherche) {
+  const q = sansAccents(recherche).trim();
+  if (!q) return true;
+  const chiffres = q.replace(/[^0-9]/g, '');
+  if (chiffres && chiffres.length === q.replace(/[\s-]/g, '').length) {
+    // « 0024 » ou « 24 » : numéro d'ordre du jour (après le tiret) ; un
+    // numéro complet (date comprise) est comparé en entier.
+    const [jour, ordre = ''] = String(d.numero || '').split('-');
+    if (chiffres.length <= ordre.length) return ordre.endsWith(chiffres);
+    return `${jour}${ordre}`.replace(/[^0-9]/g, '').endsWith(chiffres);
+  }
+  const c = d.circonstances || {};
+  const texte = sansAccents([d.numero, c.adresse, c.commune, d.localisation && d.localisation.libelle,
+    ...(d.moyens || []).map((m) => m.nom), d.patient && d.patient.nom, d.patient && d.patient.prenom,
+    d.appelant && d.appelant.nom, d.appelant && d.appelant.telephone, d.regulation && d.regulation.motif].join(' | '));
+  return q.split(/\s+/).every((mot) => texte.includes(mot));
+}
+const LIBELLES_ETAT = { actif: 'Actif', attente_rm: 'En attente RM', termine: 'Terminé', autres: 'Autres' };
+document.getElementById('recherche-dossier').addEventListener('input', () => { if (dernierEtat) rendu(dernierEtat); });
+
 function rendu(etat) {
   dernierEtat = etat;
   if (!carte) carte = creerCarte($('carte'), { onDossier: (id) => api.ouvrirDossier(id) });
@@ -115,13 +138,17 @@ function rendu(etat) {
     o.querySelector('span').textContent = `(${parStatut[o.dataset.onglet].length})`;
   });
 
-  const colonnes = [...COLONNES_COMMUNES, ...COLONNES_ONGLET[ongletActif]];
+  const recherche = $('recherche-dossier').value.trim();
+  const colonnes = [...COLONNES_COMMUNES, ...(recherche ? ['État', ''] : COLONNES_ONGLET[ongletActif])];
   majHTML($('dossiers-entete'), `<tr>${colonnes.map((c) => `<th>${c}</th>`).join('')}</tr>`);
 
   const tri = ['termine', 'autres'].includes(ongletActif)
     ? (a, b) => b.termineA - a.termineA
     : (a, b) => b.creeA - a.creeA;
-  const dossiers = parStatut[ongletActif].slice().sort(tri);
+  // Une recherche porte sur tous les dossiers, quel que soit l'onglet.
+  const dossiers = recherche
+    ? etat.dossiers.filter((d) => dossierCorrespond(d, recherche)).sort((a, b) => b.creeA - a.creeA)
+    : parStatut[ongletActif].slice().sort(tri);
 
   majHTML($('dossiers'), dossiers.length
     ? dossiers.map((d) => {
@@ -141,7 +168,10 @@ function rendu(etat) {
         }).join(', ');
 
       let specifiques;
-      if (ongletActif === 'actif') {
+      const cleEtat = d.statut === 'termine' && d.classe === 'autres' ? 'autres' : d.statut;
+      if (recherche) {
+        specifiques = `<td>${enLigne ? '<b>EN LIGNE</b>' : echapper(LIBELLES_ETAT[cleEtat] || d.statut)}</td><td></td>`;
+      } else if (ongletActif === 'actif') {
         specifiques = `<td>${enLigne ? '<b>EN LIGNE</b>' : 'En cours'}</td>
           <td class="cellule-action"><button class="btn btn-petit" data-cloturer="${d.id}" ${enLigne ? 'disabled title="Appel en cours"' : ''}>Clôturer</button></td>`;
       } else if (ongletActif === 'attente_rm') {
@@ -172,7 +202,7 @@ function rendu(etat) {
         ${specifiques}
       </tr>`;
     }).join('')
-    : `<tr><td colspan="${colonnes.length}" class="vide">Aucun dossier.</td></tr>`);
+    : `<tr><td colspan="${colonnes.length}" class="vide">${recherche ? `Aucun dossier ne correspond à « ${echapper(recherche)} ».` : "Aucun dossier."}</td></tr>`);
 
   // ---- Bilans ----
   const ouverts = etat.dossiers.filter((d) => d.statut !== 'termine').sort((a, b) => a.creeA - b.creeA);
