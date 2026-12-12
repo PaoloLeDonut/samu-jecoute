@@ -2535,3 +2535,24 @@ test('Évacuer par autre moyen : l\'hélico choisi est engagé, prend le patient
   assert.ok(dossier.journal.some((j) => /pris en charge par/.test(j.texte)));
   assert.ok(!dossier.orientationsEnAttente);
 });
+
+test('Bilan d\'une VLSM repris par un SMUR engagé ensuite : marqué en suspens, la VLSM attend le bilan médical', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  const proche = (type) => engine.state.vehicules.filter((x) => x.type === type && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  const vlsm = proche('VLSM');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlsm.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  for (let i = 0; i < 400 && !dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlsm.id); i++) avancer(5000);
+  const bilan = dossier.bilans.find((b) => b.type === 'complet' && b.vehiculeId === vlsm.id);
+  assert.ok(bilan && !bilan.traite);
+  const vlm = proche('VLM');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlm.id, dossierId: dossier.id });
+  assert.ok(bilan.traite && bilan.suspendu, 'bilan de la VLSM en suspens');
+  assert.match(bilan.suite, new RegExp(vlm.nom));
+  assert.strictEqual(vlsm.statut, 'sur_place');
+  for (let i = 0; i < 600 && !dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlm.id); i++) avancer(5000);
+  assert.ok(dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlm.id), 'le SMUR passe son bilan');
+});

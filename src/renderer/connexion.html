@@ -3,29 +3,32 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
-  <title>REGUL15 - Connexion</title>
+  <title>SAMU, j'écoute</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="connexion">
+<body class="connexion hrp">
   <header class="barre-titre">
-    <span class="operateur">REGUL15 — Identification</span>
+    <span class="operateur">PARS 15 — Identification</span>
     <span class="horloge" data-horloge></span>
   </header>
-  <div id="accueil" class="panneau cadre-connexion cadre-accueil">
-    <div class="logo-connexion">SAMU 34 — Centre 15</div>
-    <div class="boutons-accueil" id="menu-accueil">
-      <button type="button" id="nouvelle-partie" class="btn btn-vert btn-accueil">Nouvelle partie</button>
-      <button type="button" id="voir-sauvegardes" class="btn btn-accueil">Sauvegardes</button>
+  <!-- Accueil (hors jeu) : page moderne, avant d'entrer dans le logiciel du CRRA. -->
+  <main id="accueil" class="accueil-hrp">
+    <img src="img/logo.svg" class="logo-accueil" alt="SAMU, j'écoute">
+    <p class="sous-titre-accueil">Simulateur de régulation médicale</p>
+    <div class="menu-accueil" id="menu-accueil">
+      <button type="button" id="nouvelle-partie" class="bouton-hrp principal">Nouvelle partie</button>
+      <button type="button" id="voir-sauvegardes" class="bouton-hrp">Sauvegardes</button>
     </div>
-    <fieldset id="liste-sauvegardes" hidden>
-      <legend>Parties sauvegardées</legend>
+    <section id="liste-sauvegardes" class="sauvegardes-hrp" hidden>
+      <h2>Parties sauvegardées</h2>
       <div id="emplacements"></div>
-      <p class="aide-connexion">La partie reprise est sauvegardée automatiquement dans son emplacement toutes les 2 minutes et en quittant. En cours de partie : menu « Session hôte » → Sauvegarder.</p>
-      <div class="boutons-connexion"><button type="button" id="retour-accueil" class="btn">◀ Retour</button></div>
-    </fieldset>
-  </div>
+      <p class="aide-hrp">La partie reprise est sauvegardée automatiquement dans son emplacement toutes les 2 minutes et en quittant. En cours de partie : menu « Session hôte » → Sauvegarder.</p>
+      <button type="button" id="retour-accueil" class="bouton-hrp lien">← Retour</button>
+    </section>
+    <footer class="pied-accueil" id="version-accueil"></footer>
+  </main>
   <form id="form" class="panneau cadre-connexion" autocomplete="off" hidden>
-    <div class="logo-connexion">SAMU 34 — Centre 15</div>
+    <div class="logo-connexion">PARS 15<small>Paolo's Advanced Regulation Solution — CRRA 34</small></div>
     <div id="bandeau-reprise" class="bandeau-reprise" hidden></div>
     <fieldset>
       <legend>Opérateur</legend>

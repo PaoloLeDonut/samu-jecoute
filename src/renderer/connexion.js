@@ -66,6 +66,9 @@ function afficherFormulaire(sauvegarde) {
   reprise = sauvegarde ? sauvegarde.n : null;
   $('accueil').hidden = true;
   $('form').hidden = false;
+  // On entre dans le logiciel du CRRA (thème du jeu).
+  document.body.classList.remove('hrp');
+  document.title = 'PARS 15 — Identification';
   const bandeau = $('bandeau-reprise');
   bandeau.hidden = !reprise;
   document.querySelector('[data-sauf-reprise]').hidden = !!reprise;
@@ -84,8 +87,11 @@ function afficherAccueil() {
   reprise = null;
   $('form').hidden = true;
   $('accueil').hidden = false;
+  document.body.classList.add('hrp');
+  document.title = 'SAMU, j\'écoute';
   $('menu-accueil').hidden = false;
   $('liste-sauvegardes').hidden = true;
+  $('accueil').classList.remove('liste');
 }
 
 const deuxChiffres = (n) => String(n).padStart(2, '0');
@@ -103,17 +109,18 @@ function resumeSauvegarde(s) {
 let emplacements = [];
 function afficherSauvegardes(liste) {
   emplacements = liste;
-  $('emplacements').innerHTML = liste.map((s) => `<div class="emplacement${s.vide ? ' vide' : ''}">
-    <b>Emplacement ${s.n}</b>
-    <span class="resume-emplacement">${s.vide ? 'vide' : `${echapper(resumeSauvegarde(s))}<br><i>enregistrée le ${dateCourte(s.enregistreeA)}</i>`}</span>
-    ${s.vide ? '' : `<button type="button" class="btn btn-vert btn-petit" data-reprendre="${s.n}">Reprendre</button>
-    <button type="button" class="btn btn-petit" data-effacer="${s.n}">Effacer</button>`}</div>`).join('');
+  $('emplacements').innerHTML = liste.map((s) => `<div class="emplacement-hrp${s.vide ? ' vide' : ''}">
+    <div class="numero-emplacement">${s.n}</div>
+    <div class="resume-emplacement">${s.vide ? '<span class="vide-hrp">Emplacement vide</span>' : `<b>${echapper(resumeSauvegarde(s))}</b><small>Enregistrée le ${dateCourte(s.enregistreeA)}</small>`}</div>
+    ${s.vide ? '' : `<button type="button" class="bouton-hrp principal petit" data-reprendre="${s.n}">Reprendre</button>
+    <button type="button" class="bouton-hrp petit" data-effacer="${s.n}">Effacer</button>`}</div>`).join('');
 }
 
 $('nouvelle-partie').addEventListener('click', () => afficherFormulaire(null));
 $('voir-sauvegardes').addEventListener('click', async () => {
   $('menu-accueil').hidden = true;
   $('liste-sauvegardes').hidden = false;
+  $('accueil').classList.add('liste');
   afficherSauvegardes((await window.samu.listerSauvegardes()).liste);
 });
 $('retour-accueil').addEventListener('click', afficherAccueil);
@@ -127,6 +134,7 @@ $('emplacements').addEventListener('click', async (e) => {
   }
 });
 $('nouvelle-partie').focus();
+window.samu.connexionDefaut().then((i) => { if (i && i.version) $('version-accueil').textContent = `Version ${i.version}`; }).catch(() => {});
 
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();

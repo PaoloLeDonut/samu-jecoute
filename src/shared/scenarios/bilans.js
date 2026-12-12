@@ -352,7 +352,10 @@ function ranger(texte, { medical = false, sansSmur = false } = {}) {
     const gestes = cs.filter((c) => GESTE.test(c));
     const estDecision = (c) => DECISION.test(c) || DEMANDE_SMUR.test(c);
     const decision = cs.filter((c) => !GESTE.test(c) && estDecision(c));
-    const reste = cs.filter((c) => !GESTE.test(c) && !estDecision(c) && !CONSTANTE_CLAUSE.test(c));
+    // Une étiquette restée seule (« ECG : » dont le résultat est parti ailleurs) est retirée.
+    const reste = cs.filter((c) => !GESTE.test(c) && !estDecision(c) && !CONSTANTE_CLAUSE.test(c) && !/:\s*$/.test(c.trim())
+      // Le résultat de l'ECG a sa propre ligne (lu par le SMUR, ou à lire par le régulateur).
+      && !/^ECG\b/i.test(c.trim()));
     if (gestes.length) res.gestes.push(...gestes.map(majuscule));
     if (decision.length) res.decision.push(`${majuscule(decision.join(', '))}.`);
     if (reste.length) res.examen.push(`${majuscule(reste.join(', '))}.`);

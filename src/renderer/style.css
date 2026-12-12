@@ -862,6 +862,20 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .aide-modale { color: #555; font-size: 10px; }
 .boutons-modale { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 8px; }
 .erreur-cle .corps-modale { flex-direction: row; align-items: center; gap: 10px; min-height: 50px; }
+/* Petits bugs : fenêtres d'erreur (le fond laisse passer les clics « oraux »), gel, artefact */
+.fond-bug { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.fond-bug .fenetre-bug { pointer-events: auto; min-width: 340px; max-width: 460px; }
+.fenetre-bug .corps-modale { flex-direction: row; align-items: center; gap: 10px; min-height: 50px; }
+.fenetre-bug .champ-bug { margin-top: 4px; width: 200px; font: 12px var(--police); }
+.fenetre-bug .champ-bug.erreur { outline: 2px solid #c00000; }
+.attente-bug .fenetre-bug { cursor: wait; }
+.clignote-bug .titre-modale { animation: clignote-bug 0.12s steps(2) 4; }
+@keyframes clignote-bug { 50% { background: linear-gradient(90deg, #808080, #b0b0b0); } }
+body.gel-bug, body.gel-bug * { cursor: wait !important; }
+body.gel-bug-blanc > *:not(.fond-bug) { filter: brightness(1.35) saturate(0.4); transition: filter 0.6s; }
+.pas-de-reponse { font-weight: normal; margin-left: 6px; color: #fff; }
+.artefact-bug { position: fixed; z-index: 8000; pointer-events: none; background: #c0c0c0;
+  background-image: repeating-linear-gradient(0deg, rgba(0,0,0,0.06) 0 1px, transparent 1px 3px); }
 .icone-erreur { font-size: 26px; color: #c08000; }
 .icone-attente { font-size: 18px; }
 
@@ -1145,3 +1159,59 @@ body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--
 .champ-fiche select { font: 12px var(--police); width: 100%; min-width: 0; }
 .champ-fiche .total-glasgow { font-weight: bold; text-align: center; background: #fffbe0; }
 .evacuation-autre { border-top: 1px dotted #999; padding-top: 3px; margin-top: 3px; }
+
+/* Fiche patient dans sa propre fenêtre (patient.html) : en pleine fenêtre */
+body.fenetre-fiche { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.fenetre-fiche .modale-patient-fond { position: static; inset: auto; flex: 1; min-height: 0; background: none; display: flex; padding: 0; }
+.fenetre-fiche .modale-patient { position: static; transform: none; width: 100% !important; height: 100% !important; max-width: none; max-height: none;
+  margin: 0; box-shadow: none; border: 0; resize: none; display: flex; flex-direction: column; left: auto !important; top: auto !important; }
+.fenetre-fiche .modale-patient > .titre-modale { display: none; }
+.fenetre-fiche .modale-patient .corps-fiche { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+/* Bilans : non lus (à traiter) / en suspens (un moyen supérieur va passer le sien) */
+.bilan.bilan-resume.non-lu { border-left: 4px solid #c00000; font-weight: bold; }
+.bilan.bilan-resume.non-lu .entete-bilan b { color: #c00000; }
+.bilan.suspendu { opacity: 0.75; background: repeating-linear-gradient(135deg, #f3f1ea 0 8px, #e9e6dc 8px 16px); border-left: 4px solid #8a8a8a; font-style: italic; }
+/* Interphone : appel mis en attente */
+.interphone-bandeau { flex-wrap: wrap; max-width: 560px; }
+.interphone-bandeau.attente { background: #f3f1ea; border-color: #8a8a8a; }
+.interphone-bandeau.mis-en-attente { background: #e8e0ff; border-color: #6040a0; }
+.interphone-attente { flex-basis: 100%; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.interphone-attente-ligne { display: flex; align-items: center; gap: 6px; }
+.interphone-attente-ligne small { color: #666; }
+/* ---- Accueil hors jeu (HRP) : page moderne, blanche, avec le logo ---- */
+body.connexion.hrp { background: #fff; }
+body.hrp > .barre-titre { display: none; }
+.accueil-hrp { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 48px 40px 18px; overflow: auto;
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif; color: #1d2330; background: #fff; user-select: none; }
+.accueil-hrp[hidden] { display: none; }
+.logo-accueil { width: 340px; max-width: 86%; height: auto; transition: width 0.2s; }
+.accueil-hrp.liste { padding-top: 28px; }
+.accueil-hrp.liste .logo-accueil { width: 190px; }
+.accueil-hrp.liste .sous-titre-accueil { margin-bottom: 20px; }
+.sous-titre-accueil { margin: 10px 0 34px; color: #6b7280; font-size: 14px; letter-spacing: 0.2px; }
+.menu-accueil { display: flex; flex-direction: column; gap: 12px; width: 280px; }
+.menu-accueil[hidden] { display: none; }
+.bouton-hrp { font: 600 14px 'Segoe UI', system-ui, Arial, sans-serif; padding: 12px 18px; border-radius: 10px; cursor: pointer;
+  border: 1px solid #d5d9e2; background: #fff; color: #16327c; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.bouton-hrp:hover { background: #f3f5fa; border-color: #b9c1d3; }
+.bouton-hrp:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(22, 50, 124, 0.25); }
+.bouton-hrp.principal { background: #16327c; border-color: #16327c; color: #fff; }
+.bouton-hrp.principal:hover { background: #1d3f99; }
+.bouton-hrp.petit { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+.bouton-hrp.lien { border: 0; background: none; padding: 6px 0; align-self: flex-start; color: #4b5563; }
+.bouton-hrp.lien:hover { color: #16327c; background: none; }
+.sauvegardes-hrp { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 10px; }
+.sauvegardes-hrp[hidden] { display: none; }
+.sauvegardes-hrp h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.emplacement-hrp { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #e3e6ee; border-radius: 12px; background: #fafbfd; }
+.emplacement-hrp.vide { background: #fff; border-style: dashed; }
+.numero-emplacement { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #e8ecf6; color: #16327c; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; }
+.emplacement-hrp .resume-emplacement { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 12px; user-select: text; }
+.emplacement-hrp .resume-emplacement b { font-weight: 600; }
+.emplacement-hrp small { color: #6b7280; }
+.vide-hrp { color: #9ca3af; }
+.aide-hrp { margin: 4px 0 0; font-size: 11px; color: #6b7280; line-height: 1.4; }
+.pied-accueil { margin-top: auto; padding-top: 20px; font-size: 11px; color: #9ca3af; }
+/* Bannière du logiciel PARS 15 (écran d'identification, dans le jeu) */
+.logo-connexion small { display: block; font-size: 10px; font-weight: normal; color: #555; letter-spacing: 0.3px; margin-top: 2px; }

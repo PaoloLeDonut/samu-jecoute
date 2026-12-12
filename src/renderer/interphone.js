@@ -12,8 +12,13 @@
   const SONNERIE_MAX_MS = 30000;
 
   let etatJeu = null;
-  // Communication : { pair, role: 'appelant' | 'appele', phase: 'sonne' | 'en_ligne', pc, micro, audio, minuteur, ice: [] }
+  // Communication : { pair, role: 'appelant' | 'appele', phase: 'sonne' | 'attente' | 'en_ligne', pc, micro, audio, minuteur, ice: [] }
+  // (phase « attente » : côté appelant, notre appel a été mis en attente par le collègue.)
   let com = null;
+  // Appels reçus mis en attente (par nous) : [{ pair, depuis }]. Ils ne sonnent plus ;
+  // l'appelant entend le prédécroché en boucle jusqu'à ce qu'on le reprenne.
+  const attente = [];
+  const ATTENTE_MAX_MS = 10 * 60000;
 
   // ---- Interface --------------------------------------------------------------------------
 
@@ -57,23 +62,51 @@
       </div>`).join('') : '<div class="interphone-vide">Aucun autre poste connecté.</div>'}`;
   }
 
+  /** Liste d'attente : les collègues qu'on a mis en attente, à reprendre un par un. */
+  function htmlAttente() {
+    if (!attente.length) return '';
+    return `<div class="interphone-attente"><b>En attente (${attente.length}) :</b>
+      ${attente.map((a) => `<span class="interphone-attente-ligne">${echapper(nomDe(a.pair))}
+        <small>depuis ${new Date(a.depuis).toLocaleTimeString('fr-FR')}</small>
+        <button type="button" class="btn btn-petit btn-vert" data-ip="reprendre" data-cible="${a.pair}" ${com ? 'disabled title="Terminez d\'abord la communication en cours"' : ''}>Reprendre</button>
+        <button type="button" class="btn btn-petit btn-rouge" data-ip="rejeter" data-cible="${a.pair}" title="Raccrocher sans prendre l'appel">✕</button></span>`).join('')}</div>`;
+  }
+
+  let dernierBandeau = '';
+  /** Ne refait le bandeau que s'il a changé (un clic en cours n'est pas perdu). */
+  function poser(html) {
+    if (html === dernierBandeau && bandeau.innerHTML) return;
+    dernierBandeau = html;
+    bandeau.innerHTML = html;
+  }
+
   function majBandeau() {
-    if (!com) { bandeau.hidden = true; return; }
+    if (!com && !attente.length) { bandeau.hidden = true; return; }
     bandeau.hidden = false;
+    if (!com) {
+      bandeau.className = 'interphone-bandeau attente';
+      poser(htmlAttente());
+      return;
+    }
     const nom = echapper(nomDe(com.pair));
     if (com.phase === 'sonne' && com.role === 'appele') {
       bandeau.className = 'interphone-bandeau sonne';
-      bandeau.innerHTML = `<div class="interphone-appel">☎ <b>${nom}</b> vous appelle à l'interphone</div>
+      poser(`<div class="interphone-appel">☎ <b>${nom}</b> vous appelle à l'interphone</div>
         <button type="button" class="btn btn-vert" data-ip="decrocher">Décrocher</button>
-        <button type="button" class="btn btn-rouge" data-ip="refuser">Refuser</button>`;
+        <button type="button" class="btn" data-ip="attente" title="Arrête la sonnerie : le collègue entend le prédécroché jusqu'à ce que vous le repreniez">Mettre en attente</button>
+        <button type="button" class="btn btn-rouge" data-ip="refuser">Refuser</button>${htmlAttente()}`);
+    } else if (com.phase === 'attente') {
+      bandeau.className = 'interphone-bandeau mis-en-attente';
+      poser(`<div class="interphone-appel">☎ <b>APPEL MIS EN ATTENTE</b> par ${nom}… patientez</div>
+        <button type="button" class="btn btn-rouge" data-ip="raccrocher">Raccrocher</button>`);
     } else if (com.phase === 'sonne') {
       bandeau.className = 'interphone-bandeau';
-      bandeau.innerHTML = `<div class="interphone-appel">☎ Appel de <b>${nom}</b>… ça sonne</div>
-        <button type="button" class="btn btn-rouge" data-ip="raccrocher">Raccrocher</button>`;
+      poser(`<div class="interphone-appel">☎ Appel de <b>${nom}</b>… ça sonne</div>
+        <button type="button" class="btn btn-rouge" data-ip="raccrocher">Raccrocher</button>`);
     } else {
       bandeau.className = 'interphone-bandeau en-ligne';
-      bandeau.innerHTML = `<div class="interphone-appel">☎ En ligne avec <b>${nom}</b>${com.sansMicro ? ' <i>(pas de micro : vous écoutez seulement)</i>' : ''}</div>
-        <button type="button" class="btn btn-rouge" data-ip="raccrocher">Raccrocher</button>`;
+      poser(`<div class="interphone-appel">☎ En ligne avec <b>${nom}</b>${com.sansMicro ? ' <i>(pas de micro : vous écoutez seulement)</i>' : ''}</div>
+        <button type="button" class="btn btn-rouge" data-ip="raccrocher">Raccrocher</button>${htmlAttente()}`);
     }
   }
 
@@ -129,7 +162,21 @@
     motif();
     boucleSon = setInterval(motif, type === 'sonnerie' ? 2500 : 5000);
   }
-  function arreterTonalite() { clearInterval(boucleSon); boucleSon = null; }
+  function arreterTonalite() { clearInterval(boucleSon); boucleSon = null; arreterPredecroche(); }
+
+  /** Appel mis en attente par le collègue : prédécroché en boucle. */
+  let predecroche = null;
+  function jouerPredecroche() {
+    if (!predecroche) {
+      predecroche = new Audio('sons/predecroche.ogg');
+      predecroche.loop = true;
+      predecroche.volume = 0.6;
+    }
+    if (predecroche.paused) predecroche.play().catch(() => {});
+  }
+  function arreterPredecroche() {
+    if (predecroche && !predecroche.paused) { predecroche.pause(); predecroche.currentTime = 0; }
+  }
 
   /** Petit « clic » de combiné décroché / raccroché. */
   function clic() {
@@ -246,6 +293,48 @@
     majBandeau();
   }
 
+  /** Appel qui sonne chez nous : on le met en attente (la sonnerie s'arrête). */
+  function mettreEnAttente() {
+    if (!com || com.role !== 'appele' || com.phase !== 'sonne') return;
+    const pair = com.pair;
+    clearTimeout(com.minuteur);
+    arreterTonalite();
+    com = null;
+    ajouterAttente(pair);
+  }
+
+  function ajouterAttente(pair) {
+    if (attente.some((a) => a.pair === pair)) return;
+    const a = { pair, depuis: Date.now() };
+    // Au bout d'un long moment, l'appel en attente est abandonné.
+    a.minuteur = setTimeout(() => retirerAttente(pair, true), ATTENTE_MAX_MS);
+    attente.push(a);
+    api.interphone(pair, { type: 'attente' });
+    majBandeau();
+    majPanneau();
+  }
+
+  function retirerAttente(pair, prevenir) {
+    const i = attente.findIndex((a) => a.pair === pair);
+    if (i < 0) return false;
+    clearTimeout(attente[i].minuteur);
+    attente.splice(i, 1);
+    if (prevenir) api.interphone(pair, { type: 'raccroche' });
+    majBandeau();
+    return true;
+  }
+
+  /** Reprend un collègue mis en attente : on est en ligne avec lui. */
+  async function reprendre(pair) {
+    if (com || !retirerAttente(pair, false)) return;
+    com = { pair, role: 'appele', phase: 'en_ligne', ice: [] };
+    clic();
+    majBandeau();
+    await preparerAudio();
+    if (com) api.interphone(com.pair, { type: 'decroche' });
+    majBandeau();
+  }
+
   function terminer(prevenir) {
     if (!com) return;
     const c = com;
@@ -263,8 +352,19 @@
 
   async function recevoir(de, d) {
     if (!d || typeof d.type !== 'string') return;
+    // L'appelant qu'on avait mis en attente a raccroché.
+    if (d.type === 'raccroche' && attente.some((a) => a.pair === de)) {
+      retirerAttente(de, false);
+      info(`Interphone : ${nomDe(de)} a raccroché pendant l'attente.`);
+      return;
+    }
     if (d.type === 'sonner') {
-      if (com) { api.interphone(de, { type: 'occupe' }); return; }
+      if (attente.some((a) => a.pair === de)) return;
+      // Déjà en ligne : le nouvel appel part directement en attente (pas de sonnerie).
+      if (com) {
+        if (com.phase === 'en_ligne' || com.role === 'appele') { ajouterAttente(de); info(`Interphone : ${nomDe(de)} vous appelle — mis en attente.`); } else api.interphone(de, { type: 'occupe' });
+        return;
+      }
       com = { pair: de, role: 'appele', phase: 'sonne', ice: [] };
       jouerTonalite('sonnerie');
       com.minuteur = setTimeout(() => terminer(false), SONNERIE_MAX_MS + 2000);
@@ -273,6 +373,16 @@
     }
     if (!com || com.pair !== de) return;
     switch (d.type) {
+      case 'attente':
+        // Le collègue nous a mis en attente : prédécroché, plus de délai de sonnerie court.
+        if (com.role !== 'appelant') return;
+        clearTimeout(com.minuteur);
+        arreterTonalite();
+        com.phase = 'attente';
+        jouerPredecroche();
+        com.minuteur = setTimeout(() => { info(`Interphone : ${nomDe(de)} ne vous a pas repris.`); terminer(true); }, ATTENTE_MAX_MS + 5000);
+        majBandeau();
+        break;
       case 'decroche': {
         if (com.role !== 'appelant') return;
         clearTimeout(com.minuteur);
@@ -333,6 +443,9 @@
     else if (a === 'appeler') appeler(b.dataset.cible);
     else if (a === 'decrocher') decrocher();
     else if (a === 'refuser') { if (com) api.interphone(com.pair, { type: 'refus' }); terminer(false); }
+    else if (a === 'attente') mettreEnAttente();
+    else if (a === 'reprendre') reprendre(b.dataset.cible);
+    else if (a === 'rejeter') retirerAttente(b.dataset.cible, true);
     else if (a === 'raccrocher') terminer(true);
   };
   panneau.addEventListener('click', actions);
@@ -350,11 +463,13 @@
       info('Interphone : votre correspondant s\'est déconnecté.');
       terminer(false);
     }
-    if (com) majBandeau();
+    // Un collègue en attente s'est déconnecté.
+    for (const a of attente.slice()) if (!(e.operateurs[a.pair] && e.operateurs[a.pair].connecte)) retirerAttente(a.pair, false);
+    if (com || attente.length) majBandeau();
   };
   api.onEtat((e) => majEtat(e));
   api.getEtat().then(majEtat).catch(() => {});
-  window.addEventListener('beforeunload', () => terminer(true));
+  window.addEventListener('beforeunload', () => { terminer(true); attente.slice().forEach((a) => retirerAttente(a.pair, true)); });
 
   /** Octets audio reçus (diagnostic). */
   async function octetsRecus() {
@@ -365,7 +480,8 @@
   }
 
   window.INTERPHONE = {
-    appeler, decrocher, raccrocher: () => terminer(true), octetsRecus,
+    appeler, decrocher, raccrocher: () => terminer(true), octetsRecus, mettreEnAttente, reprendre,
+    attente: () => attente.map((a) => a.pair),
     etat: () => com && { pair: com.pair, role: com.role, phase: com.phase, sansMicro: !!com.sansMicro, connexion: com.pc ? com.pc.connectionState : null },
   };
 })();

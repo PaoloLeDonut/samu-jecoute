@@ -29,6 +29,10 @@ app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 //   - 'logiciel' : sans accélération, si l'écran se brouille (restes
 //     d'anciennes images superposés avec certains pilotes).
 const MODES_AFFICHAGE = ['gpu', 'integre', 'logiciel'];
+// Le jeu s'appelle « SAMU, j'écoute » ; ses données (sauvegardes, réglages)
+// restent dans le dossier d'origine, du temps où il s'appelait « SAMU Centre 15 ».
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'SAMU Centre 15'));
+
 const fichierAffichage = () => path.join(app.getPath('userData'), 'affichage.json');
 function lireAffichage() {
   try {
@@ -47,6 +51,7 @@ let infos = null; // mode de jeu, pour la barre de titre
 let fenetreConnexion = null;
 const principales = []; // fenêtres 1 et 2
 const fenetresDossier = new Map(); // dossierId → fenêtre
+const fenetresFiche = new Map(); // « dossierId|patient » → fenêtre BILAN / DÉCISION MÉDICALE
 const dossierSauvegardes = () => path.join(app.getPath('userData'), 'sauvegardes');
 let emplacementCourant = null; // emplacement de sauvegarde de la partie en cours (sauvegarde auto)
 const SAUVEGARDE_AUTO_MS = 2 * 60 * 1000;
@@ -78,6 +83,8 @@ function sauvegarder(n) {
   return { ok: true, emplacement: emplacementCourant, liste: sauvegardes.lister(dossierSauvegardes()) };
 }
 
+const ICONE = path.join(__dirname, '..', 'renderer', 'img', process.platform === 'win32' ? 'icone.ico' : 'icone.png');
+
 function creerFenetre(fichier, titre, bounds, options = {}) {
   const win = new BrowserWindow({
     ...bounds,
@@ -85,6 +92,8 @@ function creerFenetre(fichier, titre, bounds, options = {}) {
     minHeight: 600,
     backgroundColor: '#d4d0c8',
     title: titre,
+    // Icône du jeu (fenêtres et barre des tâches).
+    icon: ICONE,
     autoHideMenuBar: true,
     ...options,
     webPreferences: {
@@ -125,7 +134,7 @@ function ouvrirDossier(dossierId) {
   const suivi = principales[0];
   const zone = screen.getDisplayMatching(suivi.getBounds()).workArea;
   const decalage = 30 * (fenetresDossier.size % 6);
-  const win = creerFenetre('dossier.html', 'REGUL15 - Dossier', {
+  const win = creerFenetre('dossier.html', 'PARS 15 - Dossier', {
     x: zone.x + 80 + decalage,
     y: zone.y + 60 + decalage,
     width: Math.min(1200, zone.width - 100),
@@ -145,6 +154,49 @@ function ouvrirDossier(dossierId) {
   win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
   fenetresDossier.set(dossierId, win);
   win.on('closed', () => fenetresDossier.delete(dossierId));
+}
+
+/**
+ * Fiche patient (BILAN / DÉCISION MÉDICALE) : une vraie fenêtre, comme celle
+ * d'un dossier, ouverte sur l'écran de la fenêtre qui la demande.
+ */
+function ouvrirFiche(source, dossierId, vid, vue) {
+  const etat = session && session.getEtat();
+  if (!etat || !etat.dossiers.some((d) => d.id === dossierId)) return;
+  const patient = /^V\d{1,2}$/.test(String(vid)) ? vid : 'V1';
+  const vueOk = vue === 'decision' ? 'decision' : 'bilan';
+  const cle = `${dossierId}|${patient}`;
+  const existante = fenetresFiche.get(cle);
+  if (existante && !existante.isDestroyed()) {
+    if (existante.isMinimized()) existante.restore();
+    existante.webContents.send('fiche:vue', vueOk);
+    existante.focus();
+    return;
+  }
+  // Rattachée à la fenêtre principale d'où elle vient : elle reste au-dessus d'elle.
+  let parent = source && !source.isDestroyed() ? source : principales[0];
+  while (parent && parent.getParentWindow()) parent = parent.getParentWindow();
+  if (!parent || !principales.includes(parent)) parent = principales[0];
+  const zone = screen.getDisplayMatching((source || parent).getBounds()).workArea;
+  const largeur = Math.min(940, zone.width - 60);
+  const hauteur = Math.min(820, zone.height - 40);
+  const decalage = 26 * (fenetresFiche.size % 6);
+  const win = creerFenetre('patient.html', 'PARS 15 - Fiche patient', {
+    x: zone.x + Math.round((zone.width - largeur) / 2) + decalage,
+    y: zone.y + Math.round((zone.height - hauteur) / 2) + decalage,
+    width: largeur,
+    height: hauteur,
+  }, {
+    parent,
+    query: { id: dossierId, patient, vue: vueOk },
+    frame: false,
+    minWidth: 620,
+    minHeight: 420,
+  });
+  win.on('maximize', () => win.webContents.send('fenetre:etat', 'agrandie'));
+  win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
+  fenetresFiche.set(cle, win);
+  win.on('closed', () => fenetresFiche.delete(cle));
 }
 
 function positions() {
@@ -193,7 +245,7 @@ async function demarrer(choix) {
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('jeu:reseau', r);
       });
       session.on('deconnecte', () => {
-        dialog.showMessageBoxSync({ type: 'warning', title: 'REGUL15', message: 'La connexion au serveur de jeu a été perdue et n\'a pas pu être rétablie.' });
+        dialog.showMessageBoxSync({ type: 'warning', title: 'SAMU, j\'écoute', message: 'La connexion au serveur de jeu a été perdue et n\'a pas pu être rétablie.' });
         app.quit();
       });
       infos = { mode: 'rejoindre', adresse: choix.adresse };
@@ -243,8 +295,8 @@ async function demarrer(choix) {
 
 function ouvrirFenetresJeu() {
   const [pos1, pos2] = positions();
-  creerPrincipale('fenetre2.html', 'REGUL15 - Tableau de suivi', pos2);
-  const f1 = creerPrincipale('fenetre1.html', 'REGUL15 - Module de régulation', pos1);
+  creerPrincipale('fenetre2.html', 'PARS 15 - Tableau de suivi', pos2);
+  const f1 = creerPrincipale('fenetre1.html', 'PARS 15 - Module de régulation', pos1);
   f1.focus();
 }
 
@@ -257,6 +309,7 @@ app.whenReady().then(() => {
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
+  ipcMain.on('fenetre:fiche', (e, dossierId, vid, vue) => ouvrirFiche(BrowserWindow.fromWebContents(e.sender), dossierId, vid, vue));
   ipcMain.handle('sauvegarde:liste', () => ({ liste: sauvegardes.lister(dossierSauvegardes()), emplacement: emplacementCourant }));
   ipcMain.handle('sauvegarde:enregistrer', (_e, n) => sauvegarder(n));
   ipcMain.handle('sauvegarde:supprimer', (_e, n) => {
@@ -280,7 +333,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('dictee:annuler', () => dictee.annuler());
   ipcMain.handle('connexion:demarrer', (_e, choix) => demarrer(choix || {}));
-  ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales(), affichage: modeAffichage }));
+  ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales(), affichage: modeAffichage, version: app.getVersion() }));
   // Nouveau mode d'affichage : enregistré, puis le jeu redémarre pour l'appliquer.
   ipcMain.handle('affichage:changer', (_e, mode) => {
     if (!MODES_AFFICHAGE.includes(mode) || mode === modeAffichage) return false;
@@ -291,7 +344,7 @@ app.whenReady().then(() => {
     return true;
   });
 
-  fenetreConnexion = creerFenetre('connexion.html', 'REGUL15 - Connexion', { width: 520, height: 640 }, {
+  fenetreConnexion = creerFenetre('connexion.html', 'SAMU, j\'écoute', { width: 520, height: 640 }, {
     minWidth: 520, minHeight: 600, resizable: false,
   });
   fenetreConnexion.on('closed', () => {

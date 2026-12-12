@@ -23,7 +23,7 @@ async function main() {
     port, motDePasse, journal: (t) => console.log(`[${heure()}] ${t}`),
   });
   engine.start();
-  console.log(`Serveur SAMU Centre 15 démarré sur le port ${serveur.port}${motDePasse ? ' (mot de passe exigé)' : ''}.`);
+  console.log(`Serveur SAMU, j'écoute démarré sur le port ${serveur.port}${motDePasse ? ' (mot de passe exigé)' : ''}.`);
   for (const ip of adressesLocales()) console.log(`  Les joueurs se connectent à : ${ip}:${serveur.port}`);
   process.on('SIGINT', async () => {
     console.log('Arrêt du serveur…');

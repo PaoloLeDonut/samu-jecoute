@@ -32,6 +32,14 @@ contextBridge.exposeInMainWorld('samu', {
   chercherAdresses: (texte, options) => ipcRenderer.invoke('geo:adresses', texte, options),
   /** Ouvre (ou met au premier plan) la fenêtre d'un dossier. */
   ouvrirDossier: (dossierId) => ipcRenderer.send('fenetre:dossier', dossierId),
+  /** Ouvre (ou met au premier plan) la fenêtre BILAN / DÉCISION MÉDICALE d'un patient. */
+  ouvrirFiche: (dossierId, vid, vue) => ipcRenderer.send('fenetre:fiche', dossierId, vid, vue),
+  /** Fenêtre fiche déjà ouverte : cb('bilan' | 'decision') quand on redemande un onglet. */
+  onFicheVue: (cb) => {
+    const h = (_e, vue) => cb(vue);
+    ipcRenderer.on('fiche:vue', h);
+    return () => ipcRenderer.removeListener('fiche:vue', h);
+  },
   /** Barre de titre maison : 'reduire', 'agrandir' (bascule) ou 'fermer' la fenêtre. */
   controleFenetre: (commande) => ipcRenderer.send('fenetre:controle', commande),
   /** Appelle cb('agrandie' | 'normale') quand la fenêtre change de taille. */

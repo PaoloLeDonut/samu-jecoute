@@ -120,7 +120,7 @@ function rendu(nouvelEtat) {
   const occupe = !!(op && op.appelActifId);
   const termine = dossier.statut === 'termine';
 
-  document.title = `REGUL15 - Dossier ${dossier.numero}`;
+  document.title = `PARS 15 - Dossier ${dossier.numero}`;
   $('titre-dossier').textContent = `Dossier N° ${dossier.numero}`;
   $('statut-dossier').textContent = `Statut : ${LIBELLES_STATUT_DOSSIER[dossier.statut]}${dossier.fin ? ` (${dossier.fin})` : ''}`;
   $('statut-dossier').className = `statut-dossier ${dossier.statut}`;

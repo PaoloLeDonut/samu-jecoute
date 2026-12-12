@@ -1,11 +1,17 @@
-# SAMU Centre 15 — simulation de régulation
+<p align="center"><img src="src/renderer/img/logo.svg" alt="SAMU, j'écoute" width="460"></p>
+
+# SAMU, j'écoute — simulation de régulation
 
 Jeu de gestion d'un centre de régulation SAMU (prise d'appels, décisions,
-moyens sur le terrain). Application de bureau Electron, pensée pour
-passer en multijoueur plus tard.
+moyens sur le terrain). Application de bureau Electron, en solo ou en
+réseau.
+
+Dans le jeu, on travaille sur **PARS 15** (*Paolo's Advanced Regulation
+Solution 15*), le logiciel de régulation fictif de l'éditeur fictif
+*Paolo's Solutions*.
 
 ## Télécharger le jeu (Windows 10/11)
-Onglet **Releases** du dépôt → télécharger `SAMU-Centre15-x.y.z.exe` → double-clic.
+Onglet **Releases** du dépôt → télécharger `SAMU-jecoute-x.y.z.exe` → double-clic.
 (Windows SmartScreen : « Informations complémentaires » → « Exécuter quand même ».)
 
 ## Développer
@@ -279,6 +285,44 @@ votre **fonction** :
 - **Changer de fonction** en cours de partie : menu *Réglages*, bouton
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
+
+### Nouveautés de la version 1.3.2
+
+- **Ce qui se dit à l'oral n'a jamais de bug** : questions d'interrogatoire,
+  réflexes, consignes, renseigner / réorienter ne restent jamais coincés et
+  restent cliquables même pendant une fenêtre d'erreur ou un gel.
+- **Bugs synchronisés entre les deux fenêtres** : l'« Erreur clé
+  d'identification » s'ouvre sur les deux écrans ; « Réessayer » dans l'une
+  la règle aussi dans l'autre.
+- **Nouveaux petits bugs** (désactivables dans les Réglages) : session
+  expirée (ressaisir le mot de passe), erreur d'imprimante (bac vide,
+  bourrage…), mémoire virtuelle insuffisante, logiciel figé quelques
+  secondes (sablier, « Pas de réponse »), zone d'écran qui ne se redessine
+  pas. Pendant une fenêtre d'erreur, le reste du logiciel ne répond plus et
+  la fenêtre clignote si l'on clique à côté.
+- **ECG** : l'ARM peut le lire quand aucun médecin régulateur n'est
+  connecté ; sinon, il est indiqué « à interpréter par le médecin
+  régulateur ». Le bilan infirmier ne donne plus le résultat de l'ECG.
+- **Renfort depuis la DÉCISION MÉDICALE** : sur un bilan flash d'un VSAV /
+  ASSU, engager une VLSM ou un SMUR (les VLSM d'abord si un infirmier est
+  demandé) ; sur un bilan d'une VLSM, engager un SMUR.
+- **Fiche BILAN / DÉCISION MÉDICALE dans une vraie fenêtre**, comme un
+  dossier : barre de titre pour la déplacer (sur l'autre écran aussi),
+  réduire, agrandir, fermer.
+- **Bilans en suspens** : quand un moyen supérieur (VLSM, SMUR) est engagé
+  après un bilan, celui-ci est marqué « ⏸ en suspens (… engagé, son bilan
+  suivra) », bien distinct des bilans **NON LUS**. Le bilan d'une VLSM est
+  aussi mis en suspens quand un médecin est engagé.
+- **Le jeu s'appelle « SAMU, j'écoute »** : page d'accueil moderne (hors
+  jeu) avec le logo, pour lancer une partie ou reprendre une sauvegarde ;
+  icône des fenêtres, de la barre des tâches et du fichier
+  `SAMU-jecoute-x.y.z.exe`. Les sauvegardes existantes sont conservées.
+- **PARS 15** : dans le jeu, le logiciel de régulation s'appelle désormais
+  PARS 15 (Paolo's Advanced Regulation Solution 15, © Paolo's Solutions).
+- **Interphone : mettre en attente** un collègue qui appelle. La sonnerie
+  s'arrête ; il voit « APPEL MIS EN ATTENTE » et entend le prédécroché en
+  boucle. Liste d'attente avec « Reprendre » ou ✕ pour chacun. Un appel
+  qui arrive pendant une communication part directement en attente.
 
 ### Nouveautés de la version 1.3.1
 
@@ -600,13 +644,13 @@ dans la file. « Quitter » libère le poste tout de suite.
 
 **Un joueur n'arrive pas à se connecter ?**
 - Sur son PC, ouvrir `http://ADRESSE-DE-L-HOTE:8015` dans un navigateur. Si
-  la page « Serveur SAMU Centre 15 joignable » ne s'affiche pas, le problème
+  la page « Serveur SAMU, j'écoute joignable » ne s'affiche pas, le problème
   vient du réseau, pas du jeu :
   - adresse : avec Hamachi, celle de l'hôte commence par `25.` ;
   - Hamachi : l'hôte doit être en vert chez le joueur (jaune = tunnel
     relayé ou en cours, rouge = pas de liaison : redémarrer Hamachi des deux
     côtés) ;
-  - pare-feu Windows de l'hôte : « SAMU Centre 15 » autorisé sur les réseaux
+  - pare-feu Windows de l'hôte : « SAMU, j'écoute » autorisé sur les réseaux
     **publics et privés** (Pare-feu Windows Defender → Autoriser une
     application) ;
   - antivirus tiers (Avast, Norton, McAfee…) chez l'hôte ou le joueur.
