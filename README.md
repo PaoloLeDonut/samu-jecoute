@@ -1,4 +1,6 @@
-# SAMU Centre 15 — simulation de régulation
+<p align="center"><img src="src/renderer/img/logo.svg" alt="SAMU, j'écoute" width="460"></p>
+
+# SAMU, j'écoute — simulation de régulation
 
 Jeu de gestion d'un centre de régulation SAMU (prise d'appels, décisions,
 moyens sur le terrain). Application de bureau Electron, pensée pour
@@ -307,6 +309,8 @@ votre **fonction** :
   après un bilan, celui-ci est marqué « ⏸ en suspens (… engagé, son bilan
   suivra) », bien distinct des bilans **NON LUS**. Le bilan d'une VLSM est
   aussi mis en suspens quand un médecin est engagé.
+- **Logo et icône du jeu** « SAMU, j'écoute » : écran d'accueil, icône des
+  fenêtres, de la barre des tâches et du fichier .exe.
 - **Interphone : mettre en attente** un collègue qui appelle. La sonnerie
   s'arrête ; il voit « APPEL MIS EN ATTENTE » et entend le prédécroché en
   boucle. Liste d'attente avec « Reprendre » ou ✕ pour chacun. Un appel

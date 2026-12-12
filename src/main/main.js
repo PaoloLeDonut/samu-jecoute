@@ -79,6 +79,8 @@ function sauvegarder(n) {
   return { ok: true, emplacement: emplacementCourant, liste: sauvegardes.lister(dossierSauvegardes()) };
 }
 
+const ICONE = path.join(__dirname, '..', 'renderer', 'img', process.platform === 'win32' ? 'icone.ico' : 'icone.png');
+
 function creerFenetre(fichier, titre, bounds, options = {}) {
   const win = new BrowserWindow({
     ...bounds,
@@ -86,6 +88,8 @@ function creerFenetre(fichier, titre, bounds, options = {}) {
     minHeight: 600,
     backgroundColor: '#d4d0c8',
     title: titre,
+    // Icône du jeu (fenêtres et barre des tâches).
+    icon: ICONE,
     autoHideMenuBar: true,
     ...options,
     webPreferences: {
@@ -336,7 +340,7 @@ app.whenReady().then(() => {
     return true;
   });
 
-  fenetreConnexion = creerFenetre('connexion.html', 'REGUL15 - Connexion', { width: 520, height: 640 }, {
+  fenetreConnexion = creerFenetre('connexion.html', 'SAMU, j\'écoute', { width: 520, height: 640 }, {
     minWidth: 520, minHeight: 600, resizable: false,
   });
   fenetreConnexion.on('closed', () => {

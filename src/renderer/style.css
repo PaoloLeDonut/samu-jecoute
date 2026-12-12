@@ -1178,3 +1178,7 @@ body.fenetre-fiche { display: flex; flex-direction: column; height: 100vh; overf
 .interphone-attente { flex-basis: 100%; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
 .interphone-attente-ligne { display: flex; align-items: center; gap: 6px; }
 .interphone-attente-ligne small { color: #666; }
+/* Logo du jeu (écran d'accueil et d'identification) */
+.logo-jeu { display: block; box-sizing: border-box; width: 82%; max-width: 420px; height: auto; margin: 8px auto 14px;
+  background: #fff; padding: 18px 22px; border: 1px solid var(--ombre); border-radius: 6px; box-shadow: 1px 1px 0 var(--blanc) inset; }
+.logo-jeu-petit { width: 50%; padding: 10px 12px; margin: 2px auto 8px; }
