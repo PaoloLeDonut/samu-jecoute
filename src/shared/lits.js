@@ -183,13 +183,21 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
   if (code === 'CIRC01') return 'BRULES';
   if (code === 'TOX02') return 'CAISSON';
   if (age !== null && age !== undefined && age < 15 && !/^OBS/.test(code)) return 'SAU_PED';
-  if (/^(CARD0[1-3])$/.test(code)) return 'USIC';
+  // USIC : sus-décalage ST ou trouble du rythme / de la conduction grave.
+  // Une douleur thoracique sans ces critères va aux urgences.
+  if (/^(CARD0[1-3])$/.test(code)) return !bilan || verite('USIC', { bilan }) !== 'pas_ecg' ? 'USIC' : null;
   if (/^NEUR01$/.test(code)) return 'UNV';
   if (/^OBS/.test(code)) return 'MATER';
   // Traumatisme crânien grave isolé : neurochirurgie.
   if (code === 'TRAU04' && !/polytraum|bassin|abdom|thora|hemorragi|choc/.test(b)) return 'NEUROCHIR';
   if (/^(TRAU|AVP|CIRC0[1-37])/.test(code)) return 'DECHOC';
-  if (/^(ACR|TOX|RESP|NEUR0[23]|META0[1-5]|PSY02|CIRC0[4-6]|CIRC1)/.test(code)) return 'REA';
+  // Réanimation : seulement avec une défaillance vitale (intubé, coma, choc,
+  // détresse) ; sinon les urgences (déchocage des urgences, surveillance).
+  if (/^(ACR|TOX|RESP|NEUR0[23]|META0[1-5]|PSY02|CIRC0[4-6]|CIRC1)/.test(code)) {
+    if (!bilan) return 'REA';
+    if (/reveil|transport (aux )?urgences|vers les urgences|retour a domicile|laisse sur place/.test(b)) return null;
+    return /intub|acr\b|arret|glasgow [3-8]\b|noradre|detresse|choc|coma/.test(b) ? 'REA' : null;
+  }
   return null;
 }
 

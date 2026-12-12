@@ -56,7 +56,7 @@ function ficheDepuisBilan(texte, vehicule = '') {
   mettre('allergies', r.allergies || r.allergie);
   mettre('gestes', r.gestes || r['gestes en cours'] || r['thérapeutique']);
   const demande = r['décision'] || r.demande
-    || premier(tout, /((?:Victime en détresse|Demande)[^\n]*)/i) || r.divers;
+    || premier(tout, /^(?:\[[^\]]*\]\s*)?((?:Victime en détresse|Demande|Fin de bilan|Transport|Laissé)[^\n]*)/m) || r.divers;
   mettre('demande', demande);
   mettre('notes', [r['hypothèse diagnostique'] && `Hypothèse : ${r['hypothèse diagnostique']}`,
     r['ecg 12 dérivations'] && `ECG : ${r['ecg 12 dérivations']}`].filter(Boolean).join(' · '));

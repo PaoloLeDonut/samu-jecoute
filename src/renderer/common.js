@@ -394,28 +394,69 @@ function texteBilanHTML(texte) {
   }).join('\n');
 }
 
-function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
-  const options = hopitauxProches(positionVehicule(vehicules[0])).map(({ h, km }) => {
-    const services = h.services.map((s) => REF.services[s]).join(', ') || 'sans urgences vitales';
-    const lits = texteLits(h, etat);
+/** Options de la liste « service » d'un établissement (le service conseillé présélectionné). */
+function optionsServices(h, conseille, etat) {
+  if (!h) return '';
+  const lits = (etat && etat.lits && etat.lits[h.id]) || {};
+  const choix = h.services.includes(conseille) ? conseille : h.services.includes('SAU') ? 'SAU' : h.services[0];
+  return h.services.map((sv) => {
+    const n = lits[sv];
+    const libre = n === undefined ? '' : n > 0 ? ` — ${n} lit${n > 1 ? 's' : ''}` : ' — complet';
+    const appel = ['SAU', 'SAU_PED'].includes(sv) ? '' : ' (appeler avant)';
+    return `<option value="${sv}" ${sv === choix ? 'selected' : ''}>${echapper(REF.services[sv] || sv)}${appel}${libre}</option>`;
+  }).join('') || '<option value="">Urgences</option>';
+}
+
+/** Orientation plausible du patient (service dont il relève, critères). */
+function htmlPlausible(d, victimeId) {
+  const p = d.plausibles && d.plausibles[victimeId || 'V1'];
+  if (!p) return '';
+  return `<div class="orientation-plausible"><b>Orientation plausible :</b> ${echapper(p.libelle)}${p.criteres ? `<div class="criteres-plausible">${echapper(p.criteres)}</div>` : ''}</div>`;
+}
+
+/**
+ * Orientation d'un patient : hôpital PUIS service, transport (sans blocage),
+ * appel du service (conseillé pour un service spécialisé), ou laissé sur place.
+ */
+function htmlOrientation(d, vehicules, etat = null, victimeId = null, { refus = null } = {}) {
+  const proches = hopitauxProches(positionVehicule(vehicules[0]));
+  const conseille = (d.plausibles && d.plausibles[victimeId || 'V1'] || {}).service || 'SAU';
+  const options = proches.filter(({ h }) => !refus || h.id !== refus.hopitalId).map(({ h, km }) => {
     const accord = d.accord && d.accord.hopitalId === h.id ? ' ✔ ACCORD' : '';
-    return `<option value="${h.id}">${echapper(h.court)}${accord} — ${km.toFixed(0)} km — ${echapper(services)}${lits ? ` — lits : ${echapper(lits)}` : ''}</option>`;
+    const ok = h.services.includes(conseille) ? '' : ' (pas de ' + (REF.services[conseille] || conseille) + ')';
+    return `<option value="${h.id}">${echapper(h.court)}${accord} — ${km.toFixed(0)} km${ok}</option>`;
   }).join('');
-  // Une équipe médicale sur place : accompagne-t-elle le transport ?
+  const premier = (proches.find(({ h }) => (!refus || h.id !== refus.hopitalId)) || {}).h;
   const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type));
   const victime = victimeId && d.victimes ? d.victimes.find((x) => x.id === victimeId) : null;
   const dv = victimeId ? ` data-victime="${victimeId}"` : '';
-  return `<div class="orientation" data-orientation="${d.id}|${victimeId || ''}">
+  return `<div class="orientation" data-orientation="${d.id}|${victimeId || ''}" data-conseille="${conseille}">
+    ${refus ? `<div class="refus-admission">⛔ ${echapper(refus.hopital)} refuse le patient (${echapper(refus.raison)}) : choisissez un autre établissement.</div>` : ''}
     <b>${victime ? `Victime ${victimeId.slice(1)} (${echapper(victime.label)}) — ` : ''}${echapper(vehicules.map((v) => v.nom).join(' + '))} :</b>
-    <select>${options}</select>
-    ${!victime || victime.principale ? `<button type="button" class="btn btn-petit" data-appeler-service="${d.id}" title="Appeler le service / le spécialiste de garde de l'établissement choisi pour obtenir son accord">☎ Appeler le service</button>` : ''}
-    <button type="button" class="btn btn-petit" data-orienter="${d.id}"${dv}>Transporter</button>
-    <button type="button" class="btn btn-petit" data-laisser="${d.id}"${dv}>Laisser sur place</button>
-    ${medicale ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
-      <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
+    <div class="ligne-orientation">
+      <label>Hôpital <select data-hopital>${options}</select></label>
+      <label>Service <select data-service>${optionsServices(premier, conseille, etat)}</select></label>
+    </div>
+    <div class="ligne-orientation">
+      ${!refus && (!victime || victime.principale) ? `<button type="button" class="btn btn-petit" data-appeler-service="${d.id}" title="Appeler le service / le spécialiste de garde de l'établissement choisi : son accord réserve un lit (inutile pour les urgences)">☎ Appeler le service</button>` : ''}
+      <button type="button" class="btn btn-petit btn-vert" data-orienter="${d.id}"${dv}>${refus ? 'Réorienter' : 'Transporter'}</button>
+      ${refus ? '' : `<button type="button" class="btn btn-petit" data-laisser="${d.id}"${dv}>Laisser sur place</button>`}
+      ${medicale && !refus ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
+        <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
+    </div>
     ${!victime || victime.principale ? htmlAvis(d) : ''}
   </div>`;
 }
+
+// Liste « service » : suit l'établissement choisi.
+document.addEventListener('change', (e) => {
+  const sel = e.target.closest && e.target.closest('[data-orientation] select[data-hopital]');
+  if (!sel) return;
+  const bloc = sel.closest('[data-orientation]');
+  const h = REF.hopitaux.find((x) => x.id === sel.value);
+  const service = bloc.querySelector('select[data-service]');
+  if (service) service.innerHTML = optionsServices(h, bloc.dataset.conseille, window.__etatPatient || null);
+});
 
 /**
  * Bilans d'un ou plusieurs dossiers, avec les décisions à prendre.
@@ -423,7 +464,7 @@ function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
  * @param {object} etat
  * @param {boolean} [avecDossier] afficher le n° de dossier (vue globale)
  */
-function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume = false } = {}) {
+function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume = false, compact = false } = {}) {
   const blocs = [];
   for (const d of dossiers) {
     if (d.novi && (tous || !d.novi.termineA)) {
@@ -470,6 +511,11 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
       const flashEnAttente = d.bilans.some((b) => b.type === 'flash' && !b.traite && (!d.victimes || (b.victimeId || null) === vid));
       const aDecider = !smurAttendu && !flashEnAttente && sesBilans.find((b) => b.type === 'complet' && !b.traite);
       if (aDecider && aOrienter.some((v) => v.statut === 'bilan')) orientations.set(aDecider.id, htmlOrientation(d, aOrienter, etat, vid));
+      // Patient refusé à l'arrivée : réorientation vers un autre établissement.
+      const refuses = etat.vehicules.filter((v) => deLaVictime(v) && v.mission && v.mission.refus);
+      if (refuses.length && !resume) {
+        blocs.push(`<div class="bilan flash">${htmlOrientation(d, refuses, etat, vid, { refus: refuses[0].mission.refus })}</div>`);
+      }
       // Secouristes sur place qui attendent l'équipe médicale.
       const attendent = aOrienter.filter((v) => !BILANTEURS.includes(v.type));
       if (!tous && smurAttendu && attendent.length && !flashEnAttente) {
@@ -479,6 +525,23 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
           ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div>
         </div>`);
       }
+    }
+    // Fenêtre d'appel et fenêtre dossier : une ligne par bilan, avec l'accès à
+    // la fiche BILAN (données) et à la DÉCISION MÉDICALE du patient.
+    if (compact) {
+      for (const b of bilans) {
+        const vid = (d.victimes && b.victimeId) || (d.affectations && d.affectations[b.vehiculeId]) || 'V1';
+        const genre = { flash: 'un bilan flash', complet: 'son bilan', novi: 'un bilan de reconnaissance', effecteur: 'son compte rendu de visite' }[b.type] || 'un bilan';
+        const traite = b.traite ? ' — traité' : '';
+        blocs.push(`<div class="bilan bilan-resume ${b.type === 'flash' && !b.traite ? 'flash' : ''} ${b.traite ? 'traite' : ''}">
+          <div class="entete-bilan"><span>${formatHeure(b.a, true)} — ${echapper(b.vehicule)} ${b.telephone ? 'a dicté' : 'transmet'} ${genre}${vid !== 'V1' || d.victimes ? ` (patient ${vid.slice(1)})` : ''}${b.ecg && !b.ecg.lecture ? ' — ECG à lire' : ''}${traite}</span>
+          <span class="boutons-bilan-compact">
+            <button type="button" class="btn btn-petit" data-fiche-dossier="${d.id}" data-fiche-patient="${vid}" data-vue-fiche="bilan">BILAN</button>
+            <button type="button" class="btn btn-petit btn-bleu" data-fiche-dossier="${d.id}" data-fiche-patient="${vid}" data-vue-fiche="decision">DÉCISION</button>
+          </span></div>
+        </div>`);
+      }
+      continue;
     }
     // Vue d'ensemble (fenêtre 2) : une ligne par bilan, le détail est dans le dossier.
     if (resume) {
@@ -607,7 +670,8 @@ function htmlEcg(d, b) {
 function majHTMLOrientation(el, html) {
   const choix = new Map([...el.querySelectorAll('[data-orientation]')].map((o) => {
     const c = o.querySelector('[data-smur-transporte]');
-    return [o.dataset.orientation, { hopital: o.querySelector('select').value, smur: c ? c.checked : null }];
+    const sv = o.querySelector('select[data-service]');
+    return [o.dataset.orientation, { hopital: o.querySelector('select').value, service: sv ? sv.value : null, smur: c ? c.checked : null }];
   }));
   // Listes du tableau NOVI (moyen, accompagnant, hôpital de chaque victime).
   const garder = new Map([...el.querySelectorAll('select[data-garder]')].map((x) => [x.dataset.garder, x.value]));
@@ -619,7 +683,14 @@ function majHTMLOrientation(el, html) {
   el.querySelectorAll('[data-orientation]').forEach((o) => {
     const val = choix.get(o.dataset.orientation);
     if (!val) return;
-    o.querySelector('select').value = val.hopital;
+    const sh = o.querySelector('select');
+    if ([...sh.options].some((x) => x.value === val.hopital)) {
+      const change = sh.value !== val.hopital;
+      sh.value = val.hopital;
+      const sv = o.querySelector('select[data-service]');
+      if (sv && change) sv.innerHTML = optionsServices(REF.hopitaux.find((x) => x.id === val.hopital), o.dataset.conseille, window.__etatPatient || null);
+      if (sv && val.service && [...sv.options].some((x) => x.value === val.service)) sv.value = val.service;
+    }
     const c = o.querySelector('[data-smur-transporte]');
     if (c && val.smur !== null) c.checked = val.smur;
   });
@@ -639,6 +710,7 @@ function gererClicBilan(b) {
       dossierId: b.dataset.orienter,
       victimeId: b.dataset.victime || null,
       hopitalId: bloc.querySelector('select').value,
+      service: (bloc.querySelector('select[data-service]') || {}).value || null,
       smurTransporte: option ? option.checked : true,
     });
     return true;

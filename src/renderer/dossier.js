@@ -1,7 +1,7 @@
 // Fenêtre « dossier » : fiche complète d'un dossier, ouverte depuis le
 // tableau de suivi. Lecture seule par défaut, bouton « Modifier » pour
 // éditer ; contre-appel, clôture et réouverture.
-/* global libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global ouvrirFichePatient, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    htmlBilans, majHTMLOrientation, gererClicBilan, htmlDecisions, estMR, libelleStatutAppel, delaiArriveeMs, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL,
@@ -57,6 +57,7 @@ $('moyens').addEventListener('click', (e) => {
 });
 $('bilans').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
+  if (b && b.dataset.ficheDossier) { ouvrirFichePatient(b.dataset.ficheDossier, b.dataset.fichePatient, b.dataset.vueFiche); return; }
   if (b) gererClicBilan(b);
 });
 $('decisions').addEventListener('pointerdown', (e) => {
@@ -163,7 +164,7 @@ function renduAppels(dossier) {
 }
 
 function renduSuivi(dossier) {
-  majHTMLOrientation($('bilans'), dossier.bilans.length ? htmlBilans([dossier], etat, { tous: true }) : '');
+  majHTMLOrientation($('bilans'), dossier.bilans.length ? htmlBilans([dossier], etat, { tous: true, compact: true }) : '');
   majHTML($('moyens'), dossier.moyens.length
     ? dossier.moyens.slice().reverse().map((m) => {
       const v = etat.vehicules.find((x) => x.id === m.vehiculeId);

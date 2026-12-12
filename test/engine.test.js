@@ -2381,3 +2381,55 @@ test('bilan télétransmis : la fiche BILAN du patient est remplie, terminée, e
   engine.dispatch('local', { type: 'TERMINER_FICHE', dossierId: dossier.id, victimeId: 'V1' });
   assert.strictEqual(fiche.terminee, true);
 });
+
+// Amène un VSAV sur place jusqu'au bilan complet (renfort SMUR refusé si demandé).
+function jusquAuBilan(engine, avancer, dossier) {
+  const v = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  for (let i = 0; i < 400 && !(v.statut === 'bilan' && dossier.bilans.some((b) => b.type === 'complet')); i++) {
+    avancer(5000);
+    const flash = dossier.bilans.find((b) => b.type === 'flash' && !b.traite);
+    if (flash) engine.dispatch('local', { type: 'REFUSER_SMUR', dossierId: dossier.id, bilanId: flash.id });
+  }
+  return v;
+}
+
+test('décision : hôpital puis service ; service spécialisé non appelé : il râle, refuse si le patient n\'en relève pas, réorientation', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, accords: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  const v = jusquAuBilan(engine, avancer, dossier);
+  assert.strictEqual(v.statut, 'bilan');
+  assert.strictEqual(dossier.plausibles.V1.service, 'USIC', 'orientation plausible : USIC');
+  // Réanimation choisie, sans appel, pour un patient qui relève de l'USIC : pas de blocage au départ…
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'REA' });
+  assert.strictEqual(v.statut, 'transport');
+  assert.strictEqual(v.mission.service, 'REA');
+  avancer(3 * 3600 * 1000 / 4);
+  // … mais refus à l'arrivée : le moyen attend la réorientation.
+  assert.ok(v.mission.refus, 'refus de la réanimation');
+  assert.match(v.mission.refus.raison, /ne relève pas/);
+  assert.ok(engine.state.notifications.some((n) => /pas été prévenus/.test(n.texte)));
+  assert.strictEqual(v.statut, 'hopital');
+  avancer(60000);
+  assert.strictEqual(v.statut, 'hopital', 'il attend la nouvelle destination');
+  // Réorientation vers les urgences d'un autre hôpital : admis sans appel.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CH_BEZ', service: 'SAU' });
+  assert.strictEqual(v.statut, 'transport');
+  assert.strictEqual(v.mission.hopitalId, 'CH_BEZ');
+  assert.strictEqual(v.mission.refus, null);
+  avancer(3 * 3600 * 1000 / 4);
+  assert.ok(['hopital', 'retour', 'disponible'].includes(v.statut));
+  assert.ok(!v.mission || !v.mission.refus);
+  assert.ok(dossier.journal.some((l) => /relevant de USIC adressé aux urgences/.test(l.texte || l)));
+});
+
+test('critères de réanimation : défaillance vitale exigée, sinon urgences', () => {
+  const lits = require('../src/shared/lits');
+  assert.strictEqual(lits.filiere({ motif: 'TOX01 - Intox', priorite: 'P1', grave: true, bilan: 'Glasgow 6, intubé' }), 'REA');
+  assert.strictEqual(lits.filiere({ motif: 'TOX01 - Intox', priorite: 'P1', grave: true, bilan: 'coma hypoglycémique, resucrage, réveil. Transport urgences.' }), null);
+  assert.strictEqual(lits.filiere({ motif: 'CARD01 - Douleur thoracique', priorite: 'P1', grave: true, bilan: 'douleur thoracique, ECG normal' }), null);
+  assert.strictEqual(lits.filiere({ motif: 'CARD01 - Douleur thoracique', priorite: 'P1', grave: true, bilan: 'sus-décalage ST en inférieur' }), 'USIC');
+});

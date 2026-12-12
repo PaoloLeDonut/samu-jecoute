@@ -1073,3 +1073,18 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .champ-fiche { grid-column: span 3; }
 .champ-fiche.court { grid-column: span 1; }
 .champ-fiche.large { grid-column: span 6; }
+/* DÉCISION MÉDICALE : demande du moyen, renfort, orientation plausible, hôpital puis service */
+.demande-moyen { padding: 4px 6px; margin-bottom: 4px; background: #eef3fb; border-left: 4px solid #00508c; }
+.demande-renfort { padding: 4px 6px; margin-bottom: 4px; background: #fff0f0; border-left: 4px solid #c00000; color: #8a1c1c; font-weight: bold; }
+.attente-smur-decision { padding: 3px 6px; margin: 4px 0; color: #a35c00; font-style: italic; }
+.orientation-plausible { margin: 6px 0; padding: 4px 6px; background: #f2ecff; border-left: 4px solid #5a1d80; }
+.orientation-plausible b { color: #5a1d80; }
+.criteres-plausible { font-size: 11px; color: #444; margin-top: 2px; }
+.orientation .ligne-orientation { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 3px 0; }
+.orientation .ligne-orientation label { display: flex; gap: 4px; align-items: center; }
+.orientation select[data-hopital] { max-width: 300px; }
+.orientation select[data-service] { max-width: 260px; }
+.refus-admission { padding: 3px 6px; margin-bottom: 4px; background: #ffe0e0; border: 1px solid #c00000; color: #8a1c1c; font-weight: bold; }
+.ecg-fiche { margin-top: 6px; padding: 4px; border: 1px solid #e3a7a7; background: #fff; }
+.bilan.bilan-resume .boutons-bilan-compact { margin-left: auto; display: flex; gap: 3px; }
+.bilan.bilan-resume.traite { opacity: 0.7; }

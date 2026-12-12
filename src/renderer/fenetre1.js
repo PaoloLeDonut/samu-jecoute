@@ -1,5 +1,5 @@
 // Fenêtre 1 : prise d'appel (dialogue, dossier, interrogatoire, moyens).
-/* global Audio, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global Audio, ouvrirFichePatient, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
@@ -55,6 +55,7 @@ $('decisions').addEventListener('pointerdown', (e) => {
 // Bilan reçu pendant l'appel (VSAV du CODIS, SMUR…) : orientation sans quitter l'appel.
 $('bilans-appel').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
+  if (b && b.dataset.ficheDossier) { ouvrirFichePatient(b.dataset.ficheDossier, b.dataset.fichePatient, b.dataset.vueFiche); return; }
   if (b) gererClicBilan(b);
 });
 
@@ -145,8 +146,8 @@ function rendu(nouvelEtat, evenement) {
   majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
   // Bilans en attente sur l'appel en cours, sauf ceux dictés au téléphone :
   // ceux-là se lisent uniquement dans le dialogue (et la fiche BILAN).
-  const vueAppel = dossier && { ...dossier, bilans: dossier.bilans.filter((b) => !b.telephone) };
-  const bilansAppel = vueAppel && vueAppel.bilans.some((b) => !b.traite && !b.masque) ? htmlBilans([vueAppel], etat) : '';
+  const bilansAppel = dossier && (dossier.bilans.some((b) => !b.traite && !b.masque) || etat.vehicules.some((v) => v.dossierId === dossier.id && v.mission && v.mission.refus))
+    ? htmlBilans([dossier], etat, { compact: true }) : '';
   $('bilans-appel').hidden = !bilansAppel;
   majHTMLOrientation($('bilans-appel'), bilansAppel);
   renduDialogue(appel);
