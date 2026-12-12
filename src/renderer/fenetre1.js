@@ -143,7 +143,10 @@ function rendu(nouvelEtat, evenement) {
   majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel, appel || null));
   $('decisions').hidden = !estMR(etat);
   majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
-  const bilansAppel = dossier && dossier.bilans.some((b) => !b.traite && !b.masque) ? htmlBilans([dossier], etat) : '';
+  // Bilans en attente sur l'appel en cours, sauf ceux dictés au téléphone :
+  // ceux-là se lisent uniquement dans le dialogue (et la fiche BILAN).
+  const vueAppel = dossier && { ...dossier, bilans: dossier.bilans.filter((b) => !b.telephone) };
+  const bilansAppel = vueAppel && vueAppel.bilans.some((b) => !b.traite && !b.masque) ? htmlBilans([vueAppel], etat) : '';
   $('bilans-appel').hidden = !bilansAppel;
   majHTMLOrientation($('bilans-appel'), bilansAppel);
   renduDialogue(appel);

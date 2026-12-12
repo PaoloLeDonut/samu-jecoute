@@ -205,22 +205,30 @@ function majFichePatient(etat) {
   // Fiche BILAN : saisie (construite une fois, puis champs mis à jour hors focus).
   const zoneBilan = modalePatient.querySelector('[data-vue="bilan"]');
   const fiche = (d.fiches || {})[vid] || {};
-  const actif = d.statut !== 'termine';
+  const ouvert = d.statut !== 'termine';
+  const actif = ouvert && !fiche.terminee;
   const cle = `${d.id}|${vid}|${actif}`;
   if (zoneBilan._cle !== cle) {
     zoneBilan._cle = cle;
-    zoneBilan.innerHTML = `<div class="fiche-gauche">${htmlFormulaireFiche(fiche, actif)}</div><div class="fiche-droite"><div class="titre-bilans-recus">Bilans reçus</div><div data-bilans-recus class="bilans-recus"></div></div>`;
+    zoneBilan.innerHTML = `<div class="etat-fiche" data-etat-fiche></div><div class="fiche-gauche">${htmlFormulaireFiche(fiche, actif)}</div>`;
   } else {
     zoneBilan.querySelectorAll('[data-fiche]').forEach((el) => {
       const val = fiche[el.dataset.fiche] || '';
       if (document.activeElement !== el && !fichePatient.minuteries.has(el.dataset.fiche) && el.value !== val) el.value = val;
     });
   }
-  const recus = bilansDeLaVictime(d, vid);
+  // Pas de bilan « tout fait » : la fiche se remplit d'après la dictée du chef
+  // d'agrès (dialogue), ou directement avec les données télétransmises.
   const enDictee = d.bilans.some((b) => b.masque && (b.victimeId || 'V1') === vid);
-  majHTML(zoneBilan.querySelector('[data-bilans-recus]'), `${enDictee ? '<p class="dictee-en-cours">☎ Bilan dicté au téléphone par le chef d\'agrès : reportez-le dans la fiche, puis transférez au médecin régulateur.</p>' : ''}${recus.slice().reverse().map((b) => `
-    <div class="bilan ${b.niveau || ''} ${b.traite ? 'traite' : ''}"><div class="entete-bilan"><span>${formatHeure(b.a, true)} — ${echapper(b.vehicule)}${b.telephone ? ' (téléphone)' : ''}${b.traite ? ' — traité' : ''}</span></div>
-    <div class="texte-bilan">${texteBilanHTML(b.texte)}</div></div>`).join('') || (enDictee ? '' : '<p class="vide">Aucun bilan reçu pour ce patient.</p>')}`);
+  const origine = fiche.teletransmis
+    ? `📡 Bilan télétransmis par ${echapper(String(fiche.par || '').replace(/ \(télétransmis\)$/, ''))}${fiche.a ? ` à ${formatHeure(fiche.a, true)}` : ''}`
+    : enDictee ? '☎ Bilan dicté au téléphone par le chef d\'agrès : remplissez la fiche d\'après le dialogue.'
+      : fiche.par ? `Fiche remplie par ${echapper(fiche.par)}` : 'Fiche vide : elle se remplit sous la dictée du chef d\'agrès, ou avec le bilan télétransmis.';
+  majHTML(zoneBilan.querySelector('[data-etat-fiche]'), `<span>${origine}${fiche.terminee
+    ? ` — <b>terminée</b>${fiche.termineePar ? ` par ${echapper(fiche.termineePar)}` : ''}` : ''}</span>
+    ${ouvert ? (fiche.terminee
+    ? '<button type="button" class="btn btn-petit" data-corriger-fiche>CORRIGER</button>'
+    : '<button type="button" class="btn btn-petit btn-vert" data-terminer-fiche>TERMINER</button>') : ''}`);
 
   // Décision médicale.
   if (vue === 'decision') majHTMLOrientation(modalePatient.querySelector('[data-vue="decision"]'), htmlDecisionPatient(d, etat, vid));
@@ -247,6 +255,22 @@ modalePatient.addEventListener('click', (e) => {
   if (v && !v.disabled) {
     fichePatient.vue = v.dataset.vueFiche;
     if (window.__etatPatient) majFichePatient(window.__etatPatient);
+    return;
+  }
+  if (e.target.closest('[data-terminer-fiche]')) {
+    // Saisies encore en attente d'envoi : envoyées avant de figer la fiche.
+    const { dossierId, vid } = fichePatient;
+    for (const [champ, minuterie] of fichePatient.minuteries) {
+      clearTimeout(minuterie);
+      const el = modalePatient.querySelector(`[data-fiche="${champ}"]`);
+      if (el) window.samu.dispatch({ type: 'SAISIR_FICHE', dossierId, victimeId: vid, champs: { [champ]: el.value } });
+    }
+    fichePatient.minuteries.clear();
+    window.samu.dispatch({ type: 'TERMINER_FICHE', dossierId, victimeId: vid });
+    return;
+  }
+  if (e.target.closest('[data-corriger-fiche]')) {
+    window.samu.dispatch({ type: 'CORRIGER_FICHE', dossierId: fichePatient.dossierId, victimeId: fichePatient.vid });
     return;
   }
   if (e.target.closest('[data-transferer-fiche]')) {

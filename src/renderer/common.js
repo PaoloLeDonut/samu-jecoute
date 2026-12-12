@@ -501,7 +501,9 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
           ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort ${/infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR'}</button>` : ''}
           ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
-        <div class="texte-bilan">${texteBilanHTML(b.texte)}</div>
+        <div class="texte-bilan">${b.telephone
+    ? '<i>Bilan dicté au téléphone par le chef d\'agrès : voir la fiche BILAN du patient.</i>'
+    : texteBilanHTML(b.texte)}</div>
         ${b.ecg ? htmlEcg(d, b) : ''}
         ${flash && !b.traite ? (/infirmier/.test(b.demande || '')
     ? '<div class="consigne-bilan"><b>Demande de renfort infirmier :</b> engagez une VLSM (ou un SMUR si vous le jugez nécessaire) : c\'est l\'équipe qui demandera l\'orientation. Ou refusez le renfort.</div>'

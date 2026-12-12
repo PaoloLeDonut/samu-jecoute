@@ -2360,3 +2360,24 @@ test('formulaire : chaque champ du dossier garde son attribut data-champ', () =>
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/formulaire.js'), 'utf8');
   assert.doesNotMatch(src, /\.map\(champHTML\)/);
 });
+
+test('bilan télétransmis : la fiche BILAN du patient est remplie, terminée, et se corrige', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  const v = engine.state.vehicules.find((x) => x.type === 'VSAV');
+  v.mission = {};
+  engine.emettreBilan(v, dossier, 'complet');
+  const fiche = dossier.fiches.V1;
+  assert.strictEqual(fiche.terminee, true);
+  assert.strictEqual(fiche.vehicule, v.nom);
+  assert.match(fiche.fc, /^\d+$/);
+  assert.match(fiche.ta, /^\d+\/\d+$/);
+  assert.match(fiche.atcd, /HTA/);
+  engine.dispatch('local', { type: 'SAISIR_FICHE', dossierId: dossier.id, victimeId: 'V1', champs: { fc: '200' } });
+  assert.notStrictEqual(fiche.fc, '200', 'fiche terminée : pas de saisie');
+  engine.dispatch('local', { type: 'CORRIGER_FICHE', dossierId: dossier.id, victimeId: 'V1' });
+  engine.dispatch('local', { type: 'SAISIR_FICHE', dossierId: dossier.id, victimeId: 'V1', champs: { fc: '200' } });
+  assert.strictEqual(fiche.fc, '200');
+  engine.dispatch('local', { type: 'TERMINER_FICHE', dossierId: dossier.id, victimeId: 'V1' });
+  assert.strictEqual(fiche.terminee, true);
+});

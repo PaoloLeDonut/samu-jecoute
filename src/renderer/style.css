@@ -1062,3 +1062,14 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 /* Recherche de dossier (fenêtre 2) */
 .recherche-dossier { margin-left: auto; display: flex; align-items: center; gap: 3px; padding: 0 3px 2px; font-size: 11px; }
 .recherche-dossier input { width: 230px; font: inherit; padding: 1px 4px; }
+/* Fiche BILAN : formulaire seul (plus de bilan reçu à droite), TERMINER / CORRIGER */
+.corps-fiche > [data-vue="bilan"] { flex-direction: column; gap: 4px; }
+.etat-fiche { flex: none; display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 3px 6px;
+  background: #fff4c2; border: 1px solid #c08000; font-size: 11px; }
+.etat-fiche .btn { flex: none; }
+.grille-fiche input:disabled, .grille-fiche textarea:disabled { background: #ece9d8; color: #333; }
+.modale.modale-patient { width: min(920px, 94vw); }
+.grille-fiche { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.champ-fiche { grid-column: span 3; }
+.champ-fiche.court { grid-column: span 1; }
+.champ-fiche.large { grid-column: span 6; }

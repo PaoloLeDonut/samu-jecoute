@@ -12,6 +12,7 @@ const scenarios = require('./scenarios');
 const parole = require('./scenarios/parole');
 const { composerBilan, composerFlash, niveauBilan } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
+const { ficheDepuisBilan } = require('./fiche-bilan');
 const geo = require('./geo');
 const { HOPITAUX, LIBELLES_SERVICES } = require('./hopitaux');
 const moyens = require('./moyens');
@@ -704,6 +705,8 @@ class GameEngine extends EventEmitter {
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       IGNORER_DEMANDE: () => this.ignorerDemande(operateurId, action.dossierId, action.demandeId),
       SAISIR_FICHE: () => this.saisirFiche(operateurId, action.dossierId, action.victimeId || null, action.champs),
+      TERMINER_FICHE: () => this.terminerFiche(operateurId, action.dossierId, action.victimeId || null, true),
+      CORRIGER_FICHE: () => this.terminerFiche(operateurId, action.dossierId, action.victimeId || null, false),
       SAISIR_PATIENT: () => this.saisirPatient(action.dossierId, action.victimeId, action.champs),
       AFFECTER_PATIENT: () => this.affecterPatient(operateurId, action.dossierId, action.vehiculeId, action.victimeId),
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
@@ -2774,6 +2777,8 @@ class GameEngine extends EventEmitter {
       }
     }
     dossier.bilans.push(bilan);
+    // Bilan télétransmis : ses données remplissent directement la fiche BILAN du patient.
+    if (!bilan.telephone) this.remplirFicheTeletransmise(dossier, v, bilan);
     this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}${bilan.telephone ? ' (dicté au téléphone)' : ''}`);
     if (!flash && (!victime || victime.principale)) this.constaterDeces(v, dossier, etat, bilan);
     if (!bilan.masque) this.notifier(flash ? 'bilan_flash' : 'bilan', flash
@@ -2940,6 +2945,7 @@ class GameEngine extends EventEmitter {
     const vid = /^V\d{1,2}$/.test(String(victimeId || '')) ? victimeId : 'V1';
     dossier.fiches = dossier.fiches || {};
     const fiche = dossier.fiches[vid] || {};
+    if (fiche.terminee) return; // fiche terminée : « Corriger » d'abord
     let modifies = 0;
     for (const [k, val] of Object.entries(champs)) {
       if (!CHAMPS_FICHE.includes(k)) continue;
@@ -2952,6 +2958,32 @@ class GameEngine extends EventEmitter {
     dossier.fiches[vid] = fiche;
     this.journal(dossier, `Fiche bilan ${vid === 'V1' ? 'du patient' : `de la victime ${vid.slice(1)}`} complétée (${fiche.par})`);
     this.changed();
+  }
+
+  /** Fiche BILAN terminée (cases grisées) ou rouverte pour correction. */
+  terminerFiche(operateurId, dossierId, victimeId, terminee) {
+    const dossier = this.trouverDossier(dossierId);
+    if (!dossier) return;
+    const vid = /^V\d{1,2}$/.test(String(victimeId || '')) ? victimeId : 'V1';
+    dossier.fiches = dossier.fiches || {};
+    const fiche = dossier.fiches[vid] || {};
+    if (!!fiche.terminee === terminee) return;
+    fiche.terminee = terminee;
+    if (terminee) { fiche.termineePar = this.nomOperateur(operateurId); fiche.termineeA = this.now(); }
+    dossier.fiches[vid] = fiche;
+    this.journal(dossier, `Fiche bilan du patient ${vid.slice(1)} ${terminee ? 'terminée' : 'rouverte pour correction'} (${this.nomOperateur(operateurId)})`);
+    this.changed();
+  }
+
+  /** Bilan télétransmis : la fiche BILAN du patient est remplie avec ses données. */
+  remplirFicheTeletransmise(dossier, v, bilan) {
+    const vid = bilan.victimeId || (dossier.affectations && dossier.affectations[v.id]) || 'V1';
+    dossier.fiches = dossier.fiches || {};
+    const fiche = dossier.fiches[vid] || {};
+    Object.assign(fiche, ficheDepuisBilan(bilan.texte, v.nom), {
+      par: `${v.nom} (télétransmis)`, a: this.now(), terminee: true, teletransmis: true, bilanId: bilan.id,
+    });
+    dossier.fiches[vid] = fiche;
   }
 
   /**
