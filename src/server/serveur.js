@@ -44,7 +44,7 @@ function demarrerServeur(engine, o = {}) {
   // pour vérifier qu'un PC joint bien l'hôte (ouvrir http://IP:8015).
   const serveurHttp = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end(`Serveur SAMU Centre 15 joignable (version ${VERSION}), ${joueurs.size} joueur(s) connecté(s).\n`
+    res.end(`Serveur SAMU, j'écoute joignable (version ${VERSION}), ${joueurs.size} joueur(s) connecté(s).\n`
       + 'Vous pouvez rejoindre la partie depuis le jeu avec cette adresse.\n');
   });
   const wss = new WebSocketServer({ server: serveurHttp, maxPayload: 256 * 1024 });

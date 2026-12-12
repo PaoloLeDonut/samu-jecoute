@@ -29,6 +29,10 @@ app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 //   - 'logiciel' : sans accélération, si l'écran se brouille (restes
 //     d'anciennes images superposés avec certains pilotes).
 const MODES_AFFICHAGE = ['gpu', 'integre', 'logiciel'];
+// Le jeu s'appelle « SAMU, j'écoute » ; ses données (sauvegardes, réglages)
+// restent dans le dossier d'origine, du temps où il s'appelait « SAMU Centre 15 ».
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'SAMU Centre 15'));
+
 const fichierAffichage = () => path.join(app.getPath('userData'), 'affichage.json');
 function lireAffichage() {
   try {
@@ -130,7 +134,7 @@ function ouvrirDossier(dossierId) {
   const suivi = principales[0];
   const zone = screen.getDisplayMatching(suivi.getBounds()).workArea;
   const decalage = 30 * (fenetresDossier.size % 6);
-  const win = creerFenetre('dossier.html', 'REGUL15 - Dossier', {
+  const win = creerFenetre('dossier.html', 'PARS 15 - Dossier', {
     x: zone.x + 80 + decalage,
     y: zone.y + 60 + decalage,
     width: Math.min(1200, zone.width - 100),
@@ -177,7 +181,7 @@ function ouvrirFiche(source, dossierId, vid, vue) {
   const largeur = Math.min(940, zone.width - 60);
   const hauteur = Math.min(820, zone.height - 40);
   const decalage = 26 * (fenetresFiche.size % 6);
-  const win = creerFenetre('patient.html', 'REGUL15 - Fiche patient', {
+  const win = creerFenetre('patient.html', 'PARS 15 - Fiche patient', {
     x: zone.x + Math.round((zone.width - largeur) / 2) + decalage,
     y: zone.y + Math.round((zone.height - hauteur) / 2) + decalage,
     width: largeur,
@@ -241,7 +245,7 @@ async function demarrer(choix) {
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('jeu:reseau', r);
       });
       session.on('deconnecte', () => {
-        dialog.showMessageBoxSync({ type: 'warning', title: 'REGUL15', message: 'La connexion au serveur de jeu a été perdue et n\'a pas pu être rétablie.' });
+        dialog.showMessageBoxSync({ type: 'warning', title: 'SAMU, j\'écoute', message: 'La connexion au serveur de jeu a été perdue et n\'a pas pu être rétablie.' });
         app.quit();
       });
       infos = { mode: 'rejoindre', adresse: choix.adresse };
@@ -291,8 +295,8 @@ async function demarrer(choix) {
 
 function ouvrirFenetresJeu() {
   const [pos1, pos2] = positions();
-  creerPrincipale('fenetre2.html', 'REGUL15 - Tableau de suivi', pos2);
-  const f1 = creerPrincipale('fenetre1.html', 'REGUL15 - Module de régulation', pos1);
+  creerPrincipale('fenetre2.html', 'PARS 15 - Tableau de suivi', pos2);
+  const f1 = creerPrincipale('fenetre1.html', 'PARS 15 - Module de régulation', pos1);
   f1.focus();
 }
 
@@ -329,7 +333,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('dictee:annuler', () => dictee.annuler());
   ipcMain.handle('connexion:demarrer', (_e, choix) => demarrer(choix || {}));
-  ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales(), affichage: modeAffichage }));
+  ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales(), affichage: modeAffichage, version: app.getVersion() }));
   // Nouveau mode d'affichage : enregistré, puis le jeu redémarre pour l'appliquer.
   ipcMain.handle('affichage:changer', (_e, mode) => {
     if (!MODES_AFFICHAGE.includes(mode) || mode === modeAffichage) return false;

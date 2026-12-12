@@ -39,13 +39,13 @@
 
   const MODELES = {
     cle: (p) => ({
-      titre: 'REGUL15 — Erreur',
+      titre: 'PARS 15 — Erreur',
       corps: `<span class="icone-erreur">⚠</span> Erreur clé d'identification (${p.code}) - Cliquez pour réessayer`,
       boutons: [['reessayer', 'Réessayer']],
       attente: 'Connexion au serveur CRRA-PROD01…',
     }),
     session: () => ({
-      titre: 'REGUL15 — Sécurité',
+      titre: 'PARS 15 — Sécurité',
       corps: `<span class="icone-erreur">🔒</span><div>Votre session a expiré (inactivité ou jeton invalide).<br>
         Veuillez ressaisir votre mot de passe :<br><input type="password" class="champ-bug" data-mdp-bug autocomplete="off"></div>`,
       boutons: [['valider', 'OK']],
@@ -58,7 +58,7 @@
       boutons: [['fermer', 'OK']],
     }),
     memoire: () => ({
-      titre: 'REGUL15.EXE',
+      titre: 'PARS15.EXE',
       corps: `<span class="icone-erreur">ⓘ</span><div>Mémoire virtuelle insuffisante.<br>
         Windows augmente la taille du fichier d'échange. Pendant cette opération,
         certaines requêtes peuvent être refusées.</div>`,

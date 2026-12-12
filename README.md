@@ -3,11 +3,15 @@
 # SAMU, j'écoute — simulation de régulation
 
 Jeu de gestion d'un centre de régulation SAMU (prise d'appels, décisions,
-moyens sur le terrain). Application de bureau Electron, pensée pour
-passer en multijoueur plus tard.
+moyens sur le terrain). Application de bureau Electron, en solo ou en
+réseau.
+
+Dans le jeu, on travaille sur **PARS 15** (*Paolo's Advanced Regulation
+Solution 15*), le logiciel de régulation fictif de l'éditeur fictif
+*Paolo's Solutions*.
 
 ## Télécharger le jeu (Windows 10/11)
-Onglet **Releases** du dépôt → télécharger `SAMU-Centre15-x.y.z.exe` → double-clic.
+Onglet **Releases** du dépôt → télécharger `SAMU-jecoute-x.y.z.exe` → double-clic.
 (Windows SmartScreen : « Informations complémentaires » → « Exécuter quand même ».)
 
 ## Développer
@@ -309,8 +313,12 @@ votre **fonction** :
   après un bilan, celui-ci est marqué « ⏸ en suspens (… engagé, son bilan
   suivra) », bien distinct des bilans **NON LUS**. Le bilan d'une VLSM est
   aussi mis en suspens quand un médecin est engagé.
-- **Logo et icône du jeu** « SAMU, j'écoute » : écran d'accueil, icône des
-  fenêtres, de la barre des tâches et du fichier .exe.
+- **Le jeu s'appelle « SAMU, j'écoute »** : page d'accueil moderne (hors
+  jeu) avec le logo, pour lancer une partie ou reprendre une sauvegarde ;
+  icône des fenêtres, de la barre des tâches et du fichier
+  `SAMU-jecoute-x.y.z.exe`. Les sauvegardes existantes sont conservées.
+- **PARS 15** : dans le jeu, le logiciel de régulation s'appelle désormais
+  PARS 15 (Paolo's Advanced Regulation Solution 15, © Paolo's Solutions).
 - **Interphone : mettre en attente** un collègue qui appelle. La sonnerie
   s'arrête ; il voit « APPEL MIS EN ATTENTE » et entend le prédécroché en
   boucle. Liste d'attente avec « Reprendre » ou ✕ pour chacun. Un appel
@@ -636,13 +644,13 @@ dans la file. « Quitter » libère le poste tout de suite.
 
 **Un joueur n'arrive pas à se connecter ?**
 - Sur son PC, ouvrir `http://ADRESSE-DE-L-HOTE:8015` dans un navigateur. Si
-  la page « Serveur SAMU Centre 15 joignable » ne s'affiche pas, le problème
+  la page « Serveur SAMU, j'écoute joignable » ne s'affiche pas, le problème
   vient du réseau, pas du jeu :
   - adresse : avec Hamachi, celle de l'hôte commence par `25.` ;
   - Hamachi : l'hôte doit être en vert chez le joueur (jaune = tunnel
     relayé ou en cours, rouge = pas de liaison : redémarrer Hamachi des deux
     côtés) ;
-  - pare-feu Windows de l'hôte : « SAMU Centre 15 » autorisé sur les réseaux
+  - pare-feu Windows de l'hôte : « SAMU, j'écoute » autorisé sur les réseaux
     **publics et privés** (Pare-feu Windows Defender → Autoriser une
     application) ;
   - antivirus tiers (Avast, Norton, McAfee…) chez l'hôte ou le joueur.

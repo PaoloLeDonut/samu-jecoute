@@ -11,7 +11,7 @@ const { version: VERSION } = require('../../package.json');
 function expliquer(e, adresse) {
   const code = e.code || '';
   const texte = String(e.message || '');
-  const test = `Test : sur ce PC, ouvrez http://${adresse} dans un navigateur. Si la page « Serveur SAMU Centre 15 joignable » ne s'affiche pas, le problème vient du réseau, pas du jeu.`;
+  const test = `Test : sur ce PC, ouvrez http://${adresse} dans un navigateur. Si la page « Serveur SAMU, j'écoute joignable » ne s'affiche pas, le problème vient du réseau, pas du jeu.`;
   if (code === 'ECONNREFUSED') {
     return `Le PC ${adresse} répond, mais aucune partie n'est hébergée sur ce port. Vérifiez que l'hôte a lancé « Héberger » et le numéro de port.`;
   }

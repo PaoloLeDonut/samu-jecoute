@@ -25,7 +25,7 @@ jobs:
       - name: Fichier .exe téléchargeable (onglet Actions)
         uses: actions/upload-artifact@v4
         with:
-          name: SAMU-Centre15-windows
+          name: SAMU-jecoute-windows
           path: dist/*.exe
       - name: Publier une Release (seulement pour un tag v*)
         if: startsWith(github.ref, 'refs/tags/v')

@@ -33,6 +33,6 @@ abonner((etat) => {
   const titre = modalePatient.querySelector('[data-titre-fiche]').textContent;
   if (titre) {
     document.getElementById('titre-fiche').textContent = titre;
-    document.title = `REGUL15 - ${titre}`;
+    document.title = `PARS 15 - ${titre}`;
   }
 });
