@@ -574,6 +574,7 @@ module.exports = [
         r: {
           quoi: "Il est tombé de vélo devant la maison, il avait son casque, il s'est cassé la moitié d'une dent de devant.",
           qualite: 'Je suis son père.', sexe: 'Un garçon.', age: 'Il a 12 ans.', nom_patient: 'Tom Leroy.',
+          conscient: 'Oui, il pleure un peu, il a mal à la bouche.',
           pc: "Non, il s'est relevé tout de suite, il pleurait.", tete: "Il avait son casque, il ne s'est pas tapé la tête.",
           saigne_abondamment: "Non, juste un peu à la gencive.", ou_saigne: 'À la gencive.', douleur_ou: 'À la bouche, à la dent.',
           chute: 'Oui, de son vélo.', aupres: 'Oui, il est à côté de moi.',

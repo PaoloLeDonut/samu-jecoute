@@ -234,7 +234,7 @@ function appelantEstVictime(s, v) {
 function sexeVictime(s, v) {
   const t = sans((v && v.reponses.sexe) || s.reponses.sexe || '');
   if (!t) return s.sexe || 'H';
-  return /femme|fille|dame|\belle\b|mere|maman|mamie/.test(t) ? 'F' : 'H';
+  return /femme|fille|dame|\belle\b|mere|maman|mamie|\bamie\b|copine|soeur|compagne|epouse|tante|cousine|niece/.test(t) ? 'F' : 'H';
 }
 
 const PROFILS = new Map();
