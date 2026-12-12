@@ -279,6 +279,11 @@ function tableau(texte, { motif = '', grave = false, graine = '', reponse = () =
     pale: /pâle|pâleur/i.test(t), sueurs: /sueurs|moite/i.test(t), cyanose: /cyanose|cyanosé|bleu/i.test(t), marbrures: /marbr/i.test(t),
     diabete: /diab/i.test(`${t} ${reponse('antecedents')} ${reponse('traitement')}`),
     ivresse: /ivresse|alcool|éthyl|saoul/i.test(t),
+    // Pupilles : anisocorie, mydriase d'un côté.
+    anisocorie: /anisocorie|mydriase (droite|gauche)|pupilles? asymétrique/i.test(t),
+    mydriase: (String(texte).match(/mydriase (droite|gauche|bilatérale)/i) || [])[1] || null,
+    // Saignement : HemoCue utile (ASSU, VLSM, SMUR).
+    saignement: /hémorrag|saign|méléna|hématémèse|rectorragie|anémi|exsangu|ménorragie|métrorragie|plaie (profonde|artérielle)/i.test(t),
   };
   // Les valeurs données par la variante comptent aussi.
   const tas = lus.TA ? Number(lus.TA.split('/')[0]) : null;
@@ -322,6 +327,9 @@ function tableau(texte, { motif = '', grave = false, graine = '', reponse = () =
   v.lus = lus;
   // Perte de connaissance initiale : utile après une chute ou un malaise.
   const contextePc = /^(TRAU|AVP|CARD0[34]|NEUR|CIRC0[389]|TOX0[45])/.test(code) || /chute|tomb|malaise|perte de connaissance/i.test(t);
+  // HemoCue (hémoglobine capillaire) : seulement si un saignement ou un choc le justifie.
+  v.HemoCue = signes.saignement || signes.choc || /^(DIG03|OBS04|OBS05|TRAU08)/.test(code)
+    ? `${virgule(signes.choc ? 7 + r() * 2.5 : (feminin ? 10.2 : 11) + r() * 2.5)} g/dL` : null;
   return { age, signes, v, enfant, nourrisson, ecg, contextePc, feminin };
 }
 
@@ -361,10 +369,14 @@ function ligneConscience(tab, reponse) {
   if (tab.nourrisson) morceaux.push(g >= 14 ? `réacti${tab.feminin ? 've' : 'f'}, tonique, cri vigoureux` : `hypotonique, peu réacti${tab.feminin ? 've' : 'f'}`);
   else if (g === 15) morceaux.push(`orienté${e} dans le temps et l'espace`);
   else morceaux.push(tab.signes.confus ? `désorienté${e}` : `ralenti${e}`);
-  const pc = tab.contextePc ? String(reponse('pc') || '') : '';
+  const pc = String(reponse('pc') || 'non');
   if (/non\b|pas perdu/i.test(pc)) morceaux.push('pas de perte de connaissance initiale');
   else if (/oui|quelques secondes|secondes|minute/i.test(pc)) morceaux.push('perte de connaissance initiale brève');
-  morceaux.push(g <= 8 ? 'pupilles à contrôler' : 'pupilles symétriques et réactives');
+  const s = tab.signes;
+  if (s.mydriase && /bilat/i.test(s.mydriase)) morceaux.push('mydriase bilatérale aréactive');
+  else if (s.anisocorie) morceaux.push(`anisocorie, mydriase ${s.mydriase ? s.mydriase.toLowerCase() : 'droite'} aréactive, pupille ${s.mydriase && /gauche/i.test(s.mydriase) ? 'droite' : 'gauche'} réactive`);
+  else morceaux.push(g <= 8 ? 'pupilles symétriques, peu réactives' : 'pupilles symétriques et réactives');
+  if (!tab.nourrisson) morceaux.push(s.deficit ? 'déficit moteur' : 'pas de déficit moteur');
   return `${morceaux.join(', ')}.`;
 }
 
@@ -432,7 +444,7 @@ function examenMedical(tab, texte, motif, ecg) {
   const lignes = [];
   if (tab.v.arret) return lignes;
   const deficit = clauses(phrases(texte).join(' ')).filter((c) => /déficit|hémipar|hémipl|aphasie|paralysie faciale|dysarthrie/i.test(c) && !/^(pas|sans)/i.test(c));
-  lignes.push(`Neurologique : Glasgow ${tab.v.Glasgow}, ${s.deficit && deficit.length ? deficit.join(', ').replace(/\.$/, '') : 'pas de déficit sensitivo-moteur'}, ${/^NEUR05|méning|raideur/i.test(code + t) ? 'raideur méningée à rechercher' : 'pas de syndrome méningé'}, pupilles ${Number(tab.v.Glasgow) <= 8 ? 'à surveiller' : 'symétriques et réactives'}.`);
+  lignes.push(`Neurologique : Glasgow ${tab.v.Glasgow}${GLASGOW[Number(tab.v.Glasgow)] ? ` (${GLASGOW[Number(tab.v.Glasgow)]})` : ''}, ${s.deficit && deficit.length ? deficit.join(', ').replace(/\.$/, '') : 'pas de déficit sensitivo-moteur'}, ${/^NEUR05|méning|raideur/i.test(code + t) ? 'raideur méningée à rechercher' : 'pas de syndrome méningé'}, ${s.mydriase && /bilat/i.test(s.mydriase) ? 'mydriase bilatérale aréactive' : s.anisocorie ? `anisocorie, mydriase ${s.mydriase ? s.mydriase.toLowerCase() : 'droite'} aréactive` : `pupilles symétriques${Number(tab.v.Glasgow) <= 8 ? ', peu réactives' : ' et réactives'}`}.`);
   lignes.push(`Cardio-vasculaire : ${ecg === 'fa' ? 'bruits du cœur irréguliers' : 'bruits du cœur réguliers'}, pas de souffle, pouls périphériques ${s.choc ? 'faiblement perçus' : 'perçus et symétriques'}, ${s.marbrures ? 'marbrures' : 'pas de marbrures'}, ${/œdème des membres|œdèmes? des jambes|mollet/i.test(t) ? 'œdème du membre inférieur' : 'pas d\'œdème des membres inférieurs'}.`);
   const auscult = /bronchiolite/i.test(t) ? 'sibilants et crépitants fins diffus, encombrement'
     : /\bsibil|sifflant|asthme|bronchospasme/i.test(t) || code === 'RESP03' ? 'sibilants diffus bilatéraux'
@@ -445,10 +457,18 @@ function examenMedical(tab, texte, motif, ecg) {
     : /^DIG|abdomin|ventre|épigastr|fosse iliaque/i.test(code + t) ? 'abdomen sensible à la palpation, sans défense'
       : 'abdomen souple, dépressible, indolore';
   lignes.push(`Abdomen : ${abdo}.`);
-  if (/^(CARD|TOX|NEUR03|CIRC03|META01)/.test(code) || ecg) {
-    lignes.push(`ECG 12 dérivations : ${ecg ? TRACES[ecg] || 'tracé à interpréter' : /sus-décalage/i.test(texte) ? texte.match(/sus-décalage[^.,]*/i)[0] : `rythme sinusal à ${tab.v.FC}/min, QRS fins, pas de trouble de la repolarisation`}.`);
-  }
+  lignes.push(`ECG 12 dérivations : ${ecg ? TRACES[ecg] || 'tracé à interpréter' : /sus-décalage/i.test(texte) ? texte.match(/sus-décalage[^.,]*/i)[0] : `rythme sinusal à ${tab.v.FC}/min, QRS fins, pas de trouble de la repolarisation`}.`);
   return lignes;
+}
+
+/** Tracé ECG d'après le bilan de la variante ('normal' sans anomalie décrite). */
+function ecgDeduit(texte) {
+  const b = String(texte || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/sus-decalage|st\+|sca st|stemi/.test(b) && !/sans sus-decalage|pas de sus/.test(b)) return /inferieur/.test(b) ? 'st_inf' : 'st_ant';
+  if (/tachycardie ventriculaire|\btv\b/.test(b)) return 'tv';
+  if (/\bbav\b|bloc auriculo/.test(b)) return 'bav';
+  if (/fibrillation (atriale|auriculaire)|acfa|\bfa\b/.test(b)) return 'fa';
+  return 'normal';
 }
 
 /**
@@ -463,7 +483,7 @@ function examenMedical(tab, texte, motif, ecg) {
  * @param {string} [o.graine]  identifiant de l'intervention (constantes stables)
  * @param {string} [o.ecg]     tracé télétransmis de la variante, s'il y en a un
  */
-function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () => '', sansSmur = false, graine = '', ecg = null }) {
+function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () => '', sansSmur = false, graine = '', ecg = null, type = null }) {
   const medical = niveau === 'medical';
   const tab = tableau(texte, { motif, grave, graine, reponse, ecg });
   const rangé = ranger(texte, { medical, sansSmur: sansSmur || medical });
@@ -474,6 +494,10 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
   const temperature = tab.v['T°'] ? `T° ${tab.v['T°']}` : null;
   const glycemie = tab.v.Glycémie ? `glycémie capillaire ${tab.v.Glycémie}` : null;
   const eva = tab.v.EVA ? `EVA ${tab.v.EVA}` : tab.v.arret ? null : 'pas de douleur exprimée';
+  // HemoCue : les ambulanciers (ASSU), l'infirmier et le SMUR en ont un, pas le VSAV.
+  const hemocue = tab.v.HemoCue && type !== 'VSAV' && (niveau !== 'secouriste' || type === 'ASSU') ? `HemoCue ${tab.v.HemoCue}` : null;
+  // ECG : toujours pour le SMUR (lu par le médecin) et pour la VLSM (télétransmis, lu par le régulateur).
+  const traceEcg = ecg || ecgDeduit(texte);
 
   if (niveau === 'secouriste') {
     // Ce que voit l'équipe : les faits, sans diagnostic.
@@ -492,7 +516,7 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
       `Conscience : ${ligneConscience(tab, reponse)}`,
       `Ventilation : ${ligneVentilation(tab)}`,
       `Circulation : ${ligneCirculation(tab)}`,
-      tab.v.arret ? null : `Autres : ${[temperature, glycemie, eva].filter(Boolean).join(', ')}.`,
+      tab.v.arret ? null : `Autres : ${[temperature, glycemie, eva, hemocue].filter(Boolean).join(', ')}.`,
       `Lésions / plaintes : ${lesions.length ? `${majuscule(lesions.join(', '))}.` : 'pas d\'autre lésion visible.'}`,
       `ATCD : ${atcd}. Traitement : ${ttt}. Allergies : ${allergies}.`,
       `Gestes : ${[...new Set(gestes.map((g) => minuscule(g.replace(/\.$/, ''))))].join(', ')}.`,
@@ -514,14 +538,15 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
         : 'rythme non choquable au DAE';
     lignes.push(`Examen : pas de ventilation, pas de pouls carotidien, mydriase bilatérale aréactive. Rythme initial : ${rythme}. No-flow et low-flow à préciser.`);
   } else if (medical) {
-    lignes.push(...examenMedical(tab, texte, motif, ecg));
-    lignes.push(`Paramètres : ${serie(tab)}, ${temperature}, ${glycemie}.`);
+    lignes.push(...examenMedical(tab, texte, motif, traceEcg));
+    lignes.push(`Paramètres : ${[serie(tab), temperature, glycemie, hemocue].filter(Boolean).join(', ')}.`);
   } else {
     lignes.push(`Conscience : ${ligneConscience(tab, reponse)}`);
     lignes.push(`Ventilation : ${ligneVentilation(tab)}`);
     lignes.push(`Circulation : ${ligneCirculation(tab)}`);
-    lignes.push(`Autres : ${[temperature, glycemie, eva].filter(Boolean).join(', ')}.`);
-    lignes.push(`Scope : ${ecg === 'fa' ? 'rythme irrégulier rapide' : ecg === 'bav' ? 'bradycardie régulière' : 'rythme régulier sinusal'}.`);
+    lignes.push(`Autres : ${[temperature, glycemie, eva, hemocue].filter(Boolean).join(', ')}.`);
+    lignes.push(`Scope : ${traceEcg === 'fa' ? 'rythme irrégulier rapide' : traceEcg === 'bav' ? 'bradycardie régulière' : /^tv$/.test(traceEcg) ? 'tachycardie régulière à QRS larges' : 'rythme régulier'}.`);
+    lignes.push('ECG 12 dérivations : réalisé et télétransmis au CRRA, à interpréter par le médecin régulateur.');
     lignes.push(`Réévaluation à 10 min : ${serie(tab, grave ? 0 : 1)}.`);
   }
   if (medical) {
@@ -582,4 +607,4 @@ function composerFlash({ flash, complet = '', motif = '', graine = '', reponse =
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { composerBilan, composerFlash, niveauBilan, constantes, therapeutique, tableau, rediger };
+module.exports = { composerBilan, composerFlash, niveauBilan, constantes, therapeutique, tableau, rediger, ecgDeduit, TRACES };

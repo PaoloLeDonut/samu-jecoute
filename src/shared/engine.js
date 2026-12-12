@@ -10,7 +10,7 @@ const EventEmitter = require('events');
 const catalog = require('./catalog');
 const scenarios = require('./scenarios');
 const parole = require('./scenarios/parole');
-const { composerBilan, composerFlash, niveauBilan } = require('./scenarios/bilans');
+const { composerBilan, composerFlash, niveauBilan, ecgDeduit } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
 const { ficheDepuisBilan } = require('./fiche-bilan');
 const geo = require('./geo');
@@ -61,7 +61,10 @@ const PROFILS_LIEU = {
 };
 // Fiche BILAN : champs saisis au CRRA (ARM ou MR) sous la dictée du chef d'agrès.
 const CHAMPS_FICHE = ['vehicule', 'circonstances', 'conscience', 'glasgow', 'fr', 'spo2', 'fc', 'ta', 'trc', 'glycemie', 'temperature',
-  'eva', 'plaintes', 'lesions', 'atcd', 'traitements', 'allergies', 'gestes', 'demande', 'notes'];
+  'eva', 'plaintes', 'lesions', 'atcd', 'traitements', 'allergies', 'gestes', 'demande', 'notes',
+  // Fiche détaillée : niveau (secouriste, ASSU, infirmier, médical), Glasgow Y/V/M, cases OUI/NON, ECG, HemoCue.
+  'niveau', 'glasgow_y', 'glasgow_v', 'glasgow_m', 'pci', 'oriente', 'pupilles_sym', 'pupille_d', 'pupille_g', 'deficit',
+  'o2', 'lutte', 'cyanose', 'auscultation', 'pouls_regulier', 'paleur', 'marbrures', 'hemocue', 'ecg', 'examen', 'hypothese', 'therapeutique'];
 // Délai entre deux rubriques du bilan dicté par le chef d'agrès.
 const DELAI_DICTEE_MS = 2500;
 const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
@@ -2934,7 +2937,7 @@ class GameEngine extends EventEmitter {
       // Autre victime : son propre bilan (décrit dans la variante).
       const def = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId).victimes[Number(vid.slice(1)) - 1];
       texte = flash ? (def.flash || def.bilan) : composerBilan({
-        texte: def.bilan, niveau: niveauBilan(v.type), grave: !!def.grave,
+        texte: def.bilan, niveau: niveauBilan(v.type), grave: !!def.grave, type: v.type,
         motif: def.motif || '', hypothese: def.label, reponse: () => '', graine: `${dossier.id}|${vid}`,
       });
     }
@@ -2954,6 +2957,22 @@ class GameEngine extends EventEmitter {
     // Douleur thoracique, malaise, palpitations sans SMUR : l'équipe
     // télétransmet un ECG que le médecin régulateur doit lire.
     const trace = (!victime || victime.principale) ? this.traceEcg(v, dossier, etat) : null;
+    // VLSM et SMUR : un ECG est toujours joint au bilan complet (hors arrêt cardiaque).
+    const equipeEcg = !flash && (v.type === 'VLSM' || TYPES_MOYENS[v.type].medicalise)
+      && !/arrêt cardio-respiratoire|pas de pouls carotidien/i.test(texte)
+      && !dossier.bilans.some((b) => b.vehiculeId === v.id && b.ecg);
+    if (!trace && equipeEcg) {
+      const variante = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+      const def = victime && !victime.principale && variante && variante.victimes ? variante.victimes[Number(vid.slice(1)) - 1] : null;
+      const t = def ? ecgDeduit(def.bilan) : (variante && variante.ecg) || ecgDeduit(scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, 'complet'));
+      if (TYPES_MOYENS[v.type].medicalise) {
+        // Le médecin du SMUR a lu son tracé : le régulateur le consulte.
+        const lecture = /^st_/.test(t) ? 'st' : t === 'normal' ? 'normal' : 'rythme';
+        bilan.ecg = { trace: t, lecture, luPar: `${v.nom} (médecin SMUR)`, juste: true, parSmur: true };
+      } else {
+        bilan.ecg = { trace: t, lecture: null, luPar: null };
+      }
+    }
     if (trace) {
       bilan.ecg = { trace, lecture: null, luPar: null };
       // Les secouristes ne posent pas le diagnostic : c'est au régulateur de lire.
@@ -3072,6 +3091,7 @@ class GameEngine extends EventEmitter {
     return composerBilan({
       texte: scenarios.bilan(scenarioId, varianteId, etat, 'complet'),
       niveau: niveauBilan(v.type),
+      type: v.type,
       grave: !!besoin,
       sansSmur: besoin !== 'smur',
       motif: variante ? variante.attendu.motif : '',
@@ -3181,7 +3201,7 @@ class GameEngine extends EventEmitter {
     const vid = bilan.victimeId || (dossier.affectations && dossier.affectations[v.id]) || 'V1';
     dossier.fiches = dossier.fiches || {};
     const fiche = dossier.fiches[vid] || {};
-    Object.assign(fiche, ficheDepuisBilan(bilan.texte, v.nom), {
+    Object.assign(fiche, ficheDepuisBilan(bilan.texte, v.nom, v.type), {
       par: `${v.nom} (télétransmis)`, a: this.now(), terminee: true, teletransmis: true, bilanId: bilan.id,
     });
     dossier.fiches[vid] = fiche;

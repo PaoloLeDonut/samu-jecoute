@@ -1957,7 +1957,13 @@ test('ECG : une mauvaise lecture est relevée ; pas d\'ECG quand un SMUR est eng
   engine.dispatch('local', { type: 'RACCROCHER' });
   avancer(600000);
   assert.ok(r2.dossier.bilans.length);
-  assert.ok(!r2.dossier.bilans.some((x) => x.ecg), 'le SMUR fait son propre ECG');
+  // Le SMUR fait son propre ECG : joint à son bilan, déjà lu par son médecin.
+  assert.ok(!r2.dossier.bilans.some((x) => x.ecg && !x.ecg.parSmur), 'pas d\'ECG à lire par le régulateur');
+  const smur = r2.dossier.bilans.find((x) => x.vehiculeId === 'VLM_LUNEL' && x.type === 'complet');
+  if (smur) {
+    assert.ok(smur.ecg && smur.ecg.parSmur && smur.ecg.lecture === 'st', 'ECG du SMUR joint et lu');
+    assert.match(smur.texte, /ECG 12 dérivations : sus-décalage/);
+  }
 });
 
 test('filières : centre des brûlés, caisson hyperbare, alertes nommées', () => {

@@ -6,29 +6,92 @@
 /* global window, document, REF, echapper, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
    gererClicBilan, accueilSousFenetres, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
 
-// Rubriques de la fiche BILAN, dans l'ordre où le chef d'agrès les dicte.
-const RUBRIQUES_FICHE = [
-  { id: 'vehicule', label: 'Moyen sur place', court: true },
-  { id: 'circonstances', label: 'Circonstances', zone: true },
-  { id: 'conscience', label: 'Conscience' },
-  { id: 'glasgow', label: 'Glasgow', court: true },
-  { id: 'fr', label: 'FR (/min)', court: true },
-  { id: 'spo2', label: 'SpO2 (%)', court: true },
-  { id: 'fc', label: 'FC (/min)', court: true },
-  { id: 'ta', label: 'TA (mmHg)', court: true },
-  { id: 'trc', label: 'TRC', court: true },
-  { id: 'glycemie', label: 'Glycémie', court: true },
-  { id: 'temperature', label: 'T° (°C)', court: true },
-  { id: 'eva', label: 'EVA (/10)', court: true },
-  { id: 'plaintes', label: 'Plaintes', zone: true },
-  { id: 'lesions', label: 'Lésions', zone: true },
-  { id: 'atcd', label: 'Antécédents' },
-  { id: 'traitements', label: 'Traitements' },
-  { id: 'allergies', label: 'Allergies' },
-  { id: 'gestes', label: 'Gestes réalisés', zone: true },
-  { id: 'demande', label: 'Demande du chef d\'agrès' },
-  { id: 'notes', label: 'Notes', zone: true },
+// Fiche BILAN, par sections, dans l'ordre où le chef d'agrès dicte son bilan.
+// Le niveau de détail suit l'équipe : secouriste (VSAV), ambulanciers (ASSU,
+// + HemoCue), infirmier (VLSM, + ECG, auscultation), médecin (VLM, AR,
+// hélico : + examen, hypothèse, thérapeutique).
+const NIVEAUX_FICHE = [
+  ['secouriste', 'VSAV (secouristes)'], ['assu', 'ASSU (ambulanciers)'], ['infirmier', 'VLSM (infirmier)'], ['medical', 'VLM / AR (médecin)'],
 ];
+const RANG_NIVEAU = { secouriste: 0, assu: 1, infirmier: 2, medical: 3 };
+const NIVEAU_DU_TYPE = { VSAV: 'secouriste', ASSU: 'assu', VLSM: 'infirmier', VLM: 'medical', AR: 'medical', AR_PED: 'medical', HELI: 'medical', DRAGON: 'medical' };
+const GLASGOW_Y = [[4, 'spontanée'], [3, 'au bruit'], [2, 'à la douleur'], [1, 'aucune']];
+const GLASGOW_V = [[5, 'orientée'], [4, 'confuse'], [3, 'inappropriée'], [2, 'incompréhensible'], [1, 'aucune']];
+const GLASGOW_M = [[6, 'obéit'], [5, 'orientée'], [4, 'évitement'], [3, 'flexion'], [2, 'extension'], [1, 'aucune']];
+
+const SECTIONS_FICHE = [
+  { titre: 'Intervention', champs: [
+    { id: 'vehicule', label: 'Moyen sur place', court: true },
+    { id: 'niveau', label: 'Bilan de', type: 'choix', options: NIVEAUX_FICHE, court: true },
+    { id: 'circonstances', label: 'Circonstances', zone: true },
+  ] },
+  { titre: 'Neurologique', champs: [
+    { id: 'glasgow_y', label: 'Glasgow Y (yeux)', type: 'choix', options: GLASGOW_Y.map(([n, l]) => [String(n), `${n} — ${l}`]), court: true },
+    { id: 'glasgow_v', label: 'V (verbal)', type: 'choix', options: GLASGOW_V.map(([n, l]) => [String(n), `${n} — ${l}`]), court: true },
+    { id: 'glasgow_m', label: 'M (moteur)', type: 'choix', options: GLASGOW_M.map(([n, l]) => [String(n), `${n} — ${l}`]), court: true },
+    { id: 'glasgow', label: 'Glasgow total', type: 'total', court: true },
+    { id: 'pci', label: 'PCI (perte de connaissance initiale)', type: 'ouinon' },
+    { id: 'oriente', label: 'Orienté temps / espace', type: 'ouinon' },
+    { id: 'pupilles_sym', label: 'Pupilles symétriques', type: 'ouinon' },
+    { id: 'pupille_d', label: 'Réactivité pupille droite', type: 'ouinon' },
+    { id: 'pupille_g', label: 'Réactivité pupille gauche', type: 'ouinon' },
+    { id: 'deficit', label: 'Déficit moteur', type: 'ouinon' },
+    { id: 'conscience', label: 'Remarques neuro', large: true },
+  ] },
+  { titre: 'Respiratoire', champs: [
+    { id: 'fr', label: 'FR (/min)', court: true },
+    { id: 'spo2', label: 'SpO2 (%)', court: true },
+    { id: 'o2', label: 'O2 (L/min)', court: true },
+    { id: 'lutte', label: 'Signes de lutte', type: 'ouinon' },
+    { id: 'cyanose', label: 'Cyanose', type: 'ouinon' },
+    { id: 'auscultation', label: 'Auscultation', large: true, min: 'infirmier' },
+  ] },
+  { titre: 'Circulatoire', champs: [
+    { id: 'fc', label: 'FC (/min)', court: true },
+    { id: 'ta', label: 'TA (mmHg)', court: true },
+    { id: 'trc', label: 'TRC', court: true },
+    { id: 'pouls_regulier', label: 'Pouls régulier', type: 'ouinon' },
+    { id: 'paleur', label: 'Pâleur / sueurs', type: 'ouinon' },
+    { id: 'marbrures', label: 'Marbrures', type: 'ouinon' },
+  ] },
+  { titre: 'Autres paramètres', champs: [
+    { id: 'glycemie', label: 'Glycémie', court: true },
+    { id: 'temperature', label: 'T° (°C)', court: true },
+    { id: 'eva', label: 'EVA (/10)', court: true },
+    { id: 'hemocue', label: 'HemoCue (g/dL)', court: true, min: 'assu' },
+    { id: 'ecg', label: 'ECG 12 dérivations', large: true, min: 'infirmier' },
+  ] },
+  { titre: 'Lésions et terrain', champs: [
+    { id: 'plaintes', label: 'Plaintes', zone: true },
+    { id: 'lesions', label: 'Lésions', zone: true },
+    { id: 'atcd', label: 'Antécédents' },
+    { id: 'traitements', label: 'Traitements' },
+    { id: 'allergies', label: 'Allergies' },
+  ] },
+  { titre: 'Prise en charge', champs: [
+    { id: 'examen', label: 'Examen clinique', zone: true, min: 'medical' },
+    { id: 'hypothese', label: 'Hypothèse diagnostique', large: true, min: 'medical' },
+    { id: 'gestes', label: 'Gestes / soins réalisés', zone: true },
+    { id: 'therapeutique', label: 'Thérapeutique', zone: true, min: 'medical' },
+    { id: 'demande', label: 'Demande du chef d\'agrès / de l\'équipe', large: true },
+    { id: 'notes', label: 'Notes', zone: true },
+  ] },
+];
+
+/** Total de Glasgow d'après Y, V et M ('' s'il en manque un). */
+function totalGlasgow(y, v, m) {
+  return y && v && m ? String(Number(y) + Number(v) + Number(m)) : '';
+}
+
+/** Niveau de détail de la fiche : choisi, sinon celui du moyen sur place, sinon secouriste. */
+function niveauFiche(fiche, d, etat, vid) {
+  if (fiche.niveau && RANG_NIVEAU[fiche.niveau] !== undefined) return fiche.niveau;
+  const parNom = fiche.vehicule && etat && etat.vehicules.find((v) => v.nom === fiche.vehicule);
+  if (parNom && NIVEAU_DU_TYPE[parNom.type]) return NIVEAU_DU_TYPE[parNom.type];
+  const b = d && [...d.bilans].reverse().find((x) => (x.victimeId || 'V1') === vid);
+  const v = b && etat && etat.vehicules.find((x) => x.id === b.vehiculeId);
+  return (v && NIVEAU_DU_TYPE[v.type]) || 'secouriste';
+}
 
 /** Un médecin régulateur est-il connecté ? */
 function mrConnecte(etat) {
@@ -135,14 +198,31 @@ function fermerFichePatient() {
   fichePatient.dossierId = null;
 }
 
-/** Formulaire de la fiche BILAN (construit une fois par victime, puis tenu à jour). */
-function htmlFormulaireFiche(fiche, actif) {
-  return `<div class="grille-fiche">${RUBRIQUES_FICHE.map((r) => `
-    <label class="champ-fiche ${r.court ? 'court' : ''} ${r.zone ? 'large' : ''}">
-      <span>${echapper(r.label)}</span>
-      ${r.zone ? `<textarea rows="2" data-fiche="${r.id}" ${actif ? '' : 'disabled'}>${echapper(fiche[r.id] || '')}</textarea>`
-    : `<input data-fiche="${r.id}" value="${echapper(fiche[r.id] || '')}" ${actif ? '' : 'disabled'}>`}
-    </label>`).join('')}</div>`;
+/** Formulaire de la fiche BILAN (construit une fois par victime et par niveau, puis tenu à jour). */
+function htmlFormulaireFiche(fiche, actif, niveau) {
+  const rang = RANG_NIVEAU[niveau] || 0;
+  const dis = actif ? '' : 'disabled';
+  const champ = (r) => {
+    const val = fiche[r.id] || '';
+    const classe = `champ-fiche ${r.court ? 'court' : ''} ${r.large || r.zone ? 'large' : ''} ${r.type === 'ouinon' ? 'case' : ''}`;
+    if (r.type === 'ouinon') {
+      return `<div class="${classe}"><span>${echapper(r.label)}</span><span class="ouinon" data-fiche-on="${r.id}">
+        ${['oui', 'non'].map((x) => `<button type="button" data-val="${x}" class="${val === x ? 'actif' : ''}" ${dis}>${x.toUpperCase()}</button>`).join('')}</span></div>`;
+    }
+    if (r.type === 'choix') {
+      return `<label class="${classe}"><span>${echapper(r.label)}</span><select data-fiche="${r.id}" ${dis}><option value=""></option>
+        ${r.options.map(([v, l]) => `<option value="${v}" ${val === v ? 'selected' : ''}>${echapper(l)}</option>`).join('')}</select></label>`;
+    }
+    if (r.type === 'total') {
+      return `<label class="${classe}"><span>${echapper(r.label)}</span><input data-fiche="${r.id}" value="${echapper(val)}" readonly class="total-glasgow" title="Calculé d'après Y + V + M" ${dis}></label>`;
+    }
+    return `<label class="${classe}"><span>${echapper(r.label)}</span>
+      ${r.zone ? `<textarea rows="2" data-fiche="${r.id}" ${dis}>${echapper(val)}</textarea>` : `<input data-fiche="${r.id}" value="${echapper(val)}" ${dis}>`}</label>`;
+  };
+  return SECTIONS_FICHE.map((sec) => {
+    const champs = sec.champs.filter((r) => !r.min || rang >= RANG_NIVEAU[r.min]);
+    return champs.length ? `<fieldset class="section-fiche"><legend>${echapper(sec.titre)}</legend><div class="grille-fiche">${champs.map(champ).join('')}</div></fieldset>` : '';
+  }).join('');
 }
 
 /** Moyens médicaux engageables en renfort (VLM, AR, VLSM, hélico), du plus rapide au plus lent. */
@@ -236,14 +316,19 @@ function majFichePatient(etat) {
   const fiche = (d.fiches || {})[vid] || {};
   const ouvert = d.statut !== 'termine';
   const actif = ouvert && !fiche.terminee;
-  const cle = `${d.id}|${vid}|${actif}`;
+  const niveau = niveauFiche(fiche, d, etat, vid);
+  const cle = `${d.id}|${vid}|${actif}|${niveau}`;
   if (zoneBilan._cle !== cle) {
     zoneBilan._cle = cle;
-    zoneBilan.innerHTML = `<div class="etat-fiche" data-etat-fiche></div><div class="fiche-gauche">${htmlFormulaireFiche(fiche, actif)}<div data-ecg-fiche></div></div>`;
+    zoneBilan.innerHTML = `<div class="etat-fiche" data-etat-fiche></div><div class="fiche-gauche">${htmlFormulaireFiche({ ...fiche, niveau }, actif, niveau)}<div data-ecg-fiche></div></div>`;
   } else {
     zoneBilan.querySelectorAll('[data-fiche]').forEach((el) => {
-      const val = fiche[el.dataset.fiche] || '';
+      const val = el.dataset.fiche === 'niveau' ? niveau : fiche[el.dataset.fiche] || '';
       if (document.activeElement !== el && !fichePatient.minuteries.has(el.dataset.fiche) && el.value !== val) el.value = val;
+    });
+    zoneBilan.querySelectorAll('[data-fiche-on]').forEach((el) => {
+      const val = fiche[el.dataset.ficheOn] || '';
+      el.querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.val === val));
     });
   }
   // Pas de bilan « tout fait » : la fiche se remplit d'après la dictée du chef
@@ -274,6 +359,19 @@ modalePatient.addEventListener('input', (e) => {
   const el = e.target.closest('[data-fiche]');
   if (!el || !fichePatient.dossierId) return;
   const champ = el.dataset.fiche;
+  // Listes (niveau, Glasgow) : envoyées tout de suite ; le total de Glasgow suit Y + V + M.
+  if (el.tagName === 'SELECT') {
+    const { dossierId, vid } = fichePatient;
+    const champs = { [champ]: el.value };
+    if (/^glasgow_[yvm]$/.test(champ)) {
+      const lire = (k) => (modalePatient.querySelector(`[data-fiche="glasgow_${k}"]`) || {}).value || '';
+      champs.glasgow = totalGlasgow(lire('y'), lire('v'), lire('m'));
+      const total = modalePatient.querySelector('[data-fiche="glasgow"]');
+      if (total) total.value = champs.glasgow;
+    }
+    window.samu.dispatch({ type: 'SAISIR_FICHE', dossierId, victimeId: vid, champs });
+    return;
+  }
   clearTimeout(fichePatient.minuteries.get(champ));
   const { dossierId, vid } = fichePatient;
   fichePatient.minuteries.set(champ, setTimeout(() => {
@@ -284,6 +382,15 @@ modalePatient.addEventListener('input', (e) => {
 
 modalePatient.addEventListener('click', (e) => {
   if (e.target.closest('[data-fermer-fiche]')) { fermerFichePatient(); return; }
+  // Case OUI / NON : un second clic sur la même réponse l'efface.
+  const on = e.target.closest('[data-fiche-on] button');
+  if (on && !on.disabled && fichePatient.dossierId) {
+    const groupe = on.closest('[data-fiche-on]');
+    const val = on.classList.contains('actif') ? '' : on.dataset.val;
+    groupe.querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.val === val));
+    window.samu.dispatch({ type: 'SAISIR_FICHE', dossierId: fichePatient.dossierId, victimeId: fichePatient.vid, champs: { [groupe.dataset.ficheOn]: val } });
+    return;
+  }
   const v = e.target.closest('.onglets-fiche [data-vue-fiche]');
   if (v && !v.disabled) {
     fichePatient.vue = v.dataset.vueFiche;
