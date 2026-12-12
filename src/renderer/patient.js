@@ -4,7 +4,7 @@
 // place, appeler le service). Partagé par la fenêtre d'appel et la fenêtre
 // « dossier ».
 /* global window, document, REF, echapper, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
-   gererClicBilan, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
+   gererClicBilan, accueilSousFenetres, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
 
 // Rubriques de la fiche BILAN, dans l'ordre où le chef d'agrès les dicte.
 const RUBRIQUES_FICHE = [
@@ -318,6 +318,29 @@ modalePatient.addEventListener('click', (e) => {
 modalePatient.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerFichePatient(); });
 // Taille de la fenêtre : redimensionnable par le coin (elle peut aussi être déplacée par son titre).
 modalePatient.querySelector('.modale').classList.add('redimensionnable');
+
+// Glissée hors de la fenêtre, la fiche peut s'ouvrir dans l'autre fenêtre de jeu.
+const cadreFichePatient = modalePatient.querySelector('.modale');
+cadreFichePatient._transfert = () => {
+  if (modalePatient.hidden || !fichePatient.dossierId) return null;
+  return { type: 'fiche-patient', dossierId: fichePatient.dossierId, vid: fichePatient.vid, vue: fichePatient.vue };
+};
+cadreFichePatient._fermer = () => {
+  // Saisies en attente : envoyées avant de quitter cette fenêtre.
+  for (const [champ, minuterie] of fichePatient.minuteries) {
+    clearTimeout(minuterie);
+    const el = modalePatient.querySelector(`[data-fiche="${champ}"]`);
+    if (el) window.samu.dispatch({ type: 'SAISIR_FICHE', dossierId: fichePatient.dossierId, victimeId: fichePatient.vid, champs: { [champ]: el.value } });
+  }
+  fichePatient.minuteries.clear();
+  fermerFichePatient();
+};
+accueilSousFenetres['fiche-patient'] = ({ dossierId, vid, vue }) => {
+  const d = window.__etatPatient && window.__etatPatient.dossiers.find((x) => x.id === dossierId);
+  if (!d) return null;
+  ouvrirFichePatient(dossierId, vid, vue === 'decision' && !peutDeciderIci(window.__etatPatient) ? 'bilan' : vue);
+  return cadreFichePatient;
+};
 
 /**
  * Branche les onglets Patient d'un formulaire de dossier : un onglet

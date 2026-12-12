@@ -1312,6 +1312,59 @@ function majSessionHote(etat) {
 }
 
 // ---- Fenêtres modales déplaçables (glisser par la barre de titre) ----
+// Une sous-fenêtre lâchée hors de sa fenêtre de jeu s'ouvre dans l'autre
+// fenêtre (ou dans une fenêtre de dossier) située sous le pointeur, si elle
+// sait l'accueillir. Chaque modale transférable porte :
+//   modale._transfert() → description ({ type, … }) ou null,
+//   modale._fermer()     → la ferme ici une fois accueillie ailleurs.
+// Chaque fenêtre déclare ce qu'elle sait ouvrir dans accueilSousFenetres.
+const accueilSousFenetres = {};
+const canalSousFenetres = typeof BroadcastChannel === 'function' ? new BroadcastChannel('regul15-sous-fenetres') : null;
+const transfertsEnAttente = new Map();
+
+/** Position (pixels CSS de cette page) d'un point de l'écran, ou null s'il est hors de la fenêtre. */
+function pointDansFenetre(sx, sy) {
+  const k = window.outerWidth / window.innerWidth || 1;
+  const x = (sx - window.screenX) / k;
+  const y = (sy - window.screenY - (window.outerHeight - window.innerHeight * k)) / k;
+  return x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight ? { x, y } : null;
+}
+
+if (canalSousFenetres) {
+  canalSousFenetres.onmessage = ({ data }) => {
+    if (!data) return;
+    if (data.type === 'accueillie') {
+      const t = transfertsEnAttente.get(data.id);
+      if (t) { transfertsEnAttente.delete(data.id); clearTimeout(t.minuterie); t.modale._fermer(); }
+      return;
+    }
+    if (data.type !== 'accueillir' || data.operateur !== window.samu.operateurId) return;
+    const ouvrir = accueilSousFenetres[data.description.type];
+    const p = pointDansFenetre(data.sx, data.sy);
+    if (!ouvrir || !p || document.hidden) return;
+    const modale = ouvrir(data.description);
+    if (!modale) return;
+    canalSousFenetres.postMessage({ type: 'accueillie', id: data.id });
+    modale.classList.add('deplacee');
+    if (data.largeur) modale.style.width = `${Math.min(data.largeur, window.innerWidth)}px`;
+    modale.style.left = `${Math.max(0, Math.min(window.innerWidth - modale.offsetWidth, p.x - data.dx))}px`;
+    modale.style.top = `${Math.max(0, Math.min(window.innerHeight - modale.offsetHeight, p.y - data.dy))}px`;
+    window.focus();
+  };
+}
+
+/** Propose la modale aux autres fenêtres : elle n'est fermée ici que si l'une l'accueille. */
+function transfererModale(modale, ev, dx, dy) {
+  const description = canalSousFenetres && modale._transfert && modale._transfert();
+  if (!description) return;
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  transfertsEnAttente.set(id, { modale, minuterie: setTimeout(() => transfertsEnAttente.delete(id), 1500) });
+  canalSousFenetres.postMessage({
+    type: 'accueillir', id, operateur: window.samu.operateurId, description,
+    sx: ev.screenX, sy: ev.screenY, dx, dy, largeur: modale.offsetWidth,
+  });
+}
+
 document.addEventListener('pointerdown', (e) => {
   const titre = e.target.closest('.modale .titre-modale');
   if (!titre || e.button !== 0 || e.target.closest('button, input, select')) return;
@@ -1321,17 +1374,25 @@ document.addEventListener('pointerdown', (e) => {
   const dy = e.clientY - r.top;
   modale.classList.add('deplacee');
   modale.style.width = `${r.width}px`;
+  const dehors = (ev) => ev.clientX < 0 || ev.clientY < 0 || ev.clientX > window.innerWidth || ev.clientY > window.innerHeight;
   const placer = (x, y) => {
     // La fenêtre reste entière à l'écran (bouton de fermeture accessible).
     modale.style.left = `${Math.max(0, Math.min(window.innerWidth - modale.offsetWidth, x - dx))}px`;
     modale.style.top = `${Math.max(0, Math.min(window.innerHeight - modale.offsetHeight, y - dy))}px`;
   };
   placer(e.clientX, e.clientY);
-  const bouger = (ev) => placer(ev.clientX, ev.clientY);
-  const lacher = () => {
+  try { titre.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
+  const bouger = (ev) => {
+    placer(ev.clientX, ev.clientY);
+    // Hors de la fenêtre : la sous-fenêtre partira vers celle qui est sous le pointeur.
+    modale.classList.toggle('vers-autre-fenetre', !!modale._transfert && dehors(ev));
+  };
+  const lacher = (ev) => {
     document.removeEventListener('pointermove', bouger);
     document.removeEventListener('pointerup', lacher);
     document.body.classList.remove('glisse-modale');
+    modale.classList.remove('vers-autre-fenetre');
+    if (dehors(ev)) transfererModale(modale, ev, dx, dy);
   };
   document.body.classList.add('glisse-modale');
   document.addEventListener('pointermove', bouger);

@@ -1114,3 +1114,4 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .controles-fenetre button.fermer { margin-left: 2px; }
 .controles-fenetre button.fermer:hover { background: #e04343; color: #fff; }
 body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--ombre-fonce) var(--ombre-fonce) var(--gris-clair); }
+.modale.vers-autre-fenetre { outline: 3px dashed #3a6ea5; opacity: 0.75; }

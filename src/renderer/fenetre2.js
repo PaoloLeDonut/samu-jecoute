@@ -1,5 +1,5 @@
 // Fenêtre 2 : tableau de suivi (dossiers par onglet, moyens, fil des appels).
-/* global libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global majFichePatient, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    creerCarte, htmlBilans, majHTMLOrientation, gererClicBilan, familleMoyen,
    LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE, estMR, libelleStatutAppel */
 
@@ -30,6 +30,8 @@ document.addEventListener('contextmenu', (e) => {
 // pour qu'un rafraîchissement ne puisse pas avaler le clic.
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('.menu-contexte')) menuContexte.hidden = true;
+  // La fiche patient (amenée depuis l'autre fenêtre) gère ses propres clics.
+  if (e.target.closest('.modale-patient-fond')) return;
   const prendre = e.target.closest('[data-prendre-appel]');
   if (prendre && !prendre.disabled) {
     menuContexte.hidden = true;
@@ -63,7 +65,7 @@ document.addEventListener('pointerdown', (e) => {
   }
   if (b.dataset.onglet) {
     ongletActif = b.dataset.onglet;
-    document.querySelectorAll('.onglet').forEach((o) => o.classList.toggle('actif', o === b));
+    document.querySelectorAll('#onglets .onglet[data-onglet]').forEach((o) => o.classList.toggle('actif', o === b));
     if (dernierEtat) rendu(dernierEtat);
   } else if (b.dataset.reguler) {
     api.dispatch({ type: 'PRENDRE_REGULATION', appelId: b.dataset.reguler });
@@ -117,6 +119,7 @@ document.getElementById('recherche-dossier').addEventListener('input', () => { i
 
 function rendu(etat) {
   dernierEtat = etat;
+  majFichePatient(etat);
   if (!carte) carte = creerCarte($('carte'), { onDossier: (id) => api.ouvrirDossier(id) });
   carte.maj(etat);
   const now = Date.now();
@@ -134,7 +137,7 @@ function rendu(etat) {
     const cle = d.statut === 'termine' && d.classe === 'autres' ? 'autres' : d.statut;
     if (parStatut[cle]) parStatut[cle].push(d);
   });
-  document.querySelectorAll('.onglet').forEach((o) => {
+  document.querySelectorAll('#onglets .onglet[data-onglet]').forEach((o) => {
     o.querySelector('span').textContent = `(${parStatut[o.dataset.onglet].length})`;
   });
 
