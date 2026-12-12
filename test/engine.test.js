@@ -267,6 +267,9 @@ test('contre-appel : nouvel appel en ligne rattaché au dossier', () => {
   assert.strictEqual(ca.type, 'contre_appel');
   assert.strictEqual(ca.dossierId, dossier.id);
   assert.strictEqual(dossier.appelIds.length, 2);
+  assert.strictEqual(ca.sonneSortant, true, 'ça sonne : prédécroché');
+  avancer(2500);
+  assert.strictEqual(ca.sonneSortant, false, 'l\'appelant a décroché');
   avancer(1500);
   assert.strictEqual(ca.dialogue.at(-1).qui, 'APPELANT');
 });
@@ -2356,4 +2359,111 @@ test('formulaire : chaque champ du dossier garde son attribut data-champ', () =>
   // Régression v1.2.3 : `.map(champHTML)` passait l'index comme attributs.
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/formulaire.js'), 'utf8');
   assert.doesNotMatch(src, /\.map\(champHTML\)/);
+});
+
+test('bilan télétransmis : la fiche BILAN du patient est remplie, terminée, et se corrige', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  const v = engine.state.vehicules.find((x) => x.type === 'VSAV');
+  v.mission = {};
+  engine.emettreBilan(v, dossier, 'complet');
+  const fiche = dossier.fiches.V1;
+  assert.strictEqual(fiche.terminee, true);
+  assert.strictEqual(fiche.vehicule, v.nom);
+  assert.match(fiche.fc, /^\d+$/);
+  assert.match(fiche.ta, /^\d+\/\d+$/);
+  assert.match(fiche.atcd, /HTA/);
+  engine.dispatch('local', { type: 'SAISIR_FICHE', dossierId: dossier.id, victimeId: 'V1', champs: { fc: '200' } });
+  assert.notStrictEqual(fiche.fc, '200', 'fiche terminée : pas de saisie');
+  engine.dispatch('local', { type: 'CORRIGER_FICHE', dossierId: dossier.id, victimeId: 'V1' });
+  engine.dispatch('local', { type: 'SAISIR_FICHE', dossierId: dossier.id, victimeId: 'V1', champs: { fc: '200' } });
+  assert.strictEqual(fiche.fc, '200');
+  engine.dispatch('local', { type: 'TERMINER_FICHE', dossierId: dossier.id, victimeId: 'V1' });
+  assert.strictEqual(fiche.terminee, true);
+});
+
+// Amène un VSAV sur place jusqu'au bilan complet (renfort SMUR refusé si demandé).
+function jusquAuBilan(engine, avancer, dossier) {
+  const v = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  for (let i = 0; i < 400 && !(v.statut === 'bilan' && dossier.bilans.some((b) => b.type === 'complet')); i++) {
+    avancer(5000);
+    const flash = dossier.bilans.find((b) => b.type === 'flash' && !b.traite);
+    if (flash) engine.dispatch('local', { type: 'REFUSER_SMUR', dossierId: dossier.id, bilanId: flash.id });
+  }
+  return v;
+}
+
+test('décision : hôpital puis service ; service spécialisé non appelé : il râle, refuse si le patient n\'en relève pas, réorientation', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, accords: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  const v = jusquAuBilan(engine, avancer, dossier);
+  assert.strictEqual(v.statut, 'bilan');
+  assert.strictEqual(dossier.plausibles.V1.service, 'USIC', 'orientation plausible : USIC');
+  // Réanimation choisie, sans appel, pour un patient qui relève de l'USIC : pas de blocage au départ…
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'REA' });
+  assert.strictEqual(v.statut, 'transport');
+  assert.strictEqual(v.mission.service, 'REA');
+  avancer(3 * 3600 * 1000 / 4);
+  // … mais refus à l'arrivée : le moyen attend la réorientation.
+  assert.ok(v.mission.refus, 'refus de la réanimation');
+  assert.match(v.mission.refus.raison, /ne relève pas/);
+  assert.ok(engine.state.notifications.some((n) => /pas été prévenus/.test(n.texte)));
+  assert.strictEqual(v.statut, 'hopital');
+  avancer(60000);
+  assert.strictEqual(v.statut, 'hopital', 'il attend la nouvelle destination');
+  // Réorientation vers les urgences d'un autre hôpital : admis sans appel.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CH_BEZ', service: 'SAU' });
+  assert.strictEqual(v.statut, 'transport');
+  assert.strictEqual(v.mission.hopitalId, 'CH_BEZ');
+  assert.strictEqual(v.mission.refus, null);
+  avancer(3 * 3600 * 1000 / 4);
+  assert.ok(['hopital', 'retour', 'disponible'].includes(v.statut));
+  assert.ok(!v.mission || !v.mission.refus);
+  assert.ok(dossier.journal.some((l) => /relevant de USIC adressé aux urgences/.test(l.texte || l)));
+});
+
+test('critères de réanimation : défaillance vitale exigée, sinon urgences', () => {
+  const lits = require('../src/shared/lits');
+  assert.strictEqual(lits.filiere({ motif: 'TOX01 - Intox', priorite: 'P1', grave: true, bilan: 'Glasgow 6, intubé' }), 'REA');
+  assert.strictEqual(lits.filiere({ motif: 'TOX01 - Intox', priorite: 'P1', grave: true, bilan: 'coma hypoglycémique, resucrage, réveil. Transport urgences.' }), null);
+  assert.strictEqual(lits.filiere({ motif: 'CARD01 - Douleur thoracique', priorite: 'P1', grave: true, bilan: 'douleur thoracique, ECG normal' }), null);
+  assert.strictEqual(lits.filiere({ motif: 'CARD01 - Douleur thoracique', priorite: 'P1', grave: true, bilan: 'sus-décalage ST en inférieur' }), 'USIC');
+});
+
+test('sauvegarde puis reprise : état, heure de jeu et échéances décalées', () => {
+  const { engine, avancer } = creer();
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'A', prenom: 'B', fonction: 'ARM' });
+  avancer(4000);
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(3000);
+  const appel = engine.state.appels[0];
+  assert.strictEqual(appel.statut, 'prise_en_charge');
+  const heureJeu = engine.dateJeu(engine.now()).getTime();
+  const sauvegarde = engine.exporterSauvegarde({ nom: 'test' });
+  // Le texte JSON se relit (fichier sur disque).
+  const relue = JSON.parse(JSON.stringify(sauvegarde));
+
+  // Deux heures plus tard, nouvelle partie qui reprend la sauvegarde.
+  let t2 = sauvegarde.enregistreeA + 2 * 3600 * 1000;
+  const autre = new GameEngine({ now: () => t2, random: () => 0, schedule: () => {}, aleas: false, traits: false, premiereRotationMs: 1e12 });
+  autre.restaurerSauvegarde(relue);
+  assert.strictEqual(autre.state.dossiers.length, engine.state.dossiers.length);
+  assert.strictEqual(autre.state.dossiers[0].numero, engine.state.dossiers[0].numero);
+  // L'heure de jeu reprend là où elle était.
+  assert.strictEqual(autre.dateJeu(autre.now()).getTime(), heureJeu);
+  // Instants décalés de deux heures.
+  assert.strictEqual(autre.state.dossiers[0].creeA, engine.state.dossiers[0].creeA + 2 * 3600 * 1000);
+  // L'appel en ligne est remis en attente, le joueur déconnecté.
+  const a2 = autre.state.appels[0];
+  assert.notStrictEqual(a2.statut, 'prise_en_charge');
+  assert.strictEqual(autre.state.operateurs.local.connecte, false);
+  autre.dispatch('local', { type: 'CONNEXION', nom: 'A', prenom: 'B', fonction: 'ARM' });
+  assert.strictEqual(autre.state.operateurs.local.connecte, true);
+  t2 += 1000;
+  autre.tick();
+  assert.throws(() => autre.restaurerSauvegarde({ format: 99 }));
 });

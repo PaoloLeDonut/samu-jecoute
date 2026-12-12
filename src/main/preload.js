@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('samu', {
   connexionDefaut: () => ipcRenderer.invoke('connexion:defaut'),
   /** Écran de connexion : change le mode d'affichage ('gpu', 'integre', 'logiciel') et redémarre le jeu. */
   changerAffichage: (mode) => ipcRenderer.invoke('affichage:changer', mode),
+  /** Sauvegardes : { liste: [{ n, infos, enregistreeA } | { n, vide }], emplacement }. */
+  listerSauvegardes: () => ipcRenderer.invoke('sauvegarde:liste'),
+  /** Enregistre la partie en cours dans l'emplacement n (1 à 3). */
+  sauvegarder: (n) => ipcRenderer.invoke('sauvegarde:enregistrer', n),
+  /** Écran d'accueil : efface l'emplacement n. */
+  supprimerSauvegarde: (n) => ipcRenderer.invoke('sauvegarde:supprimer', n),
   /** Mode de jeu (solo, hébergement, réseau). */
   getInfos: () => ipcRenderer.invoke('jeu:infos'),
   /** Envoie une action au moteur, ex. { type: 'APPEL_SUIVANT' }. */
@@ -26,6 +32,14 @@ contextBridge.exposeInMainWorld('samu', {
   chercherAdresses: (texte, options) => ipcRenderer.invoke('geo:adresses', texte, options),
   /** Ouvre (ou met au premier plan) la fenêtre d'un dossier. */
   ouvrirDossier: (dossierId) => ipcRenderer.send('fenetre:dossier', dossierId),
+  /** Barre de titre maison : 'reduire', 'agrandir' (bascule) ou 'fermer' la fenêtre. */
+  controleFenetre: (commande) => ipcRenderer.send('fenetre:controle', commande),
+  /** Appelle cb('agrandie' | 'normale') quand la fenêtre change de taille. */
+  onFenetre: (cb) => {
+    const h = (_e, etat) => cb(etat);
+    ipcRenderer.on('fenetre:etat', h);
+    return () => ipcRenderer.removeListener('fenetre:etat', h);
+  },
   /** Dictée vocale hors ligne (Windows) : { texte } ou { erreur }. autres = questions en plus ({ label, texte }). */
   dicter: (autres) => ipcRenderer.invoke('dictee:ecouter', autres || []),
   annulerDictee: () => ipcRenderer.send('dictee:annuler'),

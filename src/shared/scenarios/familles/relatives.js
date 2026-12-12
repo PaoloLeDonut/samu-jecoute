@@ -352,6 +352,7 @@ module.exports = [
         bilan: "Enfant de 5 ans, éruption vésiculeuse fébrile à 38,2 (varicelle probable), bon état général. Conseils, médecin traitant, pas d'ibuprofène.",
         r: {
           qualite: 'Je suis sa maman.', sexe: 'Une petite fille.', age: 'Elle a 5 ans.', nom_patient: 'Lola Gauthier.',
+          respire: 'Oui, elle respire bien.',
           quoi: "Elle a des petits boutons avec de l'eau dedans, partout, même dans les cheveux, et un peu de fièvre.",
           temperature: '38,2.', fievre: 'Un peu, 38,2.', taches: "Ce sont des boutons avec de l'eau, ils ne restent pas rouges quand j'appuie.",
           conscient: 'Oui, elle joue.', tonus: 'Oui, elle est en forme.', aupres: 'Oui, elle est à côté de moi.',

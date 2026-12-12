@@ -1059,3 +1059,73 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .bilan.bilan-resume.flash:hover { background: #ffe2e2; }
 .bilan.bilan-resume .lien-dossier { margin-left: auto; }
 .ligne-connexion select { flex: 1; font: inherit; }
+/* Recherche de dossier (fenêtre 2) */
+.recherche-dossier { margin-left: auto; display: flex; align-items: center; gap: 3px; padding: 0 3px 2px; font-size: 11px; }
+.recherche-dossier input { width: 230px; font: inherit; padding: 1px 4px; }
+/* Fiche BILAN : formulaire seul (plus de bilan reçu à droite), TERMINER / CORRIGER */
+.corps-fiche > [data-vue="bilan"] { flex-direction: column; gap: 4px; }
+.etat-fiche { flex: none; display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 3px 6px;
+  background: #fff4c2; border: 1px solid #c08000; font-size: 11px; }
+.etat-fiche .btn { flex: none; }
+.grille-fiche input:disabled, .grille-fiche textarea:disabled { background: #ece9d8; color: #333; }
+.modale.modale-patient { width: min(920px, 94vw); }
+.grille-fiche { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.champ-fiche { grid-column: span 3; }
+.champ-fiche.court { grid-column: span 1; }
+.champ-fiche.large { grid-column: span 6; }
+/* DÉCISION MÉDICALE : demande du moyen, renfort, orientation plausible, hôpital puis service */
+.demande-moyen { padding: 4px 6px; margin-bottom: 4px; background: #eef3fb; border-left: 4px solid #00508c; }
+.demande-renfort { padding: 4px 6px; margin-bottom: 4px; background: #fff0f0; border-left: 4px solid #c00000; color: #8a1c1c; font-weight: bold; }
+.attente-smur-decision { padding: 3px 6px; margin: 4px 0; color: #a35c00; font-style: italic; }
+.orientation-plausible { margin: 6px 0; padding: 4px 6px; background: #f2ecff; border-left: 4px solid #5a1d80; }
+.orientation-plausible b { color: #5a1d80; }
+.criteres-plausible { font-size: 11px; color: #444; margin-top: 2px; }
+.orientation .ligne-orientation { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 3px 0; }
+.orientation .ligne-orientation label { display: flex; gap: 4px; align-items: center; }
+.orientation select[data-hopital] { max-width: 300px; }
+.orientation select[data-service] { max-width: 260px; }
+.refus-admission { padding: 3px 6px; margin-bottom: 4px; background: #ffe0e0; border: 1px solid #c00000; color: #8a1c1c; font-weight: bold; }
+.ecg-fiche { margin-top: 6px; padding: 4px; border: 1px solid #e3a7a7; background: #fff; }
+.bilan.bilan-resume .boutons-bilan-compact { margin-left: auto; display: flex; gap: 3px; }
+.bilan.bilan-resume.traite { opacity: 0.7; }
+
+/* ---- Fenêtre de dossier sans cadre : barre de titre façon ancien Windows ---- */
+.barre-titre-xp {
+  -webkit-app-region: drag;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 2px 2px 2px 6px;
+  min-height: 24px;
+  background: linear-gradient(90deg, var(--marine), #3a6ea5);
+  border-bottom: 1px solid var(--ombre-fonce);
+}
+.barre-titre-xp .icone-titre { color: #ff6060; font-size: 13px; }
+.barre-titre-xp .horloge { margin-right: 8px; }
+.controles-fenetre { display: flex; gap: 2px; -webkit-app-region: no-drag; }
+.controles-fenetre button {
+  -webkit-app-region: no-drag;
+  width: 20px; height: 18px; padding: 0;
+  font: bold 11px var(--police); line-height: 14px;
+  background: var(--gris); color: #000;
+  border: 1px solid; border-color: var(--blanc) var(--ombre-fonce) var(--ombre-fonce) var(--blanc);
+  cursor: pointer;
+}
+.controles-fenetre button:active { border-color: var(--ombre-fonce) var(--blanc) var(--blanc) var(--ombre-fonce); }
+.controles-fenetre button.fermer { margin-left: 2px; }
+.controles-fenetre button.fermer:hover { background: #e04343; color: #fff; }
+body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--ombre-fonce) var(--ombre-fonce) var(--gris-clair); }
+.modale.vers-autre-fenetre { outline: 3px dashed #3a6ea5; opacity: 0.75; }
+
+/* ---- Accueil : nouvelle partie / sauvegardes ---- */
+.cadre-accueil { justify-content: flex-start; }
+.boutons-accueil { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 30px auto; }
+.btn-accueil { width: 260px; min-height: 44px; font-size: 14px; font-weight: bold; }
+.emplacement { display: grid; grid-template-columns: 110px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--ombre); }
+.emplacement.vide { color: #666; }
+.resume-emplacement { user-select: text; }
+.bandeau-reprise { padding: 4px 6px; background: #e0ecff; border: 1px solid #3a6ea5; color: var(--marine); font-weight: bold; }
+.boutons-connexion { gap: 8px; }
+.boutons-connexion #vers-accueil { margin-right: auto; }
+.cadre-connexion[hidden], .boutons-accueil[hidden] { display: none; }
+.sauvegarde-hote { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.emplacement { text-align: left; }

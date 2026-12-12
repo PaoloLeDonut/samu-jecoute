@@ -1,5 +1,5 @@
 // Outils communs aux deux fenêtres : horloge, formatage, abonnement à l'état.
-/* global saisieProgiciel, window, document, HORAIRES */
+/* global BroadcastChannel, saisieProgiciel, window, document, HORAIRES */
 
 const pad2 = (n) => String(n).padStart(2, '0');
 // Heure de jeu = heure réelle + décalage choisi par l'hôte (début de nuit…).
@@ -394,28 +394,69 @@ function texteBilanHTML(texte) {
   }).join('\n');
 }
 
-function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
-  const options = hopitauxProches(positionVehicule(vehicules[0])).map(({ h, km }) => {
-    const services = h.services.map((s) => REF.services[s]).join(', ') || 'sans urgences vitales';
-    const lits = texteLits(h, etat);
+/** Options de la liste « service » d'un établissement (le service conseillé présélectionné). */
+function optionsServices(h, conseille, etat) {
+  if (!h) return '';
+  const lits = (etat && etat.lits && etat.lits[h.id]) || {};
+  const choix = h.services.includes(conseille) ? conseille : h.services.includes('SAU') ? 'SAU' : h.services[0];
+  return h.services.map((sv) => {
+    const n = lits[sv];
+    const libre = n === undefined ? '' : n > 0 ? ` — ${n} lit${n > 1 ? 's' : ''}` : ' — complet';
+    const appel = ['SAU', 'SAU_PED'].includes(sv) ? '' : ' (appeler avant)';
+    return `<option value="${sv}" ${sv === choix ? 'selected' : ''}>${echapper(REF.services[sv] || sv)}${appel}${libre}</option>`;
+  }).join('') || '<option value="">Urgences</option>';
+}
+
+/** Orientation plausible du patient (service dont il relève, critères). */
+function htmlPlausible(d, victimeId) {
+  const p = d.plausibles && d.plausibles[victimeId || 'V1'];
+  if (!p) return '';
+  return `<div class="orientation-plausible"><b>Orientation plausible :</b> ${echapper(p.libelle)}${p.criteres ? `<div class="criteres-plausible">${echapper(p.criteres)}</div>` : ''}</div>`;
+}
+
+/**
+ * Orientation d'un patient : hôpital PUIS service, transport (sans blocage),
+ * appel du service (conseillé pour un service spécialisé), ou laissé sur place.
+ */
+function htmlOrientation(d, vehicules, etat = null, victimeId = null, { refus = null } = {}) {
+  const proches = hopitauxProches(positionVehicule(vehicules[0]));
+  const conseille = (d.plausibles && d.plausibles[victimeId || 'V1'] || {}).service || 'SAU';
+  const options = proches.filter(({ h }) => !refus || h.id !== refus.hopitalId).map(({ h, km }) => {
     const accord = d.accord && d.accord.hopitalId === h.id ? ' ✔ ACCORD' : '';
-    return `<option value="${h.id}">${echapper(h.court)}${accord} — ${km.toFixed(0)} km — ${echapper(services)}${lits ? ` — lits : ${echapper(lits)}` : ''}</option>`;
+    const ok = h.services.includes(conseille) ? '' : ' (pas de ' + (REF.services[conseille] || conseille) + ')';
+    return `<option value="${h.id}">${echapper(h.court)}${accord} — ${km.toFixed(0)} km${ok}</option>`;
   }).join('');
-  // Une équipe médicale sur place : accompagne-t-elle le transport ?
+  const premier = (proches.find(({ h }) => (!refus || h.id !== refus.hopitalId)) || {}).h;
   const medicale = vehicules.some((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type));
   const victime = victimeId && d.victimes ? d.victimes.find((x) => x.id === victimeId) : null;
   const dv = victimeId ? ` data-victime="${victimeId}"` : '';
-  return `<div class="orientation" data-orientation="${d.id}|${victimeId || ''}">
+  return `<div class="orientation" data-orientation="${d.id}|${victimeId || ''}" data-conseille="${conseille}">
+    ${refus ? `<div class="refus-admission">⛔ ${echapper(refus.hopital)} refuse le patient (${echapper(refus.raison)}) : choisissez un autre établissement.</div>` : ''}
     <b>${victime ? `Victime ${victimeId.slice(1)} (${echapper(victime.label)}) — ` : ''}${echapper(vehicules.map((v) => v.nom).join(' + '))} :</b>
-    <select>${options}</select>
-    ${!victime || victime.principale ? `<button type="button" class="btn btn-petit" data-appeler-service="${d.id}" title="Appeler le service / le spécialiste de garde de l'établissement choisi pour obtenir son accord">☎ Appeler le service</button>` : ''}
-    <button type="button" class="btn btn-petit" data-orienter="${d.id}"${dv}>Transporter</button>
-    <button type="button" class="btn btn-petit" data-laisser="${d.id}"${dv}>Laisser sur place</button>
-    ${medicale ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
-      <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
+    <div class="ligne-orientation">
+      <label>Hôpital <select data-hopital>${options}</select></label>
+      <label>Service <select data-service>${optionsServices(premier, conseille, etat)}</select></label>
+    </div>
+    <div class="ligne-orientation">
+      ${!refus && (!victime || victime.principale) ? `<button type="button" class="btn btn-petit" data-appeler-service="${d.id}" title="Appeler le service / le spécialiste de garde de l'établissement choisi : son accord réserve un lit (inutile pour les urgences)">☎ Appeler le service</button>` : ''}
+      <button type="button" class="btn btn-petit btn-vert" data-orienter="${d.id}"${dv}>${refus ? 'Réorienter' : 'Transporter'}</button>
+      ${refus ? '' : `<button type="button" class="btn btn-petit" data-laisser="${d.id}"${dv}>Laisser sur place</button>`}
+      ${medicale && !refus ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
+        <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
+    </div>
     ${!victime || victime.principale ? htmlAvis(d) : ''}
   </div>`;
 }
+
+// Liste « service » : suit l'établissement choisi.
+document.addEventListener('change', (e) => {
+  const sel = e.target.closest && e.target.closest('[data-orientation] select[data-hopital]');
+  if (!sel) return;
+  const bloc = sel.closest('[data-orientation]');
+  const h = REF.hopitaux.find((x) => x.id === sel.value);
+  const service = bloc.querySelector('select[data-service]');
+  if (service) service.innerHTML = optionsServices(h, bloc.dataset.conseille, window.__etatPatient || null);
+});
 
 /**
  * Bilans d'un ou plusieurs dossiers, avec les décisions à prendre.
@@ -423,7 +464,7 @@ function htmlOrientation(d, vehicules, etat = null, victimeId = null) {
  * @param {object} etat
  * @param {boolean} [avecDossier] afficher le n° de dossier (vue globale)
  */
-function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume = false } = {}) {
+function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume = false, compact = false } = {}) {
   const blocs = [];
   for (const d of dossiers) {
     if (d.novi && (tous || !d.novi.termineA)) {
@@ -470,6 +511,11 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
       const flashEnAttente = d.bilans.some((b) => b.type === 'flash' && !b.traite && (!d.victimes || (b.victimeId || null) === vid));
       const aDecider = !smurAttendu && !flashEnAttente && sesBilans.find((b) => b.type === 'complet' && !b.traite);
       if (aDecider && aOrienter.some((v) => v.statut === 'bilan')) orientations.set(aDecider.id, htmlOrientation(d, aOrienter, etat, vid));
+      // Patient refusé à l'arrivée : réorientation vers un autre établissement.
+      const refuses = etat.vehicules.filter((v) => deLaVictime(v) && v.mission && v.mission.refus);
+      if (refuses.length && !resume) {
+        blocs.push(`<div class="bilan flash">${htmlOrientation(d, refuses, etat, vid, { refus: refuses[0].mission.refus })}</div>`);
+      }
       // Secouristes sur place qui attendent l'équipe médicale.
       const attendent = aOrienter.filter((v) => !BILANTEURS.includes(v.type));
       if (!tous && smurAttendu && attendent.length && !flashEnAttente) {
@@ -479,6 +525,23 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
           ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}</div>
         </div>`);
       }
+    }
+    // Fenêtre d'appel et fenêtre dossier : une ligne par bilan, avec l'accès à
+    // la fiche BILAN (données) et à la DÉCISION MÉDICALE du patient.
+    if (compact) {
+      for (const b of bilans) {
+        const vid = (d.victimes && b.victimeId) || (d.affectations && d.affectations[b.vehiculeId]) || 'V1';
+        const genre = { flash: 'un bilan flash', complet: 'son bilan', novi: 'un bilan de reconnaissance', effecteur: 'son compte rendu de visite' }[b.type] || 'un bilan';
+        const traite = b.traite ? ' — traité' : '';
+        blocs.push(`<div class="bilan bilan-resume ${b.type === 'flash' && !b.traite ? 'flash' : ''} ${b.traite ? 'traite' : ''}">
+          <div class="entete-bilan"><span>${formatHeure(b.a, true)} — ${echapper(b.vehicule)} ${b.telephone ? 'a dicté' : 'transmet'} ${genre}${vid !== 'V1' || d.victimes ? ` (patient ${vid.slice(1)})` : ''}${b.ecg && !b.ecg.lecture ? ' — ECG à lire' : ''}${traite}</span>
+          <span class="boutons-bilan-compact">
+            <button type="button" class="btn btn-petit" data-fiche-dossier="${d.id}" data-fiche-patient="${vid}" data-vue-fiche="bilan">BILAN</button>
+            <button type="button" class="btn btn-petit btn-bleu" data-fiche-dossier="${d.id}" data-fiche-patient="${vid}" data-vue-fiche="decision">DÉCISION</button>
+          </span></div>
+        </div>`);
+      }
+      continue;
     }
     // Vue d'ensemble (fenêtre 2) : une ligne par bilan, le détail est dans le dossier.
     if (resume) {
@@ -501,7 +564,9 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
           ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort ${/infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR'}</button>` : ''}
           ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
         </div>
-        <div class="texte-bilan">${texteBilanHTML(b.texte)}</div>
+        <div class="texte-bilan">${b.telephone
+    ? '<i>Bilan dicté au téléphone par le chef d\'agrès : voir la fiche BILAN du patient.</i>'
+    : texteBilanHTML(b.texte)}</div>
         ${b.ecg ? htmlEcg(d, b) : ''}
         ${flash && !b.traite ? (/infirmier/.test(b.demande || '')
     ? '<div class="consigne-bilan"><b>Demande de renfort infirmier :</b> engagez une VLSM (ou un SMUR si vous le jugez nécessaire) : c\'est l\'équipe qui demandera l\'orientation. Ou refusez le renfort.</div>'
@@ -605,7 +670,8 @@ function htmlEcg(d, b) {
 function majHTMLOrientation(el, html) {
   const choix = new Map([...el.querySelectorAll('[data-orientation]')].map((o) => {
     const c = o.querySelector('[data-smur-transporte]');
-    return [o.dataset.orientation, { hopital: o.querySelector('select').value, smur: c ? c.checked : null }];
+    const sv = o.querySelector('select[data-service]');
+    return [o.dataset.orientation, { hopital: o.querySelector('select').value, service: sv ? sv.value : null, smur: c ? c.checked : null }];
   }));
   // Listes du tableau NOVI (moyen, accompagnant, hôpital de chaque victime).
   const garder = new Map([...el.querySelectorAll('select[data-garder]')].map((x) => [x.dataset.garder, x.value]));
@@ -617,7 +683,14 @@ function majHTMLOrientation(el, html) {
   el.querySelectorAll('[data-orientation]').forEach((o) => {
     const val = choix.get(o.dataset.orientation);
     if (!val) return;
-    o.querySelector('select').value = val.hopital;
+    const sh = o.querySelector('select');
+    if ([...sh.options].some((x) => x.value === val.hopital)) {
+      const change = sh.value !== val.hopital;
+      sh.value = val.hopital;
+      const sv = o.querySelector('select[data-service]');
+      if (sv && change) sv.innerHTML = optionsServices(REF.hopitaux.find((x) => x.id === val.hopital), o.dataset.conseille, window.__etatPatient || null);
+      if (sv && val.service && [...sv.options].some((x) => x.value === val.service)) sv.value = val.service;
+    }
     const c = o.querySelector('[data-smur-transporte]');
     if (c && val.smur !== null) c.checked = val.smur;
   });
@@ -637,6 +710,7 @@ function gererClicBilan(b) {
       dossierId: b.dataset.orienter,
       victimeId: b.dataset.victime || null,
       hopitalId: bloc.querySelector('select').value,
+      service: (bloc.querySelector('select[data-service]') || {}).value || null,
       smurTransporte: option ? option.checked : true,
     });
     return true;
@@ -936,6 +1010,20 @@ function retenirNotifs(etat) {
   majHistoriqueNotifs();
 }
 
+// Notifications lues : partagées entre les fenêtres du jeu (fenêtre 1,
+// fenêtre 2, dossiers), pour que le compteur « non lues » soit le même partout.
+const canalNotifs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('regul15-notifs-lues') : null;
+function marquerNotifsLues(id) {
+  if (!(id > notifsLues)) return;
+  notifsLues = id;
+  if (canalNotifs) canalNotifs.postMessage(id);
+}
+if (canalNotifs) {
+  canalNotifs.onmessage = (e) => {
+    if (typeof e.data === 'number' && e.data > notifsLues) { notifsLues = e.data; majHistoriqueNotifs(); }
+  };
+}
+
 function initHistoriqueNotifs() {
   const menu = document.querySelector('.barre-menu');
   if (!menu || menu.querySelector('.menu-notifs')) return;
@@ -957,7 +1045,7 @@ function initHistoriqueNotifs() {
   entree.addEventListener('click', () => {
     panneau.hidden = !panneau.hidden;
     if (!panneau.hidden) {
-      notifsLues = Math.max(0, ...historiqueNotifs.keys());
+      marquerNotifsLues(Math.max(0, ...historiqueNotifs.keys()));
       const r = entree.getBoundingClientRect();
       panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 470))}px`;
       panneau.style.top = `${r.bottom + 2}px`;
@@ -977,7 +1065,7 @@ function majHistoriqueNotifs() {
   const panneau = document.querySelector('.panneau-notifs');
   if (!entree || !panneau) return;
   const toutes = [...historiqueNotifs.values()].sort((a, b) => b.id - a.id);
-  if (!panneau.hidden) notifsLues = Math.max(notifsLues, toutes.length ? toutes[0].id : 0);
+  if (!panneau.hidden) marquerNotifsLues(toutes.length ? toutes[0].id : 0);
   const nonLues = toutes.filter((n) => n.id > notifsLues).length;
   const badge = entree.querySelector('[data-non-lues]');
   badge.textContent = nonLues ? `(${nonLues})` : '';
@@ -1068,6 +1156,9 @@ function initSessionHote() {
     <label>Cas pièges (entraînement : le danger est caché)
       <span class="ligne-heure"><select data-piege></select>
       <button type="button" class="btn btn-petit" data-lancer-piege>Lancer</button></span></label>
+    <label>Sauvegarder la partie
+      <span class="sauvegarde-hote">${[1, 2, 3].map((n) => `<button type="button" class="btn btn-petit" data-sauvegarder="${n}">Emplacement ${n}</button>`).join('')}</span></label>
+    <div class="info-sauvegarde" data-info-sauvegarde></div>
     <div class="info-hote"></div>`;
   document.body.appendChild(panneau);
   entree.addEventListener('click', () => {
@@ -1087,6 +1178,29 @@ function initSessionHote() {
   });
   panneau.querySelector('[data-acr-nuit]').addEventListener('change', (e) => {
     window.samu.dispatch({ type: 'REGLER_SESSION', acrNuit: e.target.value });
+  });
+  // Sauvegarde : l'emplacement choisi devient celui de la sauvegarde automatique.
+  const infoSauvegarde = panneau.querySelector('[data-info-sauvegarde]');
+  const majSauvegardes = ({ liste, emplacement }) => {
+    panneau.querySelectorAll('[data-sauvegarder]').forEach((b) => {
+      const s = liste.find((x) => x.n === Number(b.dataset.sauvegarder));
+      b.classList.toggle('actif', Number(b.dataset.sauvegarder) === emplacement);
+      b.title = s && !s.vide ? `Remplacer la sauvegarde du ${new Date(s.enregistreeA).toLocaleString('fr-FR')}` : 'Emplacement vide';
+    });
+    infoSauvegarde.textContent = emplacement ? `Sauvegarde automatique toutes les 2 min dans l'emplacement ${emplacement}.` : 'Pas encore sauvegardée.';
+  };
+  entree.addEventListener('click', () => { if (!panneau.hidden) window.samu.listerSauvegardes().then(majSauvegardes); });
+  panneau.querySelector('.sauvegarde-hote').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sauvegarder]');
+    if (!b) return;
+    const n = Number(b.dataset.sauvegarder);
+    const { liste } = await window.samu.listerSauvegardes();
+    const s = liste.find((x) => x.n === n);
+    if (s && !s.vide && window.confirm && !window.confirm(`Remplacer la sauvegarde de l'emplacement ${n} ?`)) return;
+    const r = await window.samu.sauvegarder(n);
+    if (r.erreur) { infoSauvegarde.textContent = r.erreur; return; }
+    majSauvegardes(r);
+    infoSauvegarde.textContent = `Partie sauvegardée dans l'emplacement ${n} à ${new Date().toLocaleTimeString('fr-FR')}. Sauvegarde automatique toutes les 2 min.`;
   });
   panneau.querySelector('[data-appel-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_APPEL' }));
   panneau.querySelector('[data-novi-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_NOVI' }));
@@ -1224,6 +1338,59 @@ function majSessionHote(etat) {
 }
 
 // ---- Fenêtres modales déplaçables (glisser par la barre de titre) ----
+// Une sous-fenêtre lâchée hors de sa fenêtre de jeu s'ouvre dans l'autre
+// fenêtre (ou dans une fenêtre de dossier) située sous le pointeur, si elle
+// sait l'accueillir. Chaque modale transférable porte :
+//   modale._transfert() → description ({ type, … }) ou null,
+//   modale._fermer()     → la ferme ici une fois accueillie ailleurs.
+// Chaque fenêtre déclare ce qu'elle sait ouvrir dans accueilSousFenetres.
+const accueilSousFenetres = {};
+const canalSousFenetres = typeof BroadcastChannel === 'function' ? new BroadcastChannel('regul15-sous-fenetres') : null;
+const transfertsEnAttente = new Map();
+
+/** Position (pixels CSS de cette page) d'un point de l'écran, ou null s'il est hors de la fenêtre. */
+function pointDansFenetre(sx, sy) {
+  const k = window.outerWidth / window.innerWidth || 1;
+  const x = (sx - window.screenX) / k;
+  const y = (sy - window.screenY - (window.outerHeight - window.innerHeight * k)) / k;
+  return x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight ? { x, y } : null;
+}
+
+if (canalSousFenetres) {
+  canalSousFenetres.onmessage = ({ data }) => {
+    if (!data) return;
+    if (data.type === 'accueillie') {
+      const t = transfertsEnAttente.get(data.id);
+      if (t) { transfertsEnAttente.delete(data.id); clearTimeout(t.minuterie); t.modale._fermer(); }
+      return;
+    }
+    if (data.type !== 'accueillir' || data.operateur !== window.samu.operateurId) return;
+    const ouvrir = accueilSousFenetres[data.description.type];
+    const p = pointDansFenetre(data.sx, data.sy);
+    if (!ouvrir || !p || document.hidden) return;
+    const modale = ouvrir(data.description);
+    if (!modale) return;
+    canalSousFenetres.postMessage({ type: 'accueillie', id: data.id });
+    modale.classList.add('deplacee');
+    if (data.largeur) modale.style.width = `${Math.min(data.largeur, window.innerWidth)}px`;
+    modale.style.left = `${Math.max(0, Math.min(window.innerWidth - modale.offsetWidth, p.x - data.dx))}px`;
+    modale.style.top = `${Math.max(0, Math.min(window.innerHeight - modale.offsetHeight, p.y - data.dy))}px`;
+    window.focus();
+  };
+}
+
+/** Propose la modale aux autres fenêtres : elle n'est fermée ici que si l'une l'accueille. */
+function transfererModale(modale, ev, dx, dy) {
+  const description = canalSousFenetres && modale._transfert && modale._transfert();
+  if (!description) return;
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  transfertsEnAttente.set(id, { modale, minuterie: setTimeout(() => transfertsEnAttente.delete(id), 1500) });
+  canalSousFenetres.postMessage({
+    type: 'accueillir', id, operateur: window.samu.operateurId, description,
+    sx: ev.screenX, sy: ev.screenY, dx, dy, largeur: modale.offsetWidth,
+  });
+}
+
 document.addEventListener('pointerdown', (e) => {
   const titre = e.target.closest('.modale .titre-modale');
   if (!titre || e.button !== 0 || e.target.closest('button, input, select')) return;
@@ -1233,17 +1400,25 @@ document.addEventListener('pointerdown', (e) => {
   const dy = e.clientY - r.top;
   modale.classList.add('deplacee');
   modale.style.width = `${r.width}px`;
+  const dehors = (ev) => ev.clientX < 0 || ev.clientY < 0 || ev.clientX > window.innerWidth || ev.clientY > window.innerHeight;
   const placer = (x, y) => {
     // La fenêtre reste entière à l'écran (bouton de fermeture accessible).
     modale.style.left = `${Math.max(0, Math.min(window.innerWidth - modale.offsetWidth, x - dx))}px`;
     modale.style.top = `${Math.max(0, Math.min(window.innerHeight - modale.offsetHeight, y - dy))}px`;
   };
   placer(e.clientX, e.clientY);
-  const bouger = (ev) => placer(ev.clientX, ev.clientY);
-  const lacher = () => {
+  try { titre.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
+  const bouger = (ev) => {
+    placer(ev.clientX, ev.clientY);
+    // Hors de la fenêtre : la sous-fenêtre partira vers celle qui est sous le pointeur.
+    modale.classList.toggle('vers-autre-fenetre', !!modale._transfert && dehors(ev));
+  };
+  const lacher = (ev) => {
     document.removeEventListener('pointermove', bouger);
     document.removeEventListener('pointerup', lacher);
     document.body.classList.remove('glisse-modale');
+    modale.classList.remove('vers-autre-fenetre');
+    if (dehors(ev)) transfererModale(modale, ev, dx, dy);
   };
   document.body.classList.add('glisse-modale');
   document.addEventListener('pointermove', bouger);

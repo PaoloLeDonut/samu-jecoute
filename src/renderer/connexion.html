@@ -11,8 +11,22 @@
     <span class="operateur">REGUL15 — Identification</span>
     <span class="horloge" data-horloge></span>
   </header>
-  <form id="form" class="panneau cadre-connexion" autocomplete="off">
+  <div id="accueil" class="panneau cadre-connexion cadre-accueil">
     <div class="logo-connexion">SAMU 34 — Centre 15</div>
+    <div class="boutons-accueil" id="menu-accueil">
+      <button type="button" id="nouvelle-partie" class="btn btn-vert btn-accueil">Nouvelle partie</button>
+      <button type="button" id="voir-sauvegardes" class="btn btn-accueil">Sauvegardes</button>
+    </div>
+    <fieldset id="liste-sauvegardes" hidden>
+      <legend>Parties sauvegardées</legend>
+      <div id="emplacements"></div>
+      <p class="aide-connexion">La partie reprise est sauvegardée automatiquement dans son emplacement toutes les 2 minutes et en quittant. En cours de partie : menu « Session hôte » → Sauvegarder.</p>
+      <div class="boutons-connexion"><button type="button" id="retour-accueil" class="btn">◀ Retour</button></div>
+    </fieldset>
+  </div>
+  <form id="form" class="panneau cadre-connexion" autocomplete="off" hidden>
+    <div class="logo-connexion">SAMU 34 — Centre 15</div>
+    <div id="bandeau-reprise" class="bandeau-reprise" hidden></div>
     <fieldset>
       <legend>Opérateur</legend>
       <label class="ligne-connexion"><span>Nom</span><input id="nom" maxlength="40" required></label>
@@ -29,7 +43,7 @@
       <legend>Partie</legend>
       <div class="ligne-connexion"><span></span><label><input type="radio" name="mode" value="solo" checked> Seul</label></div>
       <div class="ligne-connexion"><span></span><label><input type="radio" name="mode" value="heberger"> Héberger une partie en réseau</label></div>
-      <div class="ligne-connexion"><span></span><label><input type="radio" name="mode" value="rejoindre"> Rejoindre une partie</label></div>
+      <div class="ligne-connexion" data-sauf-reprise><span></span><label><input type="radio" name="mode" value="rejoindre"> Rejoindre une partie</label></div>
       <label class="ligne-connexion" data-pour="rejoindre"><span>Serveur</span><input id="adresse" placeholder="192.168.1.20:8015"></label>
       <label class="ligne-connexion" data-pour="heberger"><span>Port</span><input id="port" type="number" min="1024" max="65535"></label>
       <label class="ligne-connexion" data-pour="heberger rejoindre"><span>Mot de passe</span><input id="mdp" type="password" placeholder="facultatif"></label>
@@ -48,6 +62,7 @@
     </fieldset>
     <p id="erreur" class="erreur-connexion" hidden></p>
     <div class="boutons-connexion">
+      <button type="button" id="vers-accueil" class="btn">◀ Accueil</button>
       <button type="submit" id="valider" class="btn btn-vert">Se connecter</button>
     </div>
   </form>

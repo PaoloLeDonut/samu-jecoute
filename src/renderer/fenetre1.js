@@ -1,5 +1,5 @@
 // Fenêtre 1 : prise d'appel (dialogue, dossier, interrogatoire, moyens).
-/* global libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global Audio, ouvrirFichePatient, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
@@ -55,6 +55,7 @@ $('decisions').addEventListener('pointerdown', (e) => {
 // Bilan reçu pendant l'appel (VSAV du CODIS, SMUR…) : orientation sans quitter l'appel.
 $('bilans-appel').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
+  if (b && b.dataset.ficheDossier) { ouvrirFichePatient(b.dataset.ficheDossier, b.dataset.fichePatient, b.dataset.vueFiche); return; }
   if (b) gererClicBilan(b);
 });
 
@@ -143,7 +144,10 @@ function rendu(nouvelEtat, evenement) {
   majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel, appel || null));
   $('decisions').hidden = !estMR(etat);
   majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
-  const bilansAppel = dossier && dossier.bilans.some((b) => !b.traite && !b.masque) ? htmlBilans([dossier], etat) : '';
+  // Bilans en attente sur l'appel en cours, sauf ceux dictés au téléphone :
+  // ceux-là se lisent uniquement dans le dialogue (et la fiche BILAN).
+  const bilansAppel = dossier && (dossier.bilans.some((b) => !b.traite && !b.masque) || etat.vehicules.some((v) => v.dossierId === dossier.id && v.mission && v.mission.refus))
+    ? htmlBilans([dossier], etat, { compact: true }) : '';
   $('bilans-appel').hidden = !bilansAppel;
   majHTMLOrientation($('bilans-appel'), bilansAppel);
   renduDialogue(appel);
@@ -165,7 +169,33 @@ function rendu(nouvelEtat, evenement) {
     dernierMessage = message.a;
     bipBilan();
   }
+  majPredecroche(appel);
   if (typeof apresRendu === 'function') apresRendu(appel, dossier);
+}
+
+// ---- Prédécroché : appel sortant qui sonne -----------------------------------
+
+let audioPredecroche = null;
+/**
+ * Joue en boucle le prédécroché tant que la personne appelée n'a pas
+ * décroché : contre-appel, conférence à trois, service hospitalier appelé.
+ */
+function majPredecroche(appel) {
+  const moiId = api.operateurId;
+  const sonne = (appel && appel.sonneSortant)
+    || etat.dossiers.some((d) => d.avis && d.avis.statut === 'en_cours' && d.avis.etape === 'decroche'
+      && (d.avis.operateurId === moiId || (!d.avis.operateurId && moiId === 'local')));
+  if (sonne) {
+    if (!audioPredecroche) {
+      audioPredecroche = new Audio('sons/predecroche.ogg');
+      audioPredecroche.loop = true;
+      audioPredecroche.volume = 0.6;
+    }
+    if (audioPredecroche.paused) audioPredecroche.play().catch(() => {});
+  } else if (audioPredecroche && !audioPredecroche.paused) {
+    audioPredecroche.pause();
+    audioPredecroche.currentTime = 0;
+  }
 }
 
 function renduCarte(dossier) {

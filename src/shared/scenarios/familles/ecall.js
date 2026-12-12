@@ -89,7 +89,7 @@ module.exports = [
           douleur: 'La poitrine… et l\'épaule…', douleur_ou: 'Le thorax… l\'épaule gauche…',
           nb_victimes: 'On était deux… mon copain… il était à côté… il est plus là…',
           se_lever: 'Je suis… à l\'envers… je peux pas sortir…', incarcere: 'Je suis coincé… la tête en bas…',
-          sexe: 'Moi c\'est… un homme…', age: 'J\'ai… 24 ans…',
+          sexe: 'Moi c\'est… un homme…', age: 'J\'ai… 24 ans…', qualite: 'C\'est moi… le conducteur…',
           cinetique: 'On allait… vite… je sais pas… un virage…',
         },
       }),

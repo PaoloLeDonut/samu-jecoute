@@ -237,6 +237,8 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.ecg ? { ecg: o.ecg } : {}),
     // Filière à alerter (THROMBOLYSE, CATHE, TRAUMA, BRULES, CAISSON).
     ...(o.filiere ? { filiere: o.filiere } : {}),
+    // Réponses logiques imposées (renseignement ARM, décision MR) au lieu de les déduire du bilan.
+    ...(o.orientations ? { orientations: o.orientations } : {}),
     reponses: o.r || {},
   };
 }

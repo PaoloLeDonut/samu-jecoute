@@ -119,7 +119,7 @@ function profil(brut, v) {
   const priorite = (v && v.attendu && v.attendu.priorite) || 'P2';
   const sexe = brut('sexe');
   const age = brut('age');
-  const f = /femme|fille|dame|\belle\b|mere|maman|grand-mere|mamie|soeur|epouse|copine|patiente/.test(sans(sexe.texte));
+  const f = /femme|fille|dame|\belle\b|mere|maman|grand-mere|mamie|soeur|epouse|copine|patiente|\bamie\b|compagne|tante|cousine|niece/.test(sans(sexe.texte));
   const bebe = /bebe|nourrisson|\bmois\b|semaines|nouveau-ne/.test(sans(`${age.texte} ${sexe.texte}`));
   const nAge = Number((/(\d+)\s*ans/.exec(sans(age.texte)) || [])[1]);
   const enfant = bebe || /enfant|petit garcon|petite fille|gamin|\bado\b|adolescent/.test(sans(age.texte)) || (nAge > 0 && nAge < 15);

@@ -13,6 +13,7 @@ const { GameEngine } = require('../shared/engine');
 const { creerServiceIGN } = require('../shared/itineraire');
 const { chercherAdresses } = require('./geocodage');
 const { SessionLocale, SessionReseau } = require('./session');
+const sauvegardes = require('./sauvegardes');
 const { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT } = require('../server/serveur');
 
 // Les sons du jeu (sonnerie) doivent pouvoir jouer sans clic préalable.
@@ -46,6 +47,36 @@ let infos = null; // mode de jeu, pour la barre de titre
 let fenetreConnexion = null;
 const principales = []; // fenêtres 1 et 2
 const fenetresDossier = new Map(); // dossierId → fenêtre
+const dossierSauvegardes = () => path.join(app.getPath('userData'), 'sauvegardes');
+let emplacementCourant = null; // emplacement de sauvegarde de la partie en cours (sauvegarde auto)
+const SAUVEGARDE_AUTO_MS = 2 * 60 * 1000;
+
+/** Résumé affiché dans la liste des sauvegardes. */
+function infosSauvegarde(engine) {
+  const etat = engine.state;
+  const op = etat.operateurs[OPERATEUR_LOCAL] || {};
+  return {
+    nom: [op.prenom, op.nom].filter(Boolean).join(' '),
+    fonction: op.fonction,
+    mode: infos && infos.mode,
+    heureJeu: engine.dateJeu().getTime(),
+    dossiers: etat.dossiers.length,
+    actifs: etat.dossiers.filter((d) => d.statut !== 'termine').length,
+  };
+}
+
+/** Enregistre la partie locale (solo ou hébergée) dans l'emplacement n. */
+function sauvegarder(n) {
+  const engine = session && session.engine;
+  if (!engine) return { erreur: 'Seul l\'hôte de la partie peut la sauvegarder.' };
+  try {
+    sauvegardes.ecrire(dossierSauvegardes(), n, engine.exporterSauvegarde(infosSauvegarde(engine)));
+  } catch (e) {
+    return { erreur: e.message };
+  }
+  emplacementCourant = Number(n);
+  return { ok: true, emplacement: emplacementCourant, liste: sauvegardes.lister(dossierSauvegardes()) };
+}
 
 function creerFenetre(fichier, titre, bounds, options = {}) {
   const win = new BrowserWindow({
@@ -103,7 +134,15 @@ function ouvrirDossier(dossierId) {
     // Rattachée au tableau de suivi : elle reste au-dessus de lui.
     parent: suivi,
     query: { id: dossierId },
+    // Pas de cadre Windows : la page dessine sa propre barre de titre (style ancien Windows).
+    frame: false,
+    minWidth: 760,
+    minHeight: 480,
   });
+  // Tout un peu plus petit, pour garder la disposition sans plein écran.
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(0.88));
+  win.on('maximize', () => win.webContents.send('fenetre:etat', 'agrandie'));
+  win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
   fenetresDossier.set(dossierId, win);
   win.on('closed', () => fenetresDossier.delete(dossierId));
 }
@@ -160,6 +199,11 @@ async function demarrer(choix) {
       infos = { mode: 'rejoindre', adresse: choix.adresse };
     } else {
       const engine = new GameEngine({ hoteId: OPERATEUR_LOCAL, itineraire: creerServiceIGN() });
+      // Reprise d'une partie sauvegardée (avant que les joueurs se connectent).
+      if (choix.sauvegarde) {
+        engine.restaurerSauvegarde(sauvegardes.lire(dossierSauvegardes(), choix.sauvegarde));
+        emplacementCourant = Number(choix.sauvegarde);
+      }
       if (choix.mode === 'heberger') {
         const port = Number(choix.port) || PORT_PAR_DEFAUT;
         serveur = await demarrerServeur(engine, {
@@ -174,6 +218,9 @@ async function demarrer(choix) {
       session.serveur = serveur;
       engine.dispatch(OPERATEUR_LOCAL, { type: 'CONNEXION', ...identite });
       engine.start();
+      infos.emplacement = emplacementCourant;
+      // Sauvegarde automatique dans l'emplacement choisi (s'il y en a un).
+      setInterval(() => { if (emplacementCourant) sauvegarder(emplacementCourant); }, SAUVEGARDE_AUTO_MS);
     }
   } catch (e) {
     session = null;
@@ -210,6 +257,20 @@ app.whenReady().then(() => {
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
+  ipcMain.handle('sauvegarde:liste', () => ({ liste: sauvegardes.lister(dossierSauvegardes()), emplacement: emplacementCourant }));
+  ipcMain.handle('sauvegarde:enregistrer', (_e, n) => sauvegarder(n));
+  ipcMain.handle('sauvegarde:supprimer', (_e, n) => {
+    if (session) return { erreur: 'Impossible pendant une partie.' };
+    sauvegardes.supprimer(dossierSauvegardes(), n);
+    return { ok: true, liste: sauvegardes.lister(dossierSauvegardes()) };
+  });
+  ipcMain.on('fenetre:controle', (e, commande) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return;
+    if (commande === 'reduire') win.minimize();
+    else if (commande === 'agrandir') { if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
+    else if (commande === 'fermer') win.close();
+  });
   // Dictée vocale hors ligne (reconnaissance vocale de Windows).
   ipcMain.handle('dictee:ecouter', (e, autres) => {
     const { QUESTIONS } = require('../shared/catalog');
@@ -240,6 +301,8 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  // Dernière sauvegarde automatique avant de quitter.
+  if (emplacementCourant && session && session.engine) sauvegarder(emplacementCourant);
   if (session) session.fermer();
   if (serveur) serveur.fermer();
 });

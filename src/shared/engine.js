@@ -12,6 +12,7 @@ const scenarios = require('./scenarios');
 const parole = require('./scenarios/parole');
 const { composerBilan, composerFlash, niveauBilan } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
+const { ficheDepuisBilan } = require('./fiche-bilan');
 const geo = require('./geo');
 const { HOPITAUX, LIBELLES_SERVICES } = require('./hopitaux');
 const moyens = require('./moyens');
@@ -275,6 +276,75 @@ class GameEngine extends EventEmitter {
   }
 
   // ---- Lecture de l'état ------------------------------------------------
+
+  /**
+   * Sauvegarde de la partie (objet JSON) : état complet, appels à venir et
+   * échéances. Les horodatages restent en temps réel ; restaurerSauvegarde
+   * les décale du temps passé hors du jeu.
+   */
+  exporterSauvegarde(infos = {}) {
+    return JSON.parse(JSON.stringify({
+      format: 1,
+      enregistreeA: this.now(),
+      infos,
+      state: this.state,
+      prevus: this.prevus,
+      recents: this.recents,
+      prochainAppelA: this.prochainAppelA,
+      prochaineRotationA: this.prochaineRotationA,
+    }));
+  }
+
+  /**
+   * Reprend une partie sauvegardée. Le jeu repart là où il s'était arrêté :
+   * tous les instants enregistrés sont avancés du temps écoulé depuis la
+   * sauvegarde (l'heure de jeu affichée ne saute pas). Les conversations en
+   * cours ne peuvent pas reprendre au mot près : les appels en ligne sont remis
+   * en attente, les joueurs se reconnectent.
+   */
+  restaurerSauvegarde(sauvegarde) {
+    if (!sauvegarde || sauvegarde.format !== 1 || !sauvegarde.state) throw new Error('Sauvegarde illisible.');
+    const delta = this.now() - sauvegarde.enregistreeA;
+    // Horodatages en millisecondes (2001 → 2286) : décalés ; durées et coordonnées intactes.
+    const estInstant = (n) => typeof n === 'number' && n > 1e12 && n < 1e13;
+    const decaler = (x) => {
+      if (Array.isArray(x)) { x.forEach((v, i) => { if (estInstant(v)) x[i] = v + delta; else if (v && typeof v === 'object') decaler(v); }); return x; }
+      for (const [k, v] of Object.entries(x)) {
+        if (estInstant(v)) x[k] = v + delta;
+        else if (v && typeof v === 'object') decaler(v);
+      }
+      return x;
+    };
+    const s = JSON.parse(JSON.stringify(sauvegarde));
+    decaler(s);
+    this.state = s.state;
+    this.state.horloge = this.state.horloge || { decalageMs: 0 };
+    this.state.horloge.decalageMs = (this.state.horloge.decalageMs || 0) - delta;
+    this.prevus = s.prevus || [];
+    this.recents = s.recents || [];
+    this.prochainAppelA = s.prochainAppelA || this.now() + 5000;
+    this.prochaineRotationA = s.prochaineRotationA || this.now() + ROTATION_MOYENS_MS[0];
+    // Joueurs : tous déconnectés ; leurs appels en ligne repassent en file.
+    for (const op of Object.values(this.state.operateurs)) {
+      if (op.connecte) this.deconnecter(op.id);
+      op.reseau = null;
+    }
+    for (const a of this.state.appels) {
+      a.sonneSortant = false;
+      if (a.statut === STATUT_APPEL.PRISE_EN_CHARGE) {
+        a.statut = STATUT_APPEL.EN_ATTENTE;
+        a.operateurId = null;
+        a.attenteDepuisA = this.now();
+        a.patienceA = this.patience(a, 'attente');
+      }
+    }
+    // Appel d'un service interrompu avant qu'il décroche : à refaire.
+    for (const d of this.state.dossiers) {
+      if (d.avis && d.avis.statut === 'en_cours' && d.avis.etape === 'decroche') delete d.avis;
+    }
+    this.mainCourante(`Reprise de la partie sauvegardée${sauvegarde.infos && sauvegarde.infos.nom ? ` « ${sauvegarde.infos.nom} »` : ''}`);
+    this.changed();
+  }
 
   getState() {
     return {
@@ -704,6 +774,8 @@ class GameEngine extends EventEmitter {
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       IGNORER_DEMANDE: () => this.ignorerDemande(operateurId, action.dossierId, action.demandeId),
       SAISIR_FICHE: () => this.saisirFiche(operateurId, action.dossierId, action.victimeId || null, action.champs),
+      TERMINER_FICHE: () => this.terminerFiche(operateurId, action.dossierId, action.victimeId || null, true),
+      CORRIGER_FICHE: () => this.terminerFiche(operateurId, action.dossierId, action.victimeId || null, false),
       SAISIR_PATIENT: () => this.saisirPatient(action.dossierId, action.victimeId, action.champs),
       AFFECTER_PATIENT: () => this.affecterPatient(operateurId, action.dossierId, action.vehiculeId, action.victimeId),
       PREVENIR: () => this.prevenir(operateurId, action.dossierId, action.service),
@@ -1428,13 +1500,22 @@ class GameEngine extends EventEmitter {
     this.prendreEnCharge(operateurId, appel);
     dossier.appelIds.push(appel.id);
     this.journal(dossier, `Contre-appel vers ${appel.telephone}`);
-    this.ligne(appel, 'SYSTEME', `Contre-appel vers ${appel.telephone}`);
-    this.ligne(appel, this.parleur(operateurId), this.estMR(operateurId)
-      ? 'Bonjour, ici le médecin régulateur du SAMU. Je vous rappelle au sujet de votre appel.'
-      : 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
+    this.ligne(appel, 'SYSTEME', `Contre-appel vers ${appel.telephone} : ça sonne…`);
+    // Le temps que l'appelant décroche, le poste entend le prédécroché.
+    appel.sonneSortant = true;
     this.changed();
-    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', this.texte(appel,
-      scenarios.reponseContreAppel(appel.scenarioId, appel.varianteId, this.etatPatient(dossier)))));
+    this.schedule(() => {
+      if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || !appel.sonneSortant) return;
+      appel.sonneSortant = false;
+      appel.decrocheA = this.now();
+      this.ligne(appel, 'APPELANT', 'Allô ?');
+      this.ligne(appel, this.parleur(operateurId), this.estMR(operateurId)
+        ? 'Bonjour, ici le médecin régulateur du SAMU. Je vous rappelle au sujet de votre appel.'
+        : 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
+      this.changed();
+      this.plusTard(appel, () => this.ligne(appel, 'APPELANT', this.texte(appel,
+        scenarios.reponseContreAppel(appel.scenarioId, appel.varianteId, this.etatPatient(dossier)))));
+    }, this.aleas ? 3000 + this.random() * 5000 : 2500);
   }
 
   poserQuestion(operateurId, questionId) {
@@ -1849,10 +1930,27 @@ class GameEngine extends EventEmitter {
    * retour base et seul le VSAV / l'ASSU transporte. Sans hôpital : laissé
    * sur place, tout le monde rentre.
    */
-  orienter(operateurId, { dossierId, vehiculeId, victimeId = null, smurTransporte = true }, hopitalId) {
+  orienter(operateurId, { dossierId, vehiculeId, victimeId = null, smurTransporte = true, service = null }, hopitalId) {
     const v0 = vehiculeId && this.trouverVehicule(vehiculeId);
     const dossier = this.trouverDossier(dossierId || (v0 && v0.dossierId));
     if (!dossier) return;
+    // Patient refusé à l'arrivée à l'hôpital : on le réoriente vers un autre établissement.
+    const refuses = this.moyensDuDossier(dossier.id).filter((v) => v.mission && v.mission.refus
+      && (!dossier.victimes || this.victimeDe(v) === (victimeId || this.victimeDe(v))));
+    if (refuses.length) {
+      if (!this.peutDecider(operateurId)) return;
+      const h = hopitalId && HOPITAUX.find((x) => x.id === hopitalId);
+      if (!h) { this.message(operateurId, 'Patient refusé : choisissez un autre établissement pour le transport.'); return; }
+      const serv = this.serviceChoisi(h, service);
+      for (const v of refuses) {
+        v.mission.refus = null;
+        this.transporter(v, dossier, h, serv);
+      }
+      this.journal(dossier, `Réorientation vers ${h.court} (${LIBELLES_SERVICES[serv] || 'urgences'}) après refus`);
+      dossier.refusAdmission = null;
+      this.changed();
+      return;
+    }
     // Plusieurs victimes : on oriente une victime à la fois (son équipe).
     let vid = null;
     if (dossier.victimes) {
@@ -1886,17 +1984,9 @@ class GameEngine extends EventEmitter {
     if (hopitalId) {
       const h = HOPITAUX.find((x) => x.id === hopitalId);
       if (!h) return;
-      // Patient d'une filière (USIC, UNV, déchocage…) : il faut l'accord du
-      // service, obtenu en appelant le spécialiste de garde.
-      // (Plusieurs victimes : seule la victime principale passe par l'avis.)
-      const f = this.accords && (!victime || victime.principale) ? this.filiereDossier(dossier) : null;
-      if (f && !(dossier.accord && dossier.accord.hopitalId === h.id)) {
-        const fil = lits.FILIERES[f];
-        this.message(operateurId, h.services.includes(fil.service)
-          ? `Orientation refusée : pas d'accord de ${h.court} (${LIBELLES_SERVICES[fil.service]}). Appelez le ${fil.specialiste} avant d'orienter.`
-          : `Orientation refusée : ${h.court} n'a pas de service ${LIBELLES_SERVICES[fil.service]} (patient relevant de cette filière).`);
-        return;
-      }
+      // Hôpital puis service : on n'est pas bloqué sans accord. Un service
+      // spécialisé qui n'a pas été appelé râle à l'arrivée, et peut refuser.
+      const serv = this.serviceChoisi(h, service);
       const transports = surPlace.filter((v) => TYPES_MOYENS[v.type].transporte);
       if (!transports.length) {
         this.message(operateurId, 'Aucun moyen de transport sur place : engagez un VSAV, une ASSU ou une AR.');
@@ -1911,13 +2001,14 @@ class GameEngine extends EventEmitter {
       // Une AR, l'hélico ou le Dragon fait à la fois SMUR et transport : son
       // équipe médicale suffit, les autres moyens rentrent.
       const vecteurComplet = TYPES_MOYENS[vecteur.type].medicalise;
-      dossier.orientation = victime ? [dossier.orientation, `V${vid.slice(1)} → ${h.court}`].filter(Boolean).join(' ; ') : h.nom;
-      if (victime) Object.assign(victime, { statut: 'evacuee', orientation: h.court });
+      const libServ = serv ? ` (${LIBELLES_SERVICES[serv]})` : '';
+      dossier.orientation = victime ? [dossier.orientation, `V${vid.slice(1)} → ${h.court}${libServ}`].filter(Boolean).join(' ; ') : `${h.nom}${libServ}`;
+      if (victime) Object.assign(victime, { statut: 'evacuee', orientation: `${h.court}${libServ}` });
       for (const v of surPlace) {
         const suit = v === vecteur
           || (!vecteurComplet && !moyens.FAMILLES.AERO.includes(v.type) && (smurTransporte || !equipeMedicale(v)));
         if (suit) {
-          this.transporter(v, dossier, h);
+          this.transporter(v, dossier, h, serv);
         } else {
           this.journal(dossier, `${v.nom} : retour base, n'accompagne pas le transport`);
           this.rentrer(v);
@@ -1941,7 +2032,81 @@ class GameEngine extends EventEmitter {
     this.terminerSiFini(dossier);
   }
 
-  transporter(v, dossier, h) {
+  /**
+   * Admission à l'arrivée. Urgences (adultes, pédiatriques) : sans appel
+   * préalable. Service spécialisé (USIC, réa, UNV…) sans accord : il râle ;
+   * il refuse s'il n'a plus de lit, si le patient ne relève pas de lui, ou
+   * parfois simplement parce qu'on ne l'a pas appelé. Renvoie false si refus
+   * (le moyen attend la réorientation devant l'hôpital).
+   */
+  admettre(v, dossier, h) {
+    const m = v.mission;
+    const vid = this.victimeDe(v) || 'V1';
+    dossier.admissions = dossier.admissions || {};
+    const cle = `${vid}|${h.id}`;
+    const deja = dossier.admissions[cle];
+    if (deja) {
+      if (deja.refus) { m.refus = { ...deja.refus }; m.finA = Number.MAX_SAFE_INTEGER; }
+      return !deja.refus;
+    }
+    const service = m.service || this.serviceChoisi(h, null);
+    const victime = dossier.victimes && dossier.victimes.find((x) => x.id === vid);
+    const plausible = this.orientationPlausible(dossier, victime ? vid : null);
+    const requis = plausible.service;
+    const libS = LIBELLES_SERVICES[service] || 'urgences';
+    const urgences = ['SAU', 'SAU_PED'].includes(service);
+    const accord = dossier.accord && dossier.accord.hopitalId === h.id;
+    let refus = null;
+    if (urgences) {
+      if (requis && !['SAU', 'SAU_PED'].includes(requis)) {
+        this.journal(dossier, `⚠ ${h.court} : patient relevant de ${LIBELLES_SERVICES[requis]} adressé aux urgences`);
+      }
+    } else if (!accord) {
+      const places = (this.state.lits[h.id] || {})[service];
+      const engueulade = `${libS} de ${h.court} : on n'a pas été prévenus ! Appelez-nous avant de nous envoyer un patient.`;
+      this.journal(dossier, engueulade);
+      this.notifier('demande', `${engueulade} — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+      if (places !== undefined && places <= 0) refus = 'plus de lit disponible';
+      else if (requis !== service) refus = `le patient ne relève pas de ${libS.toLowerCase()}`;
+      else if (this.aleas && this.random() < 0.3) refus = 'patient non annoncé, pas de place prévue';
+      if (!refus && places !== undefined) this.state.lits[h.id][service] = places - 1;
+    }
+    dossier.admissions[cle] = { a: this.now(), service, refus: refus ? { hopitalId: h.id, hopital: h.court, service, raison: refus } : null };
+    if (!refus) return true;
+    m.refus = dossier.admissions[cle].refus;
+    m.finA = Number.MAX_SAFE_INTEGER; // attend la réorientation
+    dossier.refusAdmission = { victimeId: victime ? vid : null, ...m.refus, a: this.now() };
+    this.journal(dossier, `${h.court} refuse le patient (${refus}) : réorientation nécessaire`);
+    this.radio(v, `${v.nom} : ${h.court} refuse le patient, ${refus}. On attend votre nouvelle destination.`, dossier, { urgent: true });
+    this.notifier('demande', `${h.court} refuse le patient (${refus}) : réorientez — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+    return false;
+  }
+
+  /**
+   * Orientation plausible d'un patient d'après son état : le service dont il
+   * relève (USIC, UNV, déchocage…) ou les urgences.
+   */
+  orientationPlausible(dossier, victimeId = null) {
+    const victime = victimeId && dossier.victimes && dossier.victimes.find((x) => x.id === victimeId);
+    const f = !victime || victime.principale ? this.filiereDossier(dossier) : null;
+    if (f) {
+      const fil = lits.FILIERES[f];
+      return { filiere: f, service: fil.service, libelle: `${LIBELLES_SERVICES[fil.service]}${fil.alerte ? ` — ${fil.alerte}` : ''}`, criteres: fil.criteres || '', specialiste: fil.specialiste };
+    }
+    const s = scenarios.trouverScenario(dossier.scenarioId);
+    const etat = this.etatPatient(dossier);
+    const age = s ? lits.ageAns(scenarios.reponse(dossier.scenarioId, dossier.varianteId, 'age', etat)) : null;
+    const service = age !== null && age < 15 ? 'SAU_PED' : 'SAU';
+    return { filiere: null, service, libelle: `${LIBELLES_SERVICES[service]} (pas de service spécialisé nécessaire)`, criteres: '', specialiste: null };
+  }
+
+  /** Service d'admission : celui choisi s'il existe dans l'établissement, sinon ses urgences. */
+  serviceChoisi(h, service) {
+    if (service && h.services.includes(service)) return service;
+    return h.services.includes('SAU') ? 'SAU' : h.services.includes('SAU_PED') ? 'SAU_PED' : (h.services[0] || null);
+  }
+
+  transporter(v, dossier, h, service = this.serviceChoisi(h, null)) {
     const depart = this.positionVehicule(v);
     const now = this.now();
     v.statut = STATUT_VEHICULE.TRANSPORT;
@@ -1952,6 +2117,8 @@ class GameEngine extends EventEmitter {
       departA: now,
       arriveeA: now + this.dureeTrajetMs(v, depart, h),
       hopitalId: h.id,
+      service,
+      refus: null,
       flashA: null,
       bilanA: null,
     });
@@ -2497,6 +2664,8 @@ class GameEngine extends EventEmitter {
         v.position = { ...m.arrivee };
         m.finA = now + TRANSMISSION_HOPITAL_MS * this.echelleTrajets;
         this.journal(dossier, `${v.nom} arrivé à ${h ? h.court : 'l\'hôpital'}`);
+        // Service spécialisé non prévenu : il râle, et peut refuser le patient.
+        if (h && dossier && !this.admettre(v, dossier, h)) return true;
         this.radio(v, `${v.nom}, arrivé ${h ? `au ${h.court}` : 'à l\'hôpital'}, on transmet le patient.`, dossier);
         this.bloquerBrancard(v, dossier, h);
         if (dossier && dossier.accord && dossier.accord.hopitalId === m.hopitalId && dossier.accord.erreurs.length && !dossier.accord.signale) {
@@ -2765,6 +2934,13 @@ class GameEngine extends EventEmitter {
       }
     }
     dossier.bilans.push(bilan);
+    // Bilan télétransmis : ses données remplissent directement la fiche BILAN du patient.
+    if (!bilan.telephone) this.remplirFicheTeletransmise(dossier, v, bilan);
+    // Orientation plausible du patient, affichée dans sa DÉCISION MÉDICALE.
+    if (!dossier.novi) {
+      dossier.plausibles = dossier.plausibles || {};
+      dossier.plausibles[vid || 'V1'] = this.orientationPlausible(dossier, vid);
+    }
     this.journal(dossier, `Bilan ${flash ? 'flash' : 'complet'} de ${v.nom}${bilan.telephone ? ' (dicté au téléphone)' : ''}`);
     if (!flash && (!victime || victime.principale)) this.constaterDeces(v, dossier, etat, bilan);
     if (!bilan.masque) this.notifier(flash ? 'bilan_flash' : 'bilan', flash
@@ -2931,6 +3107,7 @@ class GameEngine extends EventEmitter {
     const vid = /^V\d{1,2}$/.test(String(victimeId || '')) ? victimeId : 'V1';
     dossier.fiches = dossier.fiches || {};
     const fiche = dossier.fiches[vid] || {};
+    if (fiche.terminee) return; // fiche terminée : « Corriger » d'abord
     let modifies = 0;
     for (const [k, val] of Object.entries(champs)) {
       if (!CHAMPS_FICHE.includes(k)) continue;
@@ -2943,6 +3120,32 @@ class GameEngine extends EventEmitter {
     dossier.fiches[vid] = fiche;
     this.journal(dossier, `Fiche bilan ${vid === 'V1' ? 'du patient' : `de la victime ${vid.slice(1)}`} complétée (${fiche.par})`);
     this.changed();
+  }
+
+  /** Fiche BILAN terminée (cases grisées) ou rouverte pour correction. */
+  terminerFiche(operateurId, dossierId, victimeId, terminee) {
+    const dossier = this.trouverDossier(dossierId);
+    if (!dossier) return;
+    const vid = /^V\d{1,2}$/.test(String(victimeId || '')) ? victimeId : 'V1';
+    dossier.fiches = dossier.fiches || {};
+    const fiche = dossier.fiches[vid] || {};
+    if (!!fiche.terminee === terminee) return;
+    fiche.terminee = terminee;
+    if (terminee) { fiche.termineePar = this.nomOperateur(operateurId); fiche.termineeA = this.now(); }
+    dossier.fiches[vid] = fiche;
+    this.journal(dossier, `Fiche bilan du patient ${vid.slice(1)} ${terminee ? 'terminée' : 'rouverte pour correction'} (${this.nomOperateur(operateurId)})`);
+    this.changed();
+  }
+
+  /** Bilan télétransmis : la fiche BILAN du patient est remplie avec ses données. */
+  remplirFicheTeletransmise(dossier, v, bilan) {
+    const vid = bilan.victimeId || (dossier.affectations && dossier.affectations[v.id]) || 'V1';
+    dossier.fiches = dossier.fiches || {};
+    const fiche = dossier.fiches[vid] || {};
+    Object.assign(fiche, ficheDepuisBilan(bilan.texte, v.nom), {
+      par: `${v.nom} (télétransmis)`, a: this.now(), terminee: true, teletransmis: true, bilanId: bilan.id,
+    });
+    dossier.fiches[vid] = fiche;
   }
 
   /**
@@ -3440,9 +3643,11 @@ class GameEngine extends EventEmitter {
     ];
     let delai = 0;
     const coupure = appel.coupure || 0;
+    appel.sonneSortant = true; // le partenaire n'a pas encore décroché
     script.forEach(([qui, texte], i) => {
-      delai += i === 0 ? 2500 : 3000 + Math.min(4000, texte.length * 25);
+      delai += i === 0 ? (this.aleas ? 3000 + this.random() * 4000 : 2500) : 3000 + Math.min(4000, texte.length * 25);
       this.schedule(() => {
+        if (i === 0) appel.sonneSortant = false;
         if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || (appel.coupure || 0) !== coupure) { appel.conference = null; return; }
         if (qui === 'PARTENAIRE') appel.dialogue.push({ a: this.now(), qui: 'PARTENAIRE', nom, texte });
         else this.ligne(appel, 'APPELANT', this.texte(appel, texte));

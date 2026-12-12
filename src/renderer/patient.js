@@ -3,8 +3,8 @@
 // MR consulte), et la DÉCISION MÉDICALE (transport, renfort, laisser sur
 // place, appeler le service). Partagé par la fenêtre d'appel et la fenêtre
 // « dossier ».
-/* global window, document, REF, echapper, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML,
-   gererClicBilan, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
+/* global window, document, REF, echapper, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
+   gererClicBilan, accueilSousFenetres, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
 
 // Rubriques de la fiche BILAN, dans l'ordre où le chef d'agrès les dicte.
 const RUBRIQUES_FICHE = [
@@ -165,27 +165,49 @@ function htmlRenfortMedical(d, etat, vid) {
     <span class="aide-renfort">L'équipe médicale passera son bilan et demandera l'orientation.</span></div>`;
 }
 
-/** Décision médicale d'une victime : ses bilans, l'orientation, le renfort. */
+/**
+ * Décision médicale d'une victime : la demande du moyen sur place, le renfort
+ * (bilan complémentaire), l'orientation plausible, puis hôpital et service.
+ * Pas de bilan ici : il se lit dans la fenêtre BILAN.
+ */
 function htmlDecisionPatient(d, etat, vid) {
   if (!peutDeciderIci(etat)) return '<p class="vide">La décision médicale revient au médecin régulateur : transférez-lui l\'appel avec le bilan.</p>';
-  const victimes = victimesDuDossier(d);
   const avecVictimes = d.victimes && d.victimes.length;
-  const vue = {
-    ...d,
-    bilans: d.bilans.filter((b) => !b.masque && (avecVictimes ? (b.victimeId || 'V1') === vid : vid === 'V1')),
-    victimes: avecVictimes ? d.victimes.filter((x) => x.id === vid) : d.victimes,
-  };
-  const victime = victimes.find((x) => x.id === vid);
-  if (!avecVictimes && vid !== 'V1') {
-    return '<p class="vide">Pas d\'équipe ni de bilan pour ce patient : engagez un moyen depuis la liste des moyens.</p>';
+  if (!avecVictimes && vid !== 'V1' && !moyensDeLaVictime(d, etat, vid).length) {
+    return '<p class="vide">Pas d\'équipe ni de bilan pour ce patient : engagez un moyen et affectez-le à ce patient.</p>';
   }
-  const fiche = (d.fiches || {})[vid];
-  const resumeFiche = fiche ? `<div class="resume-fiche"><b>Fiche BILAN (${echapper(fiche.par || '')}) :</b> ${RUBRIQUES_FICHE
-    .filter((r) => fiche[r.id]).map((r) => `<span><i>${echapper(r.label)}</i> ${echapper(fiche[r.id])}</span>`).join(' · ')}</div>` : '';
-  const orientation = victime && victime.orientation;
-  const bilans = htmlBilans([vue], etat, { tous: true });
-  return `${resumeFiche}${orientation ? `<div class="orientation-faite">Décision prise : ${echapper(orientation)}</div>` : ''}
-    ${htmlRenfortMedical(d, etat, vid)}${bilans}`;
+  const victime = victimesDuDossier(d).find((x) => x.id === vid);
+  const fiche = (d.fiches || {})[vid] || {};
+  const bilans = bilansDeLaVictime(d, vid).concat(d.bilans.filter((b) => b.masque && (b.victimeId || 'V1') === vid));
+  const dernier = bilans[bilans.length - 1];
+  const moyens = moyensDeLaVictime(d, etat, vid);
+  const blocs = [];
+  if (victime && victime.orientation) blocs.push(`<div class="orientation-faite">Décision prise : ${echapper(victime.orientation)}</div>`);
+  // Demande du moyen sur place (fiche BILAN, à défaut le dernier bilan).
+  const demande = fiche.demande || (dernier && (dernier.demande || '')) || '';
+  blocs.push(`<div class="demande-moyen"><b>Demande du moyen${dernier ? ` (${echapper(dernier.vehicule)})` : ''} :</b> ${demande ? echapper(demande) : '<i>pas encore de bilan</i>'}</div>`);
+  // Renfort SMUR / infirmier demandé (bilan flash) : à trancher.
+  const flash = bilans.find((b) => b.type === 'flash' && !b.traite && !b.masque);
+  if (flash) {
+    blocs.push(`<div class="demande-renfort">⚠ ${echapper(flash.vehicule)} demande un renfort ${/infirmier/.test(flash.demande || '') ? 'infirmier' : 'SMUR'} :
+      engagez-le ci-dessous, ou <button type="button" class="btn btn-petit" data-acquitter="${flash.id}" data-dossier-bilan="${d.id}">Pas de renfort</button></div>`);
+  }
+  // Renfort médical pour un bilan complémentaire (VSAV ou ASSU seul sur place).
+  blocs.push(htmlRenfortMedical(d, etat, vid));
+  const smurAttendu = moyens.find((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type) && ['alerte', 'en_route', 'sur_place'].includes(v.statut));
+  if (smurAttendu) blocs.push(`<div class="attente-smur-decision">En attente du bilan de ${echapper(smurAttendu.nom)} : c'est l'équipe médicale qui demandera l'orientation.</div>`);
+  blocs.push(htmlPlausible(d, avecVictimes ? vid : null));
+  // Orientation : hôpital puis service (ou réorientation après un refus).
+  const refuses = moyens.filter((v) => v.mission && v.mission.refus);
+  const aOrienter = moyens.filter((v) => ['bilan', 'sur_place'].includes(v.statut));
+  if (refuses.length) {
+    blocs.push(htmlOrientation(d, refuses, etat, avecVictimes ? vid : null, { refus: refuses[0].mission.refus }));
+  } else if (!flash && !smurAttendu && aOrienter.length && !(victime && victime.orientation && victime.statut !== 'attente')) {
+    blocs.push(htmlOrientation(d, aOrienter, etat, avecVictimes ? vid : null));
+  } else if (!aOrienter.length && !(victime && victime.orientation)) {
+    blocs.push('<p class="vide">Aucun moyen sur place auprès de ce patient pour l\'instant.</p>');
+  }
+  return blocs.join('');
 }
 
 /** Remet la fenêtre « fiche patient » à jour avec l'état reçu. */
@@ -205,22 +227,34 @@ function majFichePatient(etat) {
   // Fiche BILAN : saisie (construite une fois, puis champs mis à jour hors focus).
   const zoneBilan = modalePatient.querySelector('[data-vue="bilan"]');
   const fiche = (d.fiches || {})[vid] || {};
-  const actif = d.statut !== 'termine';
+  const ouvert = d.statut !== 'termine';
+  const actif = ouvert && !fiche.terminee;
   const cle = `${d.id}|${vid}|${actif}`;
   if (zoneBilan._cle !== cle) {
     zoneBilan._cle = cle;
-    zoneBilan.innerHTML = `<div class="fiche-gauche">${htmlFormulaireFiche(fiche, actif)}</div><div class="fiche-droite"><div class="titre-bilans-recus">Bilans reçus</div><div data-bilans-recus class="bilans-recus"></div></div>`;
+    zoneBilan.innerHTML = `<div class="etat-fiche" data-etat-fiche></div><div class="fiche-gauche">${htmlFormulaireFiche(fiche, actif)}<div data-ecg-fiche></div></div>`;
   } else {
     zoneBilan.querySelectorAll('[data-fiche]').forEach((el) => {
       const val = fiche[el.dataset.fiche] || '';
       if (document.activeElement !== el && !fichePatient.minuteries.has(el.dataset.fiche) && el.value !== val) el.value = val;
     });
   }
-  const recus = bilansDeLaVictime(d, vid);
+  // Pas de bilan « tout fait » : la fiche se remplit d'après la dictée du chef
+  // d'agrès (dialogue), ou directement avec les données télétransmises.
   const enDictee = d.bilans.some((b) => b.masque && (b.victimeId || 'V1') === vid);
-  majHTML(zoneBilan.querySelector('[data-bilans-recus]'), `${enDictee ? '<p class="dictee-en-cours">☎ Bilan dicté au téléphone par le chef d\'agrès : reportez-le dans la fiche, puis transférez au médecin régulateur.</p>' : ''}${recus.slice().reverse().map((b) => `
-    <div class="bilan ${b.niveau || ''} ${b.traite ? 'traite' : ''}"><div class="entete-bilan"><span>${formatHeure(b.a, true)} — ${echapper(b.vehicule)}${b.telephone ? ' (téléphone)' : ''}${b.traite ? ' — traité' : ''}</span></div>
-    <div class="texte-bilan">${texteBilanHTML(b.texte)}</div></div>`).join('') || (enDictee ? '' : '<p class="vide">Aucun bilan reçu pour ce patient.</p>')}`);
+  const origine = fiche.teletransmis
+    ? `📡 Bilan télétransmis par ${echapper(String(fiche.par || '').replace(/ \(télétransmis\)$/, ''))}${fiche.a ? ` à ${formatHeure(fiche.a, true)}` : ''}`
+    : enDictee ? '☎ Bilan dicté au téléphone par le chef d\'agrès : remplissez la fiche d\'après le dialogue.'
+      : fiche.par ? `Fiche remplie par ${echapper(fiche.par)}` : 'Fiche vide : elle se remplit sous la dictée du chef d\'agrès, ou avec le bilan télétransmis.';
+  majHTML(zoneBilan.querySelector('[data-etat-fiche]'), `<span>${origine}${fiche.terminee
+    ? ` — <b>terminée</b>${fiche.termineePar ? ` par ${echapper(fiche.termineePar)}` : ''}` : ''}</span>
+    ${ouvert ? (fiche.terminee
+    ? '<button type="button" class="btn btn-petit" data-corriger-fiche>CORRIGER</button>'
+    : '<button type="button" class="btn btn-petit btn-vert" data-terminer-fiche>TERMINER</button>') : ''}`);
+
+  // ECG télétransmis : à lire par le médecin régulateur, sous la fiche.
+  const ecgs = bilansDeLaVictime(d, vid).filter((b) => b.ecg);
+  majHTML(zoneBilan.querySelector('[data-ecg-fiche]'), ecgs.map((b) => `<div class="ecg-fiche"><b>ECG télétransmis par ${echapper(b.vehicule)}</b>${htmlEcg(d, b)}</div>`).join(''));
 
   // Décision médicale.
   if (vue === 'decision') majHTMLOrientation(modalePatient.querySelector('[data-vue="decision"]'), htmlDecisionPatient(d, etat, vid));
@@ -249,6 +283,22 @@ modalePatient.addEventListener('click', (e) => {
     if (window.__etatPatient) majFichePatient(window.__etatPatient);
     return;
   }
+  if (e.target.closest('[data-terminer-fiche]')) {
+    // Saisies encore en attente d'envoi : envoyées avant de figer la fiche.
+    const { dossierId, vid } = fichePatient;
+    for (const [champ, minuterie] of fichePatient.minuteries) {
+      clearTimeout(minuterie);
+      const el = modalePatient.querySelector(`[data-fiche="${champ}"]`);
+      if (el) window.samu.dispatch({ type: 'SAISIR_FICHE', dossierId, victimeId: vid, champs: { [champ]: el.value } });
+    }
+    fichePatient.minuteries.clear();
+    window.samu.dispatch({ type: 'TERMINER_FICHE', dossierId, victimeId: vid });
+    return;
+  }
+  if (e.target.closest('[data-corriger-fiche]')) {
+    window.samu.dispatch({ type: 'CORRIGER_FICHE', dossierId: fichePatient.dossierId, victimeId: fichePatient.vid });
+    return;
+  }
   if (e.target.closest('[data-transferer-fiche]')) {
     fermerFichePatient();
     const b = document.getElementById('btn-rm');
@@ -268,6 +318,29 @@ modalePatient.addEventListener('click', (e) => {
 modalePatient.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerFichePatient(); });
 // Taille de la fenêtre : redimensionnable par le coin (elle peut aussi être déplacée par son titre).
 modalePatient.querySelector('.modale').classList.add('redimensionnable');
+
+// Glissée hors de la fenêtre, la fiche peut s'ouvrir dans l'autre fenêtre de jeu.
+const cadreFichePatient = modalePatient.querySelector('.modale');
+cadreFichePatient._transfert = () => {
+  if (modalePatient.hidden || !fichePatient.dossierId) return null;
+  return { type: 'fiche-patient', dossierId: fichePatient.dossierId, vid: fichePatient.vid, vue: fichePatient.vue };
+};
+cadreFichePatient._fermer = () => {
+  // Saisies en attente : envoyées avant de quitter cette fenêtre.
+  for (const [champ, minuterie] of fichePatient.minuteries) {
+    clearTimeout(minuterie);
+    const el = modalePatient.querySelector(`[data-fiche="${champ}"]`);
+    if (el) window.samu.dispatch({ type: 'SAISIR_FICHE', dossierId: fichePatient.dossierId, victimeId: fichePatient.vid, champs: { [champ]: el.value } });
+  }
+  fichePatient.minuteries.clear();
+  fermerFichePatient();
+};
+accueilSousFenetres['fiche-patient'] = ({ dossierId, vid, vue }) => {
+  const d = window.__etatPatient && window.__etatPatient.dossiers.find((x) => x.id === dossierId);
+  if (!d) return null;
+  ouvrirFichePatient(dossierId, vid, vue === 'decision' && !peutDeciderIci(window.__etatPatient) ? 'bilan' : vue);
+  return cadreFichePatient;
+};
 
 /**
  * Branche les onglets Patient d'un formulaire de dossier : un onglet

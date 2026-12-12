@@ -144,3 +144,30 @@ test('audit : chaque appel non urgent a une réponse logique (renseignement ARM,
     }
   }
 });
+
+// ---- Point de vue et accords sur toutes les situations ----
+test('audit : point de vue (témoin / victime), accord du genre, aucun gabarit non rempli', () => {
+  const { CONSIGNES } = require('../src/shared/catalog');
+  const pb = [];
+  for (const { s, v, etat } of situations()) {
+    const w = `${s.id}/${v.id}${etat ? `[${etat}]` : ''}`;
+    const soi = sc.appelantEstVictime(s, v);
+    const f = sc.profilVictime(s, v, etat).g.il === 'elle';
+    for (const q of QUESTIONS) {
+      const r = sc.reponse(s.id, v.id, q.id, etat);
+      if (/undefined|\$\{|\bnull\b|NaN|\[object/.test(String(r))) pb.push(`${w} ${q.id} : gabarit « ${r} »`);
+    }
+    for (const c of CONSIGNES) {
+      const r = sc.reponseConsigne(s.id, v.id, etat, c.id);
+      if (r && /undefined|\$\{|\bnull\b|NaN|\[object/.test(r)) pb.push(`${w} consigne ${c.id} : gabarit « ${r} »`);
+    }
+    for (const q of ['conscient', 'respire', 'parole', 'bouge', 'yeux', 'respire_normal', 'oriente', 'douleur', 'se_lever']) {
+      const t = sans(sc.reponse(s.id, v.id, q, etat));
+      if (!soi && /^(oui|non)?[ ,.]*(je suis|je respire|je parle|j'ai mal|je bouge)\b/.test(t)) pb.push(`${w} ${q} : un témoin parle de la victime à la 1re personne « ${t} »`);
+      if (soi) continue;
+      if (f && /^(oui|non)?[ ,.]*il (est|respire|parle|bouge|a)\b/.test(t)) pb.push(`${w} ${q} : victime femme mais « ${t} »`);
+      if (!f && /^(oui|non)?[ ,.]*elle (est|respire|parle|bouge|a)\b/.test(t)) pb.push(`${w} ${q} : victime homme mais « ${t} »`);
+    }
+  }
+  assert.deepStrictEqual(pb, []);
+});
