@@ -1,5 +1,5 @@
 // Fenêtre 1 : prise d'appel (dialogue, dossier, interrogatoire, moyens).
-/* global libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global Audio, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
@@ -165,7 +165,33 @@ function rendu(nouvelEtat, evenement) {
     dernierMessage = message.a;
     bipBilan();
   }
+  majPredecroche(appel);
   if (typeof apresRendu === 'function') apresRendu(appel, dossier);
+}
+
+// ---- Prédécroché : appel sortant qui sonne -----------------------------------
+
+let audioPredecroche = null;
+/**
+ * Joue en boucle le prédécroché tant que la personne appelée n'a pas
+ * décroché : contre-appel, conférence à trois, service hospitalier appelé.
+ */
+function majPredecroche(appel) {
+  const moiId = api.operateurId;
+  const sonne = (appel && appel.sonneSortant)
+    || etat.dossiers.some((d) => d.avis && d.avis.statut === 'en_cours' && d.avis.etape === 'decroche'
+      && (d.avis.operateurId === moiId || (!d.avis.operateurId && moiId === 'local')));
+  if (sonne) {
+    if (!audioPredecroche) {
+      audioPredecroche = new Audio('sons/predecroche.ogg');
+      audioPredecroche.loop = true;
+      audioPredecroche.volume = 0.6;
+    }
+    if (audioPredecroche.paused) audioPredecroche.play().catch(() => {});
+  } else if (audioPredecroche && !audioPredecroche.paused) {
+    audioPredecroche.pause();
+    audioPredecroche.currentTime = 0;
+  }
 }
 
 function renduCarte(dossier) {

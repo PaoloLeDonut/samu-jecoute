@@ -1428,13 +1428,22 @@ class GameEngine extends EventEmitter {
     this.prendreEnCharge(operateurId, appel);
     dossier.appelIds.push(appel.id);
     this.journal(dossier, `Contre-appel vers ${appel.telephone}`);
-    this.ligne(appel, 'SYSTEME', `Contre-appel vers ${appel.telephone}`);
-    this.ligne(appel, this.parleur(operateurId), this.estMR(operateurId)
-      ? 'Bonjour, ici le médecin régulateur du SAMU. Je vous rappelle au sujet de votre appel.'
-      : 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
+    this.ligne(appel, 'SYSTEME', `Contre-appel vers ${appel.telephone} : ça sonne…`);
+    // Le temps que l'appelant décroche, le poste entend le prédécroché.
+    appel.sonneSortant = true;
     this.changed();
-    this.plusTard(appel, () => this.ligne(appel, 'APPELANT', this.texte(appel,
-      scenarios.reponseContreAppel(appel.scenarioId, appel.varianteId, this.etatPatient(dossier)))));
+    this.schedule(() => {
+      if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || !appel.sonneSortant) return;
+      appel.sonneSortant = false;
+      appel.decrocheA = this.now();
+      this.ligne(appel, 'APPELANT', 'Allô ?');
+      this.ligne(appel, this.parleur(operateurId), this.estMR(operateurId)
+        ? 'Bonjour, ici le médecin régulateur du SAMU. Je vous rappelle au sujet de votre appel.'
+        : 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
+      this.changed();
+      this.plusTard(appel, () => this.ligne(appel, 'APPELANT', this.texte(appel,
+        scenarios.reponseContreAppel(appel.scenarioId, appel.varianteId, this.etatPatient(dossier)))));
+    }, this.aleas ? 3000 + this.random() * 5000 : 2500);
   }
 
   poserQuestion(operateurId, questionId) {
@@ -3440,9 +3449,11 @@ class GameEngine extends EventEmitter {
     ];
     let delai = 0;
     const coupure = appel.coupure || 0;
+    appel.sonneSortant = true; // le partenaire n'a pas encore décroché
     script.forEach(([qui, texte], i) => {
-      delai += i === 0 ? 2500 : 3000 + Math.min(4000, texte.length * 25);
+      delai += i === 0 ? (this.aleas ? 3000 + this.random() * 4000 : 2500) : 3000 + Math.min(4000, texte.length * 25);
       this.schedule(() => {
+        if (i === 0) appel.sonneSortant = false;
         if (appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || (appel.coupure || 0) !== coupure) { appel.conference = null; return; }
         if (qui === 'PARTENAIRE') appel.dialogue.push({ a: this.now(), qui: 'PARTENAIRE', nom, texte });
         else this.ligne(appel, 'APPELANT', this.texte(appel, texte));

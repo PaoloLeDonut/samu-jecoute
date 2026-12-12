@@ -267,6 +267,9 @@ test('contre-appel : nouvel appel en ligne rattaché au dossier', () => {
   assert.strictEqual(ca.type, 'contre_appel');
   assert.strictEqual(ca.dossierId, dossier.id);
   assert.strictEqual(dossier.appelIds.length, 2);
+  assert.strictEqual(ca.sonneSortant, true, 'ça sonne : prédécroché');
+  avancer(2500);
+  assert.strictEqual(ca.sonneSortant, false, 'l\'appelant a décroché');
   avancer(1500);
   assert.strictEqual(ca.dialogue.at(-1).qui, 'APPELANT');
 });
