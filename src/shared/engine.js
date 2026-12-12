@@ -68,6 +68,8 @@ const CHAMPS_FICHE = ['vehicule', 'circonstances', 'conscience', 'glasgow', 'fr'
 // Délai entre deux rubriques du bilan dicté par le chef d'agrès.
 const DELAI_DICTEE_MS = 2500;
 const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
+/** Moyens proposés pour « Évacuer par autre moyen ». */
+const TRANSPORTS_IMPOSABLES = ['AR', 'AR_PED', 'DRAGON', 'HELI'];
 
 /** Bilan flash dont la demande de SMUR devient une demande de VLSM (infirmier). */
 function demandeInfirmier(texte) {
@@ -1935,7 +1937,7 @@ class GameEngine extends EventEmitter {
    * retour base et seul le VSAV / l'ASSU transporte. Sans hôpital : laissé
    * sur place, tout le monde rentre.
    */
-  orienter(operateurId, { dossierId, vehiculeId, victimeId = null, smurTransporte = true, service = null, differee = false }, hopitalId) {
+  orienter(operateurId, { dossierId, vehiculeId, victimeId = null, smurTransporte = true, service = null, differee = false, evacuationPar = null }, hopitalId) {
     const v0 = vehiculeId && this.trouverVehicule(vehiculeId);
     const dossier = this.trouverDossier(dossierId || (v0 && v0.dossierId));
     if (!dossier) return;
@@ -1982,7 +1984,17 @@ class GameEngine extends EventEmitter {
     }
     const smur = this.equipe(dossier, vid).find((v) => BILANTEURS.includes(v.type)
       && [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE, STATUT_VEHICULE.SUR_PLACE].includes(v.statut));
-    if (smur && !differee) {
+    // « Évacuer par autre moyen » : AR, Dragon ou hélicoptère SMUR choisi par le régulateur.
+    const impose = hopitalId && evacuationPar ? this.trouverVehicule(evacuationPar) : null;
+    if (evacuationPar && hopitalId) {
+      if (!impose || !TRANSPORTS_IMPOSABLES.includes(impose.type)) return;
+      const ailleurs = impose.dossierId && impose.dossierId !== dossier.id;
+      if (ailleurs || (!impose.dossierId && !moyens.STATUTS_ENGAGEABLES.includes(impose.statut))) {
+        this.message(operateurId, `${impose.nom} n'est pas disponible : choisissez un autre moyen.`);
+        return;
+      }
+    }
+    if (smur && !differee && smur !== impose) {
       this.message(operateurId, `En attente du bilan de ${smur.nom} : c'est l'équipe médicale qui demandera l'orientation.`);
       return;
     }
@@ -1994,6 +2006,31 @@ class GameEngine extends EventEmitter {
       // spécialisé qui n'a pas été appelé râle à l'arrivée, et peut refuser.
       const serv = this.serviceChoisi(h, service);
       const transports = surPlace.filter((v) => TYPES_MOYENS[v.type].transporte);
+      const imposeSurPlace = !!impose && surPlace.includes(impose);
+      if (impose && !imposeSurPlace) {
+        // Évacuation par un autre moyen : on l'engage (s'il ne l'est pas déjà),
+        // l'équipe reste avec le patient jusqu'à sa prise en charge.
+        if (!impose.dossierId) {
+          this.engagerMoyen(operateurId, impose.id, dossier.id);
+          if (impose.dossierId !== dossier.id) return;
+        }
+        if (vid) {
+          impose.mission.victimeId = vid;
+          const eng = this.engagement(dossier, impose.id);
+          if (eng) eng.victimeId = vid;
+        }
+        const libServ = serv ? ` (${LIBELLES_SERVICES[serv]})` : '';
+        dossier.orientationsEnAttente = dossier.orientationsEnAttente || {};
+        dossier.orientationsEnAttente[vid || 'V1'] = {
+          hopitalId: h.id, hopital: h.court, service: serv, smurTransporte: true, a: this.now(), par: this.nomOperateur(operateurId),
+          vecteurId: impose.id, vecteur: impose.nom,
+        };
+        this.journal(dossier, `Évacuation par ${impose.nom} vers ${h.court}${libServ}${victime ? ` — ${this.libelleVictime(dossier, vid)}` : ''} ; ${surPlace.map((v) => v.nom).join(', ')} reste sur place jusqu'à la prise en charge`);
+        for (const v of surPlace) this.radio(v, `${v.nom} : bien reçu, évacuation par ${impose.nom} sur ${h.court}${libServ}. On reste avec le patient jusqu'à son arrivée.`, dossier);
+        this.bilansVictime(dossier, vid).forEach((x) => { x.traite = true; });
+        this.changed();
+        return;
+      }
       if (!transports.length) {
         // VLSM ou VLM seule : l'orientation est décidée, l'équipe reste avec
         // le patient jusqu'à l'arrivée du moyen qui transporte.
@@ -2013,12 +2050,12 @@ class GameEngine extends EventEmitter {
       // Vecteur : transport médicalisé (AR, hélico, Dragon) si le SMUR
       // transporte, sinon le VSAV ou l'ASSU (à défaut, le seul moyen capable
       // de transporter).
-      const vecteur = smurTransporte
+      const vecteur = imposeSurPlace ? impose : smurTransporte
         ? transports.find((v) => TYPES_MOYENS[v.type].medicalise) || transports[0]
         : transports.find((v) => !equipeMedicale(v)) || transports[0];
       // Une AR, l'hélico ou le Dragon fait à la fois SMUR et transport : son
       // équipe médicale suffit, les autres moyens rentrent.
-      const vecteurComplet = TYPES_MOYENS[vecteur.type].medicalise;
+      const vecteurComplet = imposeSurPlace || TYPES_MOYENS[vecteur.type].medicalise;
       const libServ = serv ? ` (${LIBELLES_SERVICES[serv]})` : '';
       dossier.orientation = victime ? [dossier.orientation, `V${vid.slice(1)} → ${h.court}${libServ}`].filter(Boolean).join(' ; ') : `${h.nom}${libServ}`;
       if (victime) Object.assign(victime, { statut: 'evacuee', orientation: `${h.court}${libServ}` });
@@ -2028,7 +2065,9 @@ class GameEngine extends EventEmitter {
         if (suit) {
           this.transporter(v, dossier, h, serv);
         } else {
-          this.journal(dossier, `${v.nom} : retour base, n'accompagne pas le transport`);
+          this.journal(dossier, imposeSurPlace
+            ? `${v.nom} : patient pris en charge par ${vecteur.nom}, désengagé`
+            : `${v.nom} : retour base, n'accompagne pas le transport`);
           this.rentrer(v);
         }
       }
@@ -2060,9 +2099,28 @@ class GameEngine extends EventEmitter {
     for (const [vid, o] of Object.entries(dossier.orientationsEnAttente)) {
       const v2 = dossier.victimes ? vid : null;
       const surPlace = this.equipe(dossier, v2).filter((v) => [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
+      const victime = dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
+      if (o.vecteurId) {
+        const vec = this.trouverVehicule(o.vecteurId);
+        if (!vec || vec.dossierId !== dossier.id) {
+          // Le moyen choisi a été désengagé : l'orientation reste à décider.
+          delete dossier.orientationsEnAttente[vid];
+          this.journal(dossier, `${o.vecteur} désengagé : évacuation vers ${o.hopital} annulée, orientation à redécider`);
+          this.bilansVictime(dossier, v2).filter((b) => b.type !== 'flash').slice(-1).forEach((b) => { b.traite = false; });
+          change = true;
+          continue;
+        }
+        if (!surPlace.includes(vec)) continue;
+        delete dossier.orientationsEnAttente[vid];
+        this.journal(dossier, `${vec.nom} sur place : prise en charge du patient, départ vers ${o.hopital} (évacuation décidée par ${o.par})`);
+        this.orienter(this.hoteId || 'ARM-AUTO', {
+          dossierId: dossier.id, victimeId: victime ? vid : null, smurTransporte: true, service: o.service, differee: true, evacuationPar: vec.id,
+        }, o.hopitalId);
+        change = true;
+        continue;
+      }
       if (!surPlace.some((v) => TYPES_MOYENS[v.type].transporte)) continue;
       delete dossier.orientationsEnAttente[vid];
-      const victime = dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
       this.journal(dossier, `Moyen de transport sur place : départ vers ${o.hopital} (orientation décidée par ${o.par})`);
       // Même décision que si le régulateur la reprenait maintenant (sans repasser par les contrôles).
       this.orienter(this.hoteId || 'ARM-AUTO', {

@@ -3,7 +3,7 @@
 // MR consulte), et la DÉCISION MÉDICALE (transport, renfort, laisser sur
 // place, appeler le service). Partagé par la fenêtre d'appel et la fenêtre
 // « dossier ».
-/* global window, document, REF, echapper, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
+/* global window, document, REF, echapper, vecteurAttendu, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
    gererClicBilan, accueilSousFenetres, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
 
 // Fiche BILAN, par sections, dans l'ordre où le chef d'agrès dicte son bilan.
@@ -265,7 +265,11 @@ function htmlDecisionPatient(d, etat, vid) {
   if (victime && victime.orientation) blocs.push(`<div class="orientation-faite">Décision prise : ${echapper(victime.orientation)}</div>`);
   // VLSM / VLM seule : orientation notée, l'équipe attend le moyen qui transporte.
   const enAttente = (d.orientationsEnAttente || {})[vid];
-  if (enAttente) {
+  if (enAttente && enAttente.vecteurId) {
+    const vec = moyens.find((v) => v.id === enAttente.vecteurId);
+    blocs.push(`<div class="orientation-attente">🚁 Évacuation par <b>${echapper(enAttente.vecteur)}</b> vers <b>${echapper(enAttente.hopital)}${enAttente.service ? ` (${echapper(REF.services[enAttente.service] || enAttente.service)})` : ''}</b>
+      — ${vec && vec.mission ? `arrivée vers ${formatHeure(vec.mission.arriveeA)}, ` : ''}l'équipe sur place reste avec le patient jusqu'à la prise en charge, puis est désengagée.</div>`);
+  } else if (enAttente) {
     const transport = moyens.find((v) => ['VSAV', 'ASSU', 'AR', 'AR_PED', 'HELI', 'DRAGON'].includes(v.type) && ['alerte', 'en_route'].includes(v.statut));
     blocs.push(`<div class="orientation-attente">🕒 Orientation décidée : <b>${echapper(enAttente.hopital)}${enAttente.service ? ` (${echapper(REF.services[enAttente.service] || enAttente.service)})` : ''}</b>
       — l'équipe reste sur place ${transport ? `en attendant ${echapper(transport.nom)}` : '<b>: engagez un VSAV, une ASSU, une AR ou un hélicoptère pour le transport</b>'}. Vous pouvez encore la modifier ci-dessous.</div>`);
@@ -281,7 +285,7 @@ function htmlDecisionPatient(d, etat, vid) {
   }
   // Renfort médical pour un bilan complémentaire (VSAV ou ASSU seul sur place).
   blocs.push(htmlRenfortMedical(d, etat, vid));
-  const smurAttendu = moyens.find((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type) && ['alerte', 'en_route', 'sur_place'].includes(v.statut));
+  const smurAttendu = moyens.find((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type) && !vecteurAttendu(d, v) && ['alerte', 'en_route', 'sur_place'].includes(v.statut));
   if (smurAttendu) blocs.push(`<div class="attente-smur-decision">En attente du bilan de ${echapper(smurAttendu.nom)} : c'est l'équipe médicale qui demandera l'orientation.</div>`);
   blocs.push(htmlPlausible(d, avecVictimes ? vid : null));
   // Orientation : hôpital puis service (ou réorientation après un refus).

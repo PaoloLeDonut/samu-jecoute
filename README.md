@@ -295,6 +295,11 @@ votre **fonction** :
 - **VLSM / VLM seule sur place** : l'orientation peut être décidée, mais
   l'équipe reste sur place jusqu'à l'arrivée d'un VSAV / ASSU / AR /
   hélicoptère, qui part alors automatiquement vers l'hôpital choisi.
+- **Évacuer par autre moyen** (décision médicale) : choisir une AR, le
+  Dragon ou l'Hélismur (les plus proches disponibles, ou celui déjà engagé)
+  avec l'hôpital et le service. Le moyen est engagé ; l'équipe sur place
+  reste avec le patient, puis est désengagée dès que le nouveau moyen l'a
+  pris en charge et part vers l'hôpital.
 - **Rythme des appels** : le réglage s'applique tout de suite (l'appel déjà
   programmé est avancé ou retardé).
 - **Ambiance** : bruits de claviers au loin.

@@ -1144,3 +1144,4 @@ body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--
 .ouinon button:disabled { cursor: default; opacity: 0.85; }
 .champ-fiche select { font: 12px var(--police); width: 100%; min-width: 0; }
 .champ-fiche .total-glasgow { font-weight: bold; text-align: center; background: #fffbe0; }
+.evacuation-autre { border-top: 1px dotted #999; padding-top: 3px; margin-top: 3px; }
