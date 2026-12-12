@@ -272,7 +272,8 @@ class GameEngine extends EventEmitter {
   fileSaturee() {
     const arm = Math.max(1, Object.values(this.state.operateurs).filter((o) => o.connecte && o.fonction !== FONCTIONS.MR).length);
     const enFile = this.state.appels.filter((a) => a.statut === STATUT_APPEL.ENTRANT).length;
-    return enFile >= 2 + 2 * arm;
+    // Afflux réglé par l'hôte : la file peut s'allonger davantage.
+    return enFile >= Math.round((2 + 2 * arm) * Math.max(1, this.state.reglages.rythmeAppels || 1));
   }
 
   // ---- Lecture de l'état ------------------------------------------------
@@ -4432,7 +4433,12 @@ class GameEngine extends EventEmitter {
     const r = Number(rythmeAppels);
     const reglages = this.state.reglages;
     if (rythmeAppels !== undefined && Number.isFinite(r)) {
+      const avant = reglages.rythmeAppels || 1;
       reglages.rythmeAppels = Math.min(RYTHME_APPELS[1], Math.max(RYTHME_APPELS[0], r));
+      // Le prochain appel déjà programmé suit tout de suite le nouveau rythme
+      // (sinon le réglage ne se ressent qu'après l'appel suivant, jusqu'à 3 min plus tard).
+      const reste = this.prochainAppelA - this.now();
+      if (reste > 0) this.prochainAppelA = this.now() + reste * (avant / reglages.rythmeAppels);
     }
     if (typeof pause === 'boolean') reglages.pause = pause;
     // Part d'arrêts cardiaques (en %), le jour et la nuit.

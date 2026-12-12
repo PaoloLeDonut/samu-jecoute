@@ -856,7 +856,12 @@ test('session : seul l\'hôte règle le rythme des appels et la pause', () => {
   assert.strictEqual(engine.state.appels.length, 1);
   // Rythme ×4 : le prochain appel arrive 4 fois plus vite (160 s / 4).
   assert.ok(engine.prochainAppelA - t <= 41000);
-  assert.strictEqual(engine.getState().reglages.rythmeAppels, 4);
+  assert.strictEqual(engine.getState().reglages.rythmeAppels, 4);  // Changer le rythme avance (ou recule) aussi l'appel déjà programmé.
+  const reste = engine.prochainAppelA - t;
+  engine.dispatch('local', { type: 'REGLER_SESSION', rythmeAppels: 0.4 });
+  assert.ok(Math.abs((engine.prochainAppelA - t) - reste * 10) < 2);
+  engine.dispatch('local', { type: 'REGLER_SESSION', rythmeAppels: 4 });
+  assert.ok(Math.abs((engine.prochainAppelA - t) - reste) < 2);
 });
 
 test('transfert secondaire : l\'appel part d\'un établissement de santé', () => {
