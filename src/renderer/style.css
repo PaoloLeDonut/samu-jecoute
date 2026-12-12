@@ -1115,3 +1115,17 @@ body.glisse-modale, body.glisse-modale * { user-select: none !important; }
 .controles-fenetre button.fermer:hover { background: #e04343; color: #fff; }
 body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--ombre-fonce) var(--ombre-fonce) var(--gris-clair); }
 .modale.vers-autre-fenetre { outline: 3px dashed #3a6ea5; opacity: 0.75; }
+
+/* ---- Accueil : nouvelle partie / sauvegardes ---- */
+.cadre-accueil { justify-content: flex-start; }
+.boutons-accueil { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 30px auto; }
+.btn-accueil { width: 260px; min-height: 44px; font-size: 14px; font-weight: bold; }
+.emplacement { display: grid; grid-template-columns: 110px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--ombre); }
+.emplacement.vide { color: #666; }
+.resume-emplacement { user-select: text; }
+.bandeau-reprise { padding: 4px 6px; background: #e0ecff; border: 1px solid #3a6ea5; color: var(--marine); font-weight: bold; }
+.boutons-connexion { gap: 8px; }
+.boutons-connexion #vers-accueil { margin-right: auto; }
+.cadre-connexion[hidden], .boutons-accueil[hidden] { display: none; }
+.sauvegarde-hote { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.emplacement { text-align: left; }

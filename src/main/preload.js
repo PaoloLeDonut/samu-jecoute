@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('samu', {
   connexionDefaut: () => ipcRenderer.invoke('connexion:defaut'),
   /** Écran de connexion : change le mode d'affichage ('gpu', 'integre', 'logiciel') et redémarre le jeu. */
   changerAffichage: (mode) => ipcRenderer.invoke('affichage:changer', mode),
+  /** Sauvegardes : { liste: [{ n, infos, enregistreeA } | { n, vide }], emplacement }. */
+  listerSauvegardes: () => ipcRenderer.invoke('sauvegarde:liste'),
+  /** Enregistre la partie en cours dans l'emplacement n (1 à 3). */
+  sauvegarder: (n) => ipcRenderer.invoke('sauvegarde:enregistrer', n),
+  /** Écran d'accueil : efface l'emplacement n. */
+  supprimerSauvegarde: (n) => ipcRenderer.invoke('sauvegarde:supprimer', n),
   /** Mode de jeu (solo, hébergement, réseau). */
   getInfos: () => ipcRenderer.invoke('jeu:infos'),
   /** Envoie une action au moteur, ex. { type: 'APPEL_SUIVANT' }. */

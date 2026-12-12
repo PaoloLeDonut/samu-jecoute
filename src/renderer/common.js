@@ -1156,6 +1156,9 @@ function initSessionHote() {
     <label>Cas pièges (entraînement : le danger est caché)
       <span class="ligne-heure"><select data-piege></select>
       <button type="button" class="btn btn-petit" data-lancer-piege>Lancer</button></span></label>
+    <label>Sauvegarder la partie
+      <span class="sauvegarde-hote">${[1, 2, 3].map((n) => `<button type="button" class="btn btn-petit" data-sauvegarder="${n}">Emplacement ${n}</button>`).join('')}</span></label>
+    <div class="info-sauvegarde" data-info-sauvegarde></div>
     <div class="info-hote"></div>`;
   document.body.appendChild(panneau);
   entree.addEventListener('click', () => {
@@ -1175,6 +1178,29 @@ function initSessionHote() {
   });
   panneau.querySelector('[data-acr-nuit]').addEventListener('change', (e) => {
     window.samu.dispatch({ type: 'REGLER_SESSION', acrNuit: e.target.value });
+  });
+  // Sauvegarde : l'emplacement choisi devient celui de la sauvegarde automatique.
+  const infoSauvegarde = panneau.querySelector('[data-info-sauvegarde]');
+  const majSauvegardes = ({ liste, emplacement }) => {
+    panneau.querySelectorAll('[data-sauvegarder]').forEach((b) => {
+      const s = liste.find((x) => x.n === Number(b.dataset.sauvegarder));
+      b.classList.toggle('actif', Number(b.dataset.sauvegarder) === emplacement);
+      b.title = s && !s.vide ? `Remplacer la sauvegarde du ${new Date(s.enregistreeA).toLocaleString('fr-FR')}` : 'Emplacement vide';
+    });
+    infoSauvegarde.textContent = emplacement ? `Sauvegarde automatique toutes les 2 min dans l'emplacement ${emplacement}.` : 'Pas encore sauvegardée.';
+  };
+  entree.addEventListener('click', () => { if (!panneau.hidden) window.samu.listerSauvegardes().then(majSauvegardes); });
+  panneau.querySelector('.sauvegarde-hote').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sauvegarder]');
+    if (!b) return;
+    const n = Number(b.dataset.sauvegarder);
+    const { liste } = await window.samu.listerSauvegardes();
+    const s = liste.find((x) => x.n === n);
+    if (s && !s.vide && window.confirm && !window.confirm(`Remplacer la sauvegarde de l'emplacement ${n} ?`)) return;
+    const r = await window.samu.sauvegarder(n);
+    if (r.erreur) { infoSauvegarde.textContent = r.erreur; return; }
+    majSauvegardes(r);
+    infoSauvegarde.textContent = `Partie sauvegardée dans l'emplacement ${n} à ${new Date().toLocaleTimeString('fr-FR')}. Sauvegarde automatique toutes les 2 min.`;
   });
   panneau.querySelector('[data-appel-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_APPEL' }));
   panneau.querySelector('[data-novi-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_NOVI' }));

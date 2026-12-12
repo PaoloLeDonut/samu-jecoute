@@ -58,7 +58,75 @@ document.addEventListener('change', majAides);
 $('port').addEventListener('input', majAides);
 majAides();
 demarrerHorloge();
-$('nom').focus();
+
+// ---- Accueil : nouvelle partie ou reprise d'une sauvegarde ----
+let reprise = null; // emplacement de la sauvegarde à reprendre
+
+function afficherFormulaire(sauvegarde) {
+  reprise = sauvegarde ? sauvegarde.n : null;
+  $('accueil').hidden = true;
+  $('form').hidden = false;
+  const bandeau = $('bandeau-reprise');
+  bandeau.hidden = !reprise;
+  document.querySelector('[data-sauf-reprise]').hidden = !!reprise;
+  if (reprise) {
+    bandeau.textContent = `Reprise de la partie sauvegardée — emplacement ${reprise} (${resumeSauvegarde(sauvegarde)})`;
+    if (choisi('mode') === 'rejoindre') document.querySelector('input[name="mode"][value="solo"]').checked = true;
+    const f = sauvegarde.infos.fonction && document.querySelector(`input[name="fonction"][value="${sauvegarde.infos.fonction}"]`);
+    if (f) f.checked = true;
+  }
+  $('valider').textContent = reprise ? 'Reprendre la partie' : 'Se connecter';
+  majAides();
+  $('nom').focus();
+}
+
+function afficherAccueil() {
+  reprise = null;
+  $('form').hidden = true;
+  $('accueil').hidden = false;
+  $('menu-accueil').hidden = false;
+  $('liste-sauvegardes').hidden = true;
+}
+
+const deuxChiffres = (n) => String(n).padStart(2, '0');
+function dateCourte(ms) {
+  const d = new Date(ms);
+  return `${deuxChiffres(d.getDate())}/${deuxChiffres(d.getMonth() + 1)}/${d.getFullYear()} ${deuxChiffres(d.getHours())}:${deuxChiffres(d.getMinutes())}`;
+}
+function resumeSauvegarde(s) {
+  const i = s.infos || {};
+  return [i.nom && `${i.nom}${i.fonction ? ` (${i.fonction})` : ''}`,
+    i.heureJeu && `heure de jeu ${dateCourte(i.heureJeu)}`,
+    i.dossiers !== undefined && `${i.dossiers} dossier(s), ${i.actifs || 0} en cours`].filter(Boolean).join(' — ');
+}
+
+let emplacements = [];
+function afficherSauvegardes(liste) {
+  emplacements = liste;
+  $('emplacements').innerHTML = liste.map((s) => `<div class="emplacement${s.vide ? ' vide' : ''}">
+    <b>Emplacement ${s.n}</b>
+    <span class="resume-emplacement">${s.vide ? 'vide' : `${echapper(resumeSauvegarde(s))}<br><i>enregistrée le ${dateCourte(s.enregistreeA)}</i>`}</span>
+    ${s.vide ? '' : `<button type="button" class="btn btn-vert btn-petit" data-reprendre="${s.n}">Reprendre</button>
+    <button type="button" class="btn btn-petit" data-effacer="${s.n}">Effacer</button>`}</div>`).join('');
+}
+
+$('nouvelle-partie').addEventListener('click', () => afficherFormulaire(null));
+$('voir-sauvegardes').addEventListener('click', async () => {
+  $('menu-accueil').hidden = true;
+  $('liste-sauvegardes').hidden = false;
+  afficherSauvegardes((await window.samu.listerSauvegardes()).liste);
+});
+$('retour-accueil').addEventListener('click', afficherAccueil);
+$('vers-accueil').addEventListener('click', afficherAccueil);
+$('emplacements').addEventListener('click', async (e) => {
+  const r = e.target.closest('[data-reprendre]');
+  if (r) { afficherFormulaire(emplacements.find((s) => s.n === Number(r.dataset.reprendre))); return; }
+  const x = e.target.closest('[data-effacer]');
+  if (x && window.confirm(`Effacer la sauvegarde de l'emplacement ${x.dataset.effacer} ?`)) {
+    afficherSauvegardes((await window.samu.supprimerSauvegarde(Number(x.dataset.effacer))).liste);
+  }
+});
+$('nouvelle-partie').focus();
 
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -70,13 +138,14 @@ $('form').addEventListener('submit', async (e) => {
     adresse: $('adresse').value.trim(),
     port: Number($('port').value) || defaut.port,
     motDePasse: $('mdp').value,
+    sauvegarde: reprise,
   };
   if (choix.mode === 'rejoindre' && !choix.adresse) {
     $('erreur').textContent = 'Indiquez l\'adresse du serveur.';
     $('erreur').hidden = false;
     return;
   }
-  const { motDePasse, ...aRetenir } = choix;
+  const { motDePasse, sauvegarde, ...aRetenir } = choix;
   localStorage.setItem(MEMOIRE, JSON.stringify(aRetenir));
   $('valider').disabled = true;
   $('valider').textContent = choix.mode === 'rejoindre' ? 'Connexion…' : 'Démarrage…';
@@ -86,6 +155,6 @@ $('form').addEventListener('submit', async (e) => {
     $('erreur').textContent = r.erreur;
     $('erreur').hidden = false;
     $('valider').disabled = false;
-    $('valider').textContent = 'Se connecter';
+    $('valider').textContent = reprise ? 'Reprendre la partie' : 'Se connecter';
   }
 });

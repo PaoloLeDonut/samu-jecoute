@@ -2433,3 +2433,37 @@ test('critères de réanimation : défaillance vitale exigée, sinon urgences', 
   assert.strictEqual(lits.filiere({ motif: 'CARD01 - Douleur thoracique', priorite: 'P1', grave: true, bilan: 'douleur thoracique, ECG normal' }), null);
   assert.strictEqual(lits.filiere({ motif: 'CARD01 - Douleur thoracique', priorite: 'P1', grave: true, bilan: 'sus-décalage ST en inférieur' }), 'USIC');
 });
+
+test('sauvegarde puis reprise : état, heure de jeu et échéances décalées', () => {
+  const { engine, avancer } = creer();
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'A', prenom: 'B', fonction: 'ARM' });
+  avancer(4000);
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(3000);
+  const appel = engine.state.appels[0];
+  assert.strictEqual(appel.statut, 'prise_en_charge');
+  const heureJeu = engine.dateJeu(engine.now()).getTime();
+  const sauvegarde = engine.exporterSauvegarde({ nom: 'test' });
+  // Le texte JSON se relit (fichier sur disque).
+  const relue = JSON.parse(JSON.stringify(sauvegarde));
+
+  // Deux heures plus tard, nouvelle partie qui reprend la sauvegarde.
+  let t2 = sauvegarde.enregistreeA + 2 * 3600 * 1000;
+  const autre = new GameEngine({ now: () => t2, random: () => 0, schedule: () => {}, aleas: false, traits: false, premiereRotationMs: 1e12 });
+  autre.restaurerSauvegarde(relue);
+  assert.strictEqual(autre.state.dossiers.length, engine.state.dossiers.length);
+  assert.strictEqual(autre.state.dossiers[0].numero, engine.state.dossiers[0].numero);
+  // L'heure de jeu reprend là où elle était.
+  assert.strictEqual(autre.dateJeu(autre.now()).getTime(), heureJeu);
+  // Instants décalés de deux heures.
+  assert.strictEqual(autre.state.dossiers[0].creeA, engine.state.dossiers[0].creeA + 2 * 3600 * 1000);
+  // L'appel en ligne est remis en attente, le joueur déconnecté.
+  const a2 = autre.state.appels[0];
+  assert.notStrictEqual(a2.statut, 'prise_en_charge');
+  assert.strictEqual(autre.state.operateurs.local.connecte, false);
+  autre.dispatch('local', { type: 'CONNEXION', nom: 'A', prenom: 'B', fonction: 'ARM' });
+  assert.strictEqual(autre.state.operateurs.local.connecte, true);
+  t2 += 1000;
+  autre.tick();
+  assert.throws(() => autre.restaurerSauvegarde({ format: 99 }));
+});

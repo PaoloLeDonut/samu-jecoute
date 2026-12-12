@@ -277,6 +277,75 @@ class GameEngine extends EventEmitter {
 
   // ---- Lecture de l'état ------------------------------------------------
 
+  /**
+   * Sauvegarde de la partie (objet JSON) : état complet, appels à venir et
+   * échéances. Les horodatages restent en temps réel ; restaurerSauvegarde
+   * les décale du temps passé hors du jeu.
+   */
+  exporterSauvegarde(infos = {}) {
+    return JSON.parse(JSON.stringify({
+      format: 1,
+      enregistreeA: this.now(),
+      infos,
+      state: this.state,
+      prevus: this.prevus,
+      recents: this.recents,
+      prochainAppelA: this.prochainAppelA,
+      prochaineRotationA: this.prochaineRotationA,
+    }));
+  }
+
+  /**
+   * Reprend une partie sauvegardée. Le jeu repart là où il s'était arrêté :
+   * tous les instants enregistrés sont avancés du temps écoulé depuis la
+   * sauvegarde (l'heure de jeu affichée ne saute pas). Les conversations en
+   * cours ne peuvent pas reprendre au mot près : les appels en ligne sont remis
+   * en attente, les joueurs se reconnectent.
+   */
+  restaurerSauvegarde(sauvegarde) {
+    if (!sauvegarde || sauvegarde.format !== 1 || !sauvegarde.state) throw new Error('Sauvegarde illisible.');
+    const delta = this.now() - sauvegarde.enregistreeA;
+    // Horodatages en millisecondes (2001 → 2286) : décalés ; durées et coordonnées intactes.
+    const estInstant = (n) => typeof n === 'number' && n > 1e12 && n < 1e13;
+    const decaler = (x) => {
+      if (Array.isArray(x)) { x.forEach((v, i) => { if (estInstant(v)) x[i] = v + delta; else if (v && typeof v === 'object') decaler(v); }); return x; }
+      for (const [k, v] of Object.entries(x)) {
+        if (estInstant(v)) x[k] = v + delta;
+        else if (v && typeof v === 'object') decaler(v);
+      }
+      return x;
+    };
+    const s = JSON.parse(JSON.stringify(sauvegarde));
+    decaler(s);
+    this.state = s.state;
+    this.state.horloge = this.state.horloge || { decalageMs: 0 };
+    this.state.horloge.decalageMs = (this.state.horloge.decalageMs || 0) - delta;
+    this.prevus = s.prevus || [];
+    this.recents = s.recents || [];
+    this.prochainAppelA = s.prochainAppelA || this.now() + 5000;
+    this.prochaineRotationA = s.prochaineRotationA || this.now() + ROTATION_MOYENS_MS[0];
+    // Joueurs : tous déconnectés ; leurs appels en ligne repassent en file.
+    for (const op of Object.values(this.state.operateurs)) {
+      if (op.connecte) this.deconnecter(op.id);
+      op.reseau = null;
+    }
+    for (const a of this.state.appels) {
+      a.sonneSortant = false;
+      if (a.statut === STATUT_APPEL.PRISE_EN_CHARGE) {
+        a.statut = STATUT_APPEL.EN_ATTENTE;
+        a.operateurId = null;
+        a.attenteDepuisA = this.now();
+        a.patienceA = this.patience(a, 'attente');
+      }
+    }
+    // Appel d'un service interrompu avant qu'il décroche : à refaire.
+    for (const d of this.state.dossiers) {
+      if (d.avis && d.avis.statut === 'en_cours' && d.avis.etape === 'decroche') delete d.avis;
+    }
+    this.mainCourante(`Reprise de la partie sauvegardée${sauvegarde.infos && sauvegarde.infos.nom ? ` « ${sauvegarde.infos.nom} »` : ''}`);
+    this.changed();
+  }
+
   getState() {
     return {
       serverTime: this.now(),
