@@ -280,6 +280,30 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.3.1
+
+- **Fiche BILAN détaillée** : Glasgow détaillé (Y / V / M) avec score total
+  calculé, cases OUI / NON (perte de connaissance, orientation
+  temps / espace, pupilles symétriques, réactivité pupille droite / gauche,
+  déficit moteur, signes de lutte, cyanose, pouls régulier, pâleur,
+  marbrures), cases séparées FR, SpO2, O2, FC, TA, TRC, glycémie, T°, EVA.
+- **Niveau de détail selon le moyen** : VSAV (secouristes) < ASSU < VLSM
+  (infirmier) < VLM / AR (médecin : examen, hypothèse, thérapeutique).
+  Un **ECG 12 dérivations** est toujours joint par une VLSM (à interpréter
+  par le régulateur) ou un SMUR (lu par le médecin sur place). **HemoCue**
+  quand c'est utile (saignement, choc…) pour ASSU / VLSM / VLM.
+- **VLSM / VLM seule sur place** : l'orientation peut être décidée, mais
+  l'équipe reste sur place jusqu'à l'arrivée d'un VSAV / ASSU / AR /
+  hélicoptère, qui part alors automatiquement vers l'hôpital choisi.
+- **Évacuer par autre moyen** (décision médicale) : choisir une AR, le
+  Dragon ou l'Hélismur (les plus proches disponibles, ou celui déjà engagé)
+  avec l'hôpital et le service. Le moyen est engagé ; l'équipe sur place
+  reste avec le patient, puis est désengagée dès que le nouveau moyen l'a
+  pris en charge et part vers l'hôpital.
+- **Rythme des appels** : le réglage s'applique tout de suite (l'appel déjà
+  programmé est avancé ou retardé).
+- **Ambiance** : bruits de claviers au loin.
+
 ### Nouveautés de la version 1.3.0
 
 - **Écran d'accueil** : « Nouvelle partie » ou « Sauvegardes ». Trois

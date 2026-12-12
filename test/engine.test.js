@@ -856,7 +856,12 @@ test('session : seul l\'hôte règle le rythme des appels et la pause', () => {
   assert.strictEqual(engine.state.appels.length, 1);
   // Rythme ×4 : le prochain appel arrive 4 fois plus vite (160 s / 4).
   assert.ok(engine.prochainAppelA - t <= 41000);
-  assert.strictEqual(engine.getState().reglages.rythmeAppels, 4);
+  assert.strictEqual(engine.getState().reglages.rythmeAppels, 4);  // Changer le rythme avance (ou recule) aussi l'appel déjà programmé.
+  const reste = engine.prochainAppelA - t;
+  engine.dispatch('local', { type: 'REGLER_SESSION', rythmeAppels: 0.4 });
+  assert.ok(Math.abs((engine.prochainAppelA - t) - reste * 10) < 2);
+  engine.dispatch('local', { type: 'REGLER_SESSION', rythmeAppels: 4 });
+  assert.ok(Math.abs((engine.prochainAppelA - t) - reste) < 2);
 });
 
 test('transfert secondaire : l\'appel part d\'un établissement de santé', () => {
@@ -1952,7 +1957,13 @@ test('ECG : une mauvaise lecture est relevée ; pas d\'ECG quand un SMUR est eng
   engine.dispatch('local', { type: 'RACCROCHER' });
   avancer(600000);
   assert.ok(r2.dossier.bilans.length);
-  assert.ok(!r2.dossier.bilans.some((x) => x.ecg), 'le SMUR fait son propre ECG');
+  // Le SMUR fait son propre ECG : joint à son bilan, déjà lu par son médecin.
+  assert.ok(!r2.dossier.bilans.some((x) => x.ecg && !x.ecg.parSmur), 'pas d\'ECG à lire par le régulateur');
+  const smur = r2.dossier.bilans.find((x) => x.vehiculeId === 'VLM_LUNEL' && x.type === 'complet');
+  if (smur) {
+    assert.ok(smur.ecg && smur.ecg.parSmur && smur.ecg.lecture === 'st', 'ECG du SMUR joint et lu');
+    assert.match(smur.texte, /ECG 12 dérivations : sus-décalage/);
+  }
 });
 
 test('filières : centre des brûlés, caisson hyperbare, alertes nommées', () => {
@@ -2466,4 +2477,61 @@ test('sauvegarde puis reprise : état, heure de jeu et échéances décalées', 
   t2 += 1000;
   autre.tick();
   assert.throws(() => autre.restaurerSauvegarde({ format: 99 }));
+});
+
+test('VLM seule sur place : l\'orientation est notée, le transport part à l\'arrivée du VSAV', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  const vlm = engine.state.vehicules.filter((x) => x.type === 'VLM' && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlm.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  for (let i = 0; i < 400 && !(vlm.statut === 'bilan' && dossier.bilans.some((b) => b.type === 'complet')); i++) avancer(5000);
+  assert.strictEqual(vlm.statut, 'bilan');
+  // Orientation sans vecteur de transport : notée, la VLM reste sur place.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'USIC' });
+  assert.strictEqual(vlm.statut, 'bilan');
+  assert.strictEqual(dossier.orientationsEnAttente.V1.hopitalId, 'CHU_LAP');
+  assert.ok(dossier.journal.some((j) => /Orientation décidée/.test(j.texte)));
+  // Le VSAV engagé arrive : départ vers l'établissement choisi, la VLM accompagne.
+  const vsav = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id, dossierId: dossier.id });
+  for (let i = 0; i < 400 && vsav.statut !== 'transport'; i++) avancer(5000);
+  assert.strictEqual(vsav.statut, 'transport');
+  assert.strictEqual(vsav.mission.hopitalId, 'CHU_LAP');
+  assert.strictEqual(vsav.mission.service, 'USIC');
+  assert.strictEqual(vlm.statut, 'transport', 'le SMUR accompagne le transport');
+  assert.ok(!dossier.orientationsEnAttente);
+});
+
+test('Évacuer par autre moyen : l\'hélico choisi est engagé, prend le patient en charge et les autres moyens sont désengagés', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  const proche = (type) => engine.state.vehicules.filter((x) => x.type === type && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  const vlm = proche('VLM');
+  const vsav = proche('VSAV');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlm.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  for (let i = 0; i < 400 && !(vlm.statut === 'bilan' && vsav.statut !== 'en_route' && vsav.statut !== 'alerte'
+    && dossier.bilans.some((b) => b.type === 'complet' && /VLM/.test(b.vehicule))); i++) avancer(5000);
+  const heli = proche('HELI');
+  assert.ok(heli, 'un hélicoptère disponible');
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'USIC', evacuationPar: heli.id });
+  assert.strictEqual(heli.dossierId, dossier.id, 'l\'hélico est engagé');
+  assert.strictEqual(dossier.orientationsEnAttente.V1.vecteurId, heli.id);
+  assert.notStrictEqual(vsav.statut, 'transport', 'le VSAV ne part pas');
+  assert.strictEqual(vlm.statut, 'bilan', 'la VLM reste avec le patient');
+  for (let i = 0; i < 600 && heli.statut !== 'transport'; i++) avancer(5000);
+  assert.strictEqual(heli.statut, 'transport');
+  assert.strictEqual(heli.mission.hopitalId, 'CHU_LAP');
+  assert.strictEqual(heli.mission.service, 'USIC');
+  assert.strictEqual(vlm.dossierId, null, 'VLM désengagée');
+  assert.strictEqual(vsav.dossierId, null, 'VSAV désengagé');
+  assert.ok(dossier.journal.some((j) => /pris en charge par/.test(j.texte)));
+  assert.ok(!dossier.orientationsEnAttente);
 });

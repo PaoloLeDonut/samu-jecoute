@@ -418,6 +418,28 @@ function htmlPlausible(d, victimeId) {
  * Orientation d'un patient : hôpital PUIS service, transport (sans blocage),
  * appel du service (conseillé pour un service spécialisé), ou laissé sur place.
  */
+/** Moyen choisi pour une évacuation (« Évacuer par autre moyen ») encore attendu sur place. */
+function vecteurAttendu(d, v) {
+  return Object.values(d.orientationsEnAttente || {}).some((o) => o.vecteurId === v.id);
+}
+
+/** Choix « Évacuer par autre moyen » : AR, Dragon, hélicoptère SMUR (disponibles ou déjà engagés). */
+function optionsEvacuation(d, etat, victimeId) {
+  if (!etat || !etat.vehicules || !d.localisation) return '';
+  const lieu = d.localisation;
+  const candidats = etat.vehicules.filter((v) => ['AR', 'AR_PED', 'DRAGON', 'HELI'].includes(v.type)
+    && (['disponible', 'retour'].includes(v.statut)
+      || (v.dossierId === d.id && ['alerte', 'en_route'].includes(v.statut)
+        && (!d.victimes || (v.mission && v.mission.victimeId) === victimeId))))
+    .map((v) => ({ v, km: distanceKm(positionVehicule(v), lieu), engage: v.dossierId === d.id }))
+    .sort((a, b) => b.engage - a.engage || a.km - b.km);
+  const libelle = { AR: 'AR', AR_PED: 'AR pédiatrique', DRAGON: 'Dragon', HELI: 'Hélismur' };
+  // Les plus proches de chaque type.
+  const parType = {};
+  const retenus = candidats.filter(({ v, engage }) => engage || (parType[v.type] = (parType[v.type] || 0) + 1) <= 3);
+  return retenus.map(({ v, km, engage }) => `<option value="${v.id}">${echapper(v.nom)} (${echapper(libelle[v.type])})${engage ? ' (déjà engagé)' : ` — ${km.toFixed(0)} km`}</option>`).join('');
+}
+
 function htmlOrientation(d, vehicules, etat = null, victimeId = null, { refus = null } = {}) {
   const proches = hopitauxProches(positionVehicule(vehicules[0]));
   const conseille = (d.plausibles && d.plausibles[victimeId || 'V1'] || {}).service || 'SAU';
@@ -444,6 +466,13 @@ function htmlOrientation(d, vehicules, etat = null, victimeId = null, { refus = 
       ${medicale && !refus ? `<label class="option-transport" title="Décoché : l'équipe médicale fait retour base, seul le VSAV / l'ASSU transporte">
         <input type="checkbox" data-smur-transporte checked> SMUR / infirmier dans le transport</label>` : ''}
     </div>
+    ${refus ? '' : (() => {
+    const opts = optionsEvacuation(d, etat, victimeId);
+    return opts ? `<div class="ligne-orientation evacuation-autre">
+      <label title="Le moyen choisi est engagé et prend le patient en charge à son arrivée ; les moyens sur place sont alors désengagés">Évacuer par autre moyen <select data-evacuation data-garder="evac-${d.id}-${victimeId || ''}">${opts}</select></label>
+      <button type="button" class="btn btn-petit" data-evacuer="${d.id}"${dv}>Évacuer</button>
+    </div>` : '';
+  })()}
     ${!victime || victime.principale ? htmlAvis(d) : ''}
   </div>`;
 }
@@ -506,7 +535,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
       const deLaVictime = (v) => v.dossierId === d.id && (!d.victimes || (v.mission && v.mission.victimeId) === vid);
       const sesBilans = d.victimes ? bilans.filter((b) => (b.victimeId || null) === vid) : bilans;
       const aOrienter = etat.vehicules.filter((v) => deLaVictime(v) && ['bilan', 'sur_place'].includes(v.statut));
-      const smurAttendu = etat.vehicules.find((v) => deLaVictime(v) && BILANTEURS.includes(v.type)
+      const smurAttendu = etat.vehicules.find((v) => deLaVictime(v) && BILANTEURS.includes(v.type) && !vecteurAttendu(d, v)
         && ['alerte', 'en_route', 'sur_place'].includes(v.statut));
       const flashEnAttente = d.bilans.some((b) => b.type === 'flash' && !b.traite && (!d.victimes || (b.victimeId || null) === vid));
       const aDecider = !smurAttendu && !flashEnAttente && sesBilans.find((b) => b.type === 'complet' && !b.traite);
@@ -712,6 +741,21 @@ function gererClicBilan(b) {
       hopitalId: bloc.querySelector('select').value,
       service: (bloc.querySelector('select[data-service]') || {}).value || null,
       smurTransporte: option ? option.checked : true,
+    });
+    return true;
+  }
+  if (b.dataset.evacuer) {
+    const bloc = b.closest('[data-orientation]');
+    const choix = bloc.querySelector('select[data-evacuation]');
+    if (!choix || !choix.value) return true;
+    window.samu.dispatch({
+      type: 'ORIENTER',
+      dossierId: b.dataset.evacuer,
+      victimeId: b.dataset.victime || null,
+      hopitalId: bloc.querySelector('select[data-hopital]').value,
+      service: (bloc.querySelector('select[data-service]') || {}).value || null,
+      smurTransporte: true,
+      evacuationPar: choix.value,
     });
     return true;
   }

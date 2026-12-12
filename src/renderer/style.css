@@ -1129,3 +1129,19 @@ body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--
 .cadre-connexion[hidden], .boutons-accueil[hidden] { display: none; }
 .sauvegarde-hote { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .emplacement { text-align: left; }
+.orientation-attente { margin: 4px 0; padding: 4px 6px; background: #fff6d0; border: 1px solid #c9a227; }
+
+/* ---- Fiche BILAN détaillée : sections, cases OUI / NON, Glasgow ---- */
+.section-fiche { border: 1px solid var(--ombre); margin: 0 0 4px; padding: 2px 6px 5px; }
+.section-fiche legend { font-weight: bold; color: var(--marine); padding: 0 4px; font-size: 11px; }
+.champ-fiche.case { grid-column: span 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 4px; }
+.champ-fiche.case > span:first-child { flex: 1; }
+.ouinon { display: inline-flex; flex-shrink: 0; }
+.ouinon button { font: bold 10px var(--police); min-width: 34px; height: 20px; padding: 0 4px; background: var(--gris); cursor: pointer;
+  border: 1px solid; border-color: var(--blanc) var(--ombre-fonce) var(--ombre-fonce) var(--blanc); }
+.ouinon button.actif[data-val="oui"] { background: #2e7d32; color: #fff; border-color: var(--ombre-fonce) var(--blanc) var(--blanc) var(--ombre-fonce); }
+.ouinon button.actif[data-val="non"] { background: #b71c1c; color: #fff; border-color: var(--ombre-fonce) var(--blanc) var(--blanc) var(--ombre-fonce); }
+.ouinon button:disabled { cursor: default; opacity: 0.85; }
+.champ-fiche select { font: 12px var(--police); width: 100%; min-width: 0; }
+.champ-fiche .total-glasgow { font-weight: bold; text-align: center; background: #fffbe0; }
+.evacuation-autre { border-top: 1px dotted #999; padding-top: 3px; margin-top: 3px; }
