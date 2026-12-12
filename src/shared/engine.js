@@ -1910,14 +1910,19 @@ class GameEngine extends EventEmitter {
     for (const b of this.bilansVictime(dossier, vid)) {
       if (b.traite) continue;
       const auteur = this.trouverVehicule(b.vehiculeId);
-      if (b.type === 'flash' || (auteur && !BILANTEURS.includes(auteur.type))) {
+      // Un médecin engagé reprend aussi le bilan d'un infirmier (VLSM).
+      const inferieur = (t) => !BILANTEURS.includes(t) || (TYPES_MOYENS[smur.type].medicalise && !TYPES_MOYENS[t].medicalise);
+      if (b.type === 'flash' || (auteur && inferieur(auteur.type))) {
         b.traite = true;
+        b.suspendu = true;
         b.suite = `${smur.nom} engagé`;
         suspendus += 1;
       }
     }
     for (const x of this.equipe(dossier, vid)) {
-      if (BILANTEURS.includes(x.type) || ![STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(x.statut)) continue;
+      if (x === smur) continue;
+      const reprend = !BILANTEURS.includes(x.type) || (TYPES_MOYENS[smur.type].medicalise && !TYPES_MOYENS[x.type].medicalise);
+      if (!reprend || ![STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(x.statut)) continue;
       x.statut = STATUT_VEHICULE.SUR_PLACE;
       x.mission.bilanA = null;
       x.mission.attendBilan = true;
@@ -3102,8 +3107,9 @@ class GameEngine extends EventEmitter {
     const dossier = this.trouverDossier(dossierId);
     const bilan = dossier && dossier.bilans.find((b) => b.id === bilanId);
     if (!bilan || !bilan.ecg || bilan.ecg.lecture || !['normal', 'st', 'rythme'].includes(lecture)) return;
-    if (!this.estMR(operateurId)) {
-      this.message(operateurId, 'Seul le médecin régulateur interprète l\'ECG.');
+    // Sans médecin régulateur connecté (ARM seul), l'ARM le lit lui-même.
+    if (!this.estMR(operateurId) && this.mrPresent()) {
+      this.message(operateurId, 'Seul le médecin régulateur interprète l\'ECG : transférez-lui le bilan.');
       return;
     }
     const t = bilan.ecg.trace;

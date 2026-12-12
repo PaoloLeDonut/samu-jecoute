@@ -1159,3 +1159,22 @@ body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--
 .champ-fiche select { font: 12px var(--police); width: 100%; min-width: 0; }
 .champ-fiche .total-glasgow { font-weight: bold; text-align: center; background: #fffbe0; }
 .evacuation-autre { border-top: 1px dotted #999; padding-top: 3px; margin-top: 3px; }
+
+/* Fiche patient dans sa propre fenêtre (patient.html) : en pleine fenêtre */
+body.fenetre-fiche { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.fenetre-fiche .modale-patient-fond { position: static; inset: auto; flex: 1; min-height: 0; background: none; display: flex; padding: 0; }
+.fenetre-fiche .modale-patient { position: static; transform: none; width: 100% !important; height: 100% !important; max-width: none; max-height: none;
+  margin: 0; box-shadow: none; border: 0; resize: none; display: flex; flex-direction: column; left: auto !important; top: auto !important; }
+.fenetre-fiche .modale-patient > .titre-modale { display: none; }
+.fenetre-fiche .modale-patient .corps-fiche { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+/* Bilans : non lus (à traiter) / en suspens (un moyen supérieur va passer le sien) */
+.bilan.bilan-resume.non-lu { border-left: 4px solid #c00000; font-weight: bold; }
+.bilan.bilan-resume.non-lu .entete-bilan b { color: #c00000; }
+.bilan.suspendu { opacity: 0.75; background: repeating-linear-gradient(135deg, #f3f1ea 0 8px, #e9e6dc 8px 16px); border-left: 4px solid #8a8a8a; font-style: italic; }
+/* Interphone : appel mis en attente */
+.interphone-bandeau { flex-wrap: wrap; max-width: 560px; }
+.interphone-bandeau.attente { background: #f3f1ea; border-color: #8a8a8a; }
+.interphone-bandeau.mis-en-attente { background: #e8e0ff; border-color: #6040a0; }
+.interphone-attente { flex-basis: 100%; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.interphone-attente-ligne { display: flex; align-items: center; gap: 6px; }
+.interphone-attente-ligne small { color: #666; }

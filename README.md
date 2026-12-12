@@ -294,6 +294,23 @@ votre **fonction** :
   secondes (sablier, « Pas de réponse »), zone d'écran qui ne se redessine
   pas. Pendant une fenêtre d'erreur, le reste du logiciel ne répond plus et
   la fenêtre clignote si l'on clique à côté.
+- **ECG** : l'ARM peut le lire quand aucun médecin régulateur n'est
+  connecté ; sinon, il est indiqué « à interpréter par le médecin
+  régulateur ». Le bilan infirmier ne donne plus le résultat de l'ECG.
+- **Renfort depuis la DÉCISION MÉDICALE** : sur un bilan flash d'un VSAV /
+  ASSU, engager une VLSM ou un SMUR (les VLSM d'abord si un infirmier est
+  demandé) ; sur un bilan d'une VLSM, engager un SMUR.
+- **Fiche BILAN / DÉCISION MÉDICALE dans une vraie fenêtre**, comme un
+  dossier : barre de titre pour la déplacer (sur l'autre écran aussi),
+  réduire, agrandir, fermer.
+- **Bilans en suspens** : quand un moyen supérieur (VLSM, SMUR) est engagé
+  après un bilan, celui-ci est marqué « ⏸ en suspens (… engagé, son bilan
+  suivra) », bien distinct des bilans **NON LUS**. Le bilan d'une VLSM est
+  aussi mis en suspens quand un médecin est engagé.
+- **Interphone : mettre en attente** un collègue qui appelle. La sonnerie
+  s'arrête ; il voit « APPEL MIS EN ATTENTE » et entend le prédécroché en
+  boucle. Liste d'attente avec « Reprendre » ou ✕ pour chacun. Un appel
+  qui arrive pendant une communication part directement en attente.
 
 ### Nouveautés de la version 1.3.1
 

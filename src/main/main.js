@@ -47,6 +47,7 @@ let infos = null; // mode de jeu, pour la barre de titre
 let fenetreConnexion = null;
 const principales = []; // fenêtres 1 et 2
 const fenetresDossier = new Map(); // dossierId → fenêtre
+const fenetresFiche = new Map(); // « dossierId|patient » → fenêtre BILAN / DÉCISION MÉDICALE
 const dossierSauvegardes = () => path.join(app.getPath('userData'), 'sauvegardes');
 let emplacementCourant = null; // emplacement de sauvegarde de la partie en cours (sauvegarde auto)
 const SAUVEGARDE_AUTO_MS = 2 * 60 * 1000;
@@ -145,6 +146,49 @@ function ouvrirDossier(dossierId) {
   win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
   fenetresDossier.set(dossierId, win);
   win.on('closed', () => fenetresDossier.delete(dossierId));
+}
+
+/**
+ * Fiche patient (BILAN / DÉCISION MÉDICALE) : une vraie fenêtre, comme celle
+ * d'un dossier, ouverte sur l'écran de la fenêtre qui la demande.
+ */
+function ouvrirFiche(source, dossierId, vid, vue) {
+  const etat = session && session.getEtat();
+  if (!etat || !etat.dossiers.some((d) => d.id === dossierId)) return;
+  const patient = /^V\d{1,2}$/.test(String(vid)) ? vid : 'V1';
+  const vueOk = vue === 'decision' ? 'decision' : 'bilan';
+  const cle = `${dossierId}|${patient}`;
+  const existante = fenetresFiche.get(cle);
+  if (existante && !existante.isDestroyed()) {
+    if (existante.isMinimized()) existante.restore();
+    existante.webContents.send('fiche:vue', vueOk);
+    existante.focus();
+    return;
+  }
+  // Rattachée à la fenêtre principale d'où elle vient : elle reste au-dessus d'elle.
+  let parent = source && !source.isDestroyed() ? source : principales[0];
+  while (parent && parent.getParentWindow()) parent = parent.getParentWindow();
+  if (!parent || !principales.includes(parent)) parent = principales[0];
+  const zone = screen.getDisplayMatching((source || parent).getBounds()).workArea;
+  const largeur = Math.min(940, zone.width - 60);
+  const hauteur = Math.min(820, zone.height - 40);
+  const decalage = 26 * (fenetresFiche.size % 6);
+  const win = creerFenetre('patient.html', 'REGUL15 - Fiche patient', {
+    x: zone.x + Math.round((zone.width - largeur) / 2) + decalage,
+    y: zone.y + Math.round((zone.height - hauteur) / 2) + decalage,
+    width: largeur,
+    height: hauteur,
+  }, {
+    parent,
+    query: { id: dossierId, patient, vue: vueOk },
+    frame: false,
+    minWidth: 620,
+    minHeight: 420,
+  });
+  win.on('maximize', () => win.webContents.send('fenetre:etat', 'agrandie'));
+  win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
+  fenetresFiche.set(cle, win);
+  win.on('closed', () => fenetresFiche.delete(cle));
 }
 
 function positions() {
@@ -257,6 +301,7 @@ app.whenReady().then(() => {
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
+  ipcMain.on('fenetre:fiche', (e, dossierId, vid, vue) => ouvrirFiche(BrowserWindow.fromWebContents(e.sender), dossierId, vid, vue));
   ipcMain.handle('sauvegarde:liste', () => ({ liste: sauvegardes.lister(dossierSauvegardes()), emplacement: emplacementCourant }));
   ipcMain.handle('sauvegarde:enregistrer', (_e, n) => sauvegarder(n));
   ipcMain.handle('sauvegarde:supprimer', (_e, n) => {

@@ -185,7 +185,15 @@ modalePatient.innerHTML = `<div class="modale fenetre-xp modale-patient">
 </div>`;
 document.body.appendChild(modalePatient);
 
+// Dans sa propre fenêtre (patient.html), la fiche occupe toute la fenêtre ;
+// ailleurs, l'ouvrir demande cette fenêtre au processus principal.
+const FICHE_SEULE = document.body.classList.contains('fenetre-fiche');
+
 function ouvrirFichePatient(dossierId, vid, vue = 'bilan') {
+  if (!FICHE_SEULE && window.samu.ouvrirFiche) {
+    window.samu.ouvrirFiche(dossierId, vid || 'V1', vue);
+    return;
+  }
   Object.assign(fichePatient, { dossierId, vid: vid || 'V1', vue });
   modalePatient.hidden = false;
   modalePatient.querySelector('[data-vue="bilan"]').innerHTML = '';
@@ -194,6 +202,17 @@ function ouvrirFichePatient(dossierId, vid, vue = 'bilan') {
 }
 
 function fermerFichePatient() {
+  if (FICHE_SEULE) {
+    // Saisies en attente : envoyées avant de fermer la fenêtre.
+    for (const [champ, minuterie] of fichePatient.minuteries) {
+      clearTimeout(minuterie);
+      const el = modalePatient.querySelector(`[data-fiche="${champ}"]`);
+      if (el) window.samu.dispatch({ type: 'SAISIR_FICHE', dossierId: fichePatient.dossierId, victimeId: fichePatient.vid, champs: { [champ]: el.value } });
+    }
+    fichePatient.minuteries.clear();
+    window.samu.controleFenetre('fermer');
+    return;
+  }
   modalePatient.hidden = true;
   fichePatient.dossierId = null;
 }
@@ -230,17 +249,27 @@ function htmlRenfortMedical(d, etat, vid) {
   const lieu = d.localisation;
   if (!lieu || d.statut === 'termine') return '';
   const moyens = moyensDeLaVictime(d, etat, vid);
-  if (moyens.some((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type))) return '';
+  const MEDECIN = ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
+  // Un médecin est déjà là (ou en route) : pas de renfort à proposer.
+  if (moyens.some((v) => MEDECIN.includes(v.type))) return '';
+  // Une VLSM (infirmier) est déjà là : seul un SMUR peut renforcer.
+  const vlsm = moyens.some((v) => v.type === 'VLSM');
+  const types = vlsm ? MEDECIN : [...MEDECIN, 'VLSM'];
+  // Demande d'infirmier (bilan flash) : les VLSM d'abord ; demande de SMUR : les médecins d'abord.
+  const flash = bilansDeLaVictime(d, vid).find((b) => b.type === 'flash' && !b.traite && !b.masque);
+  const infirmier = !vlsm && flash && /infirmier/i.test(flash.demande || '');
+  const rang = (v) => (!flash ? 0 : (v.type === 'VLSM') === infirmier ? 0 : 1);
   const now = Date.now();
   const options = etat.vehicules
-    .filter((v) => ['VLM', 'AR', 'AR_PED', 'HELI', 'DRAGON', 'VLSM'].includes(v.type) && STATUTS_ENGAGEABLES.includes(v.statut))
+    .filter((v) => types.includes(v.type) && STATUTS_ENGAGEABLES.includes(v.statut))
     .map((v) => ({ v, delai: delaiArriveeMs(v, lieu, now) }))
-    .sort((a, b) => a.delai - b.delai)
-    .slice(0, 12)
+    .sort((a, b) => rang(a.v) - rang(b.v) || a.delai - b.delai)
+    // Les 6 plus proches de chaque catégorie (infirmier / SMUR).
+    .filter(function garder({ v }) { const k = v.type === 'VLSM' ? 'i' : 'm'; this[k] = (this[k] || 0) + 1; return this[k] <= 6; }, {})
     .map(({ v, delai }) => `<option value="${v.id}">${echapper(v.nom)} (${v.type === 'VLSM' ? 'infirmier' : 'SMUR'}) — ${Math.max(1, Math.round(delai / 60000))} min</option>`)
     .join('');
-  return `<div class="renfort-medical"><b>Renfort médical (SMUR / infirmier) :</b>
-    <select data-renfort-medical>${options || '<option value="">Aucun moyen médical disponible</option>'}</select>
+  return `<div class="renfort-medical${flash ? ' renfort-flash' : ''}"><b>${vlsm ? 'Renfort SMUR' : 'Renfort médical (SMUR / infirmier)'} :</b>
+    <select data-renfort-medical data-garder="renfort-${d.id}-${vid || ''}">${options || '<option value="">Aucun moyen médical disponible</option>'}</select>
     <button type="button" class="btn btn-petit" data-engager-renfort="${d.id}" ${options ? '' : 'disabled'}>Engager</button>
     <span class="aide-renfort">L'équipe médicale passera son bilan et demandera l'orientation.</span></div>`;
 }
@@ -350,7 +379,7 @@ function majFichePatient(etat) {
 
   // ECG télétransmis : à lire par le médecin régulateur, sous la fiche.
   const ecgs = bilansDeLaVictime(d, vid).filter((b) => b.ecg);
-  majHTML(zoneBilan.querySelector('[data-ecg-fiche]'), ecgs.map((b) => `<div class="ecg-fiche"><b>ECG télétransmis par ${echapper(b.vehicule)}</b>${htmlEcg(d, b)}</div>`).join(''));
+  majHTML(zoneBilan.querySelector('[data-ecg-fiche]'), ecgs.map((b) => `<div class="ecg-fiche"><b>ECG télétransmis par ${echapper(b.vehicule)}</b>${htmlEcg(d, b, etat)}</div>`).join(''));
 
   // Décision médicale.
   if (vue === 'decision') majHTMLOrientation(modalePatient.querySelector('[data-vue="decision"]'), htmlDecisionPatient(d, etat, vid));
@@ -440,6 +469,8 @@ modalePatient.querySelector('.modale').classList.add('redimensionnable');
 // Glissée hors de la fenêtre, la fiche peut s'ouvrir dans l'autre fenêtre de jeu.
 const cadreFichePatient = modalePatient.querySelector('.modale');
 cadreFichePatient._transfert = () => {
+  // Vraie fenêtre : elle se déplace d'un écran à l'autre toute seule.
+  if (FICHE_SEULE) return null;
   if (modalePatient.hidden || !fichePatient.dossierId) return null;
   return { type: 'fiche-patient', dossierId: fichePatient.dossierId, vid: fichePatient.vid, vue: fichePatient.vue };
 };

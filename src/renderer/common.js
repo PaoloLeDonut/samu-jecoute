@@ -561,8 +561,9 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
       for (const b of bilans) {
         const vid = (d.victimes && b.victimeId) || (d.affectations && d.affectations[b.vehiculeId]) || 'V1';
         const genre = { flash: 'un bilan flash', complet: 'son bilan', novi: 'un bilan de reconnaissance', effecteur: 'son compte rendu de visite' }[b.type] || 'un bilan';
-        const traite = b.traite ? ' — traité' : '';
-        blocs.push(`<div class="bilan bilan-resume ${b.type === 'flash' && !b.traite ? 'flash' : ''} ${b.traite ? 'traite' : ''}">
+        // Bilan mis en suspens : un moyen supérieur (VLSM, SMUR) a été engagé et passera le sien.
+        const traite = b.suspendu ? ` — ⏸ en suspens (${echapper(b.suite || 'renfort engagé')}, son bilan suivra)` : b.traite ? ' — traité' : ' — <b>NON LU</b>';
+        blocs.push(`<div class="bilan bilan-resume ${b.type === 'flash' && !b.traite ? 'flash' : ''} ${b.suspendu ? 'suspendu' : b.traite ? 'traite' : 'non-lu'}">
           <div class="entete-bilan"><span>${formatHeure(b.a, true)} — ${echapper(b.vehicule)} ${b.telephone ? 'a dicté' : 'transmet'} ${genre}${vid !== 'V1' || d.victimes ? ` (patient ${vid.slice(1)})` : ''}${b.ecg && !b.ecg.lecture ? ' — ECG à lire' : ''}${traite}</span>
           <span class="boutons-bilan-compact">
             <button type="button" class="btn btn-petit" data-fiche-dossier="${d.id}" data-fiche-patient="${vid}" data-vue-fiche="bilan">BILAN</button>
@@ -586,9 +587,9 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
     for (const b of bilans) {
       const flash = b.type === 'flash';
       const titre = { flash: 'BILAN FLASH', complet: 'BILAN COMPLET', novi: 'BILAN DE RECONNAISSANCE', effecteur: 'VISITE MÉDICALE' }[b.type] || 'BILAN';
-      blocs.push(`<div class="bilan ${flash ? 'flash' : ''} ${b.type === 'novi' ? 'flash bilan-novi' : ''} ${b.niveau || ''} ${b.traite ? 'traite' : ''}">
+      blocs.push(`<div class="bilan ${flash ? 'flash' : ''} ${b.type === 'novi' ? 'flash bilan-novi' : ''} ${b.niveau || ''} ${b.traite ? 'traite' : ''} ${b.suspendu ? 'suspendu' : ''}">
         <div class="entete-bilan">
-          <span>${formatHeure(b.a, true)} — ${titre} — ${echapper(b.vehicule)}${b.niveau === 'medical' && b.type !== 'effecteur' ? ' (médical)' : b.niveau === 'infirmier' ? ' (infirmier)' : ''}</span>
+          <span>${formatHeure(b.a, true)} — ${titre} — ${echapper(b.vehicule)}${b.niveau === 'medical' && b.type !== 'effecteur' ? ' (médical)' : b.niveau === 'infirmier' ? ' (infirmier)' : ''}${b.suspendu ? ` — ⏸ en suspens (${echapper(b.suite || 'renfort engagé')})` : ''}</span>
           ${avecDossier ? `<a class="lien-dossier" data-dossier="${d.id}">Dossier ${echapper(d.numero)}</a>` : ''}
           ${flash && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}" title="Le renfort n'est pas engagé : les secouristes poursuivent et passeront leur bilan complet">Pas de renfort ${/infirmier/.test(b.demande || '') ? 'infirmier' : 'SMUR'}</button>` : ''}
           ${['novi', 'effecteur'].includes(b.type) && !b.traite ? `<button type="button" class="btn btn-petit" data-acquitter="${b.id}" data-dossier-bilan="${d.id}">Pris en compte</button>` : ''}
@@ -596,7 +597,7 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
         <div class="texte-bilan">${b.telephone
     ? '<i>Bilan dicté au téléphone par le chef d\'agrès : voir la fiche BILAN du patient.</i>'
     : texteBilanHTML(b.texte)}</div>
-        ${b.ecg ? htmlEcg(d, b) : ''}
+        ${b.ecg ? htmlEcg(d, b, etat) : ''}
         ${flash && !b.traite ? (/infirmier/.test(b.demande || '')
     ? '<div class="consigne-bilan"><b>Demande de renfort infirmier :</b> engagez une VLSM (ou un SMUR si vous le jugez nécessaire) : c\'est l\'équipe qui demandera l\'orientation. Ou refusez le renfort.</div>'
     : '<div class="consigne-bilan"><b>Demande de renfort SMUR :</b> engagez un VLM, une AR ou un VLSM (le bilan disparaîtra et c\'est l\'équipe médicale qui demandera l\'orientation), ou refusez le renfort.</div>') : ''}
@@ -684,11 +685,14 @@ function svgEcg(trace, graine = 'ecg') {
 }
 
 /** ECG joint à un bilan : tracé, et lecture par le médecin régulateur. */
-function htmlEcg(d, b) {
+function htmlEcg(d, b, etat = null) {
   const e = b.ecg;
   const LIB = { normal: 'ECG sans anomalie aiguë', st: 'Sus-décalage ST', rythme: 'Trouble du rythme / de la conduction' };
+  // ARM avec un médecin régulateur connecté : c'est le MR qui lit l'ECG.
+  const pourLeMR = etat && !estMR(etat) && Object.values(etat.operateurs || {}).some((o) => o.connecte && o.fonction === 'MR');
   const lecture = e.lecture
     ? `<div class="ecg-lecture ${e.juste ? 'juste' : 'fausse'}">Lu par ${echapper(e.luPar || '')} : <b>${LIB[e.lecture]}</b></div>`
+    : pourLeMR ? '<div class="ecg-boutons"><i>À interpréter par le médecin régulateur : transférez-lui le bilan.</i></div>'
     : `<div class="ecg-boutons">Lecture du régulateur :
         ${['normal', 'st', 'rythme'].map((l) => `<button type="button" class="btn btn-petit" data-lire-ecg="${l}" data-ecg-bilan="${b.id}" data-ecg-dossier="${d.id}">${LIB[l]}</button>`).join('')}</div>`;
   return `<details class="ecg" ${e.lecture ? '' : 'open'}><summary>📈 ECG télétransmis (12 dérivations, 25 mm/s, 10 mm/mV)</summary>

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://data.geopf.fr">
+  <title>REGUL15 - Fiche patient</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="fenetre-fiche">
+  <header class="barre-titre barre-titre-xp">
+    <span class="icone-titre">✚</span>
+    <span id="titre-fiche">Fiche patient</span>
+    <span class="effectifs" title="Opérateurs connectés"></span>
+    <span class="horloge" data-horloge></span>
+    <span class="controles-fenetre">
+      <button type="button" data-fenetre="reduire" title="Réduire">_</button>
+      <button type="button" data-fenetre="agrandir" title="Agrandir">□</button>
+      <button type="button" data-fenetre="fermer" class="fermer" title="Fermer">✕</button>
+    </span>
+  </header>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="../shared/mojibake.js"></script>
+  <script src="../shared/horaires.js"></script>
+  <script src="../shared/itineraire.js"></script>
+  <script src="sons-clavier.js"></script>
+  <script src="common.js"></script>
+  <script src="patient.js"></script>
+  <script src="fiche.js"></script>
+</body>
+</html>
