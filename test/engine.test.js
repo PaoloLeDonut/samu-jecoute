@@ -2472,3 +2472,30 @@ test('sauvegarde puis reprise : état, heure de jeu et échéances décalées', 
   autre.tick();
   assert.throws(() => autre.restaurerSauvegarde({ format: 99 }));
 });
+
+test('VLM seule sur place : l\'orientation est notée, le transport part à l\'arrivée du VSAV', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  const vlm = engine.state.vehicules.filter((x) => x.type === 'VLM' && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlm.id, dossierId: dossier.id });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  for (let i = 0; i < 400 && !(vlm.statut === 'bilan' && dossier.bilans.some((b) => b.type === 'complet')); i++) avancer(5000);
+  assert.strictEqual(vlm.statut, 'bilan');
+  // Orientation sans vecteur de transport : notée, la VLM reste sur place.
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'USIC' });
+  assert.strictEqual(vlm.statut, 'bilan');
+  assert.strictEqual(dossier.orientationsEnAttente.V1.hopitalId, 'CHU_LAP');
+  assert.ok(dossier.journal.some((j) => /Orientation décidée/.test(j.texte)));
+  // Le VSAV engagé arrive : départ vers l'établissement choisi, la VLM accompagne.
+  const vsav = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible')
+    .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id, dossierId: dossier.id });
+  for (let i = 0; i < 400 && vsav.statut !== 'transport'; i++) avancer(5000);
+  assert.strictEqual(vsav.statut, 'transport');
+  assert.strictEqual(vsav.mission.hopitalId, 'CHU_LAP');
+  assert.strictEqual(vsav.mission.service, 'USIC');
+  assert.strictEqual(vlm.statut, 'transport', 'le SMUR accompagne le transport');
+  assert.ok(!dossier.orientationsEnAttente);
+});

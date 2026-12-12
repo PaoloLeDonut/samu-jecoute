@@ -183,6 +183,13 @@ function htmlDecisionPatient(d, etat, vid) {
   const moyens = moyensDeLaVictime(d, etat, vid);
   const blocs = [];
   if (victime && victime.orientation) blocs.push(`<div class="orientation-faite">Décision prise : ${echapper(victime.orientation)}</div>`);
+  // VLSM / VLM seule : orientation notée, l'équipe attend le moyen qui transporte.
+  const enAttente = (d.orientationsEnAttente || {})[vid];
+  if (enAttente) {
+    const transport = moyens.find((v) => ['VSAV', 'ASSU', 'AR', 'AR_PED', 'HELI', 'DRAGON'].includes(v.type) && ['alerte', 'en_route'].includes(v.statut));
+    blocs.push(`<div class="orientation-attente">🕒 Orientation décidée : <b>${echapper(enAttente.hopital)}${enAttente.service ? ` (${echapper(REF.services[enAttente.service] || enAttente.service)})` : ''}</b>
+      — l'équipe reste sur place ${transport ? `en attendant ${echapper(transport.nom)}` : '<b>: engagez un VSAV, une ASSU, une AR ou un hélicoptère pour le transport</b>'}. Vous pouvez encore la modifier ci-dessous.</div>`);
+  }
   // Demande du moyen sur place (fiche BILAN, à défaut le dernier bilan).
   const demande = fiche.demande || (dernier && (dernier.demande || '')) || '';
   blocs.push(`<div class="demande-moyen"><b>Demande du moyen${dernier ? ` (${echapper(dernier.vehicule)})` : ''} :</b> ${demande ? echapper(demande) : '<i>pas encore de bilan</i>'}</div>`);

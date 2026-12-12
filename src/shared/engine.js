@@ -224,6 +224,7 @@ class GameEngine extends EventEmitter {
       if (d.suivi && this.suiviConseil(d)) change = true;
       if (d.relance && this.relancer(d)) change = true;
       if (d.novi && this.avancerNovi(d)) change = true;
+      if (d.orientationsEnAttente && this.orientationsDifferees(d)) change = true;
     }
     // Clôture automatique : tous les moyens ont fini leur mission (retour
     // base ou disponibles) et plus personne n'est en ligne.
@@ -1931,7 +1932,7 @@ class GameEngine extends EventEmitter {
    * retour base et seul le VSAV / l'ASSU transporte. Sans hôpital : laissé
    * sur place, tout le monde rentre.
    */
-  orienter(operateurId, { dossierId, vehiculeId, victimeId = null, smurTransporte = true, service = null }, hopitalId) {
+  orienter(operateurId, { dossierId, vehiculeId, victimeId = null, smurTransporte = true, service = null, differee = false }, hopitalId) {
     const v0 = vehiculeId && this.trouverVehicule(vehiculeId);
     const dossier = this.trouverDossier(dossierId || (v0 && v0.dossierId));
     if (!dossier) return;
@@ -1960,7 +1961,8 @@ class GameEngine extends EventEmitter {
       if (!vid) return;
     }
     const victime = vid ? dossier.victimes.find((x) => x.id === vid) : null;
-    if (!this.peutDecider(operateurId)) return;
+    // Orientation différée (décidée plus tôt, le vecteur vient d'arriver) : déjà validée.
+    if (!differee && !this.peutDecider(operateurId)) return;
     this.noterMR(operateurId, dossier);
     if (dossier.novi && !dossier.novi.termineA) {
       this.message(operateurId, 'Plan NOVI : triez et évacuez les victimes une par une dans le tableau des victimes.');
@@ -1971,13 +1973,13 @@ class GameEngine extends EventEmitter {
     if (!surPlace.length) return;
     // Pas d'orientation tant que la demande de SMUR n'est pas tranchée ou
     // que l'équipe médicale engagée n'a pas passé son bilan.
-    if (this.bilansVictime(dossier, vid).some((b) => b.type === 'flash' && !b.traite)) {
+    if (!differee && this.bilansVictime(dossier, vid).some((b) => b.type === 'flash' && !b.traite)) {
       this.message(operateurId, 'Demande de renfort SMUR en attente : engagez un moyen médicalisé ou refusez le renfort.');
       return;
     }
     const smur = this.equipe(dossier, vid).find((v) => BILANTEURS.includes(v.type)
       && [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE, STATUT_VEHICULE.SUR_PLACE].includes(v.statut));
-    if (smur) {
+    if (smur && !differee) {
       this.message(operateurId, `En attente du bilan de ${smur.nom} : c'est l'équipe médicale qui demandera l'orientation.`);
       return;
     }
@@ -1990,9 +1992,21 @@ class GameEngine extends EventEmitter {
       const serv = this.serviceChoisi(h, service);
       const transports = surPlace.filter((v) => TYPES_MOYENS[v.type].transporte);
       if (!transports.length) {
-        this.message(operateurId, 'Aucun moyen de transport sur place : engagez un VSAV, une ASSU ou une AR.');
+        // VLSM ou VLM seule : l'orientation est décidée, l'équipe reste avec
+        // le patient jusqu'à l'arrivée du moyen qui transporte.
+        const libServ = serv ? ` (${LIBELLES_SERVICES[serv]})` : '';
+        dossier.orientationsEnAttente = dossier.orientationsEnAttente || {};
+        dossier.orientationsEnAttente[vid || 'V1'] = { hopitalId: h.id, hopital: h.court, service: serv, smurTransporte, a: this.now(), par: this.nomOperateur(operateurId) };
+        const enRoute = this.equipe(dossier, vid).find((v) => TYPES_MOYENS[v.type].transporte
+          && [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE].includes(v.statut));
+        this.journal(dossier, `Orientation décidée : ${h.court}${libServ}${victime ? ` — ${this.libelleVictime(dossier, vid)}` : ''} ; ${surPlace.map((v) => v.nom).join(', ')} reste sur place en attendant ${enRoute ? enRoute.nom : 'un moyen de transport'}`);
+        for (const v of surPlace) this.radio(v, `${v.nom} : bien reçu, ${h.court}${libServ}. On reste avec le patient en attendant le vecteur de transport.`, dossier);
+        if (!enRoute) this.message(operateurId, 'Orientation notée : engagez un VSAV, une ASSU, une AR ou un hélicoptère pour le transport, l\'équipe l\'attend sur place.');
+        this.bilansVictime(dossier, vid).forEach((x) => { x.traite = true; });
+        this.changed();
         return;
       }
+      if (dossier.orientationsEnAttente) delete dossier.orientationsEnAttente[vid || 'V1'];
       // Vecteur : transport médicalisé (AR, hélico, Dragon) si le SMUR
       // transporte, sinon le VSAV ou l'ASSU (à défaut, le seul moyen capable
       // de transporter).
@@ -2031,6 +2045,30 @@ class GameEngine extends EventEmitter {
     this.bilansVictime(dossier, vid).forEach((b) => { b.traite = true; });
     this.changed();
     this.terminerSiFini(dossier);
+  }
+
+  /**
+   * Orientation décidée sur le bilan d'une VLSM ou d'une VLM seule : dès que
+   * le moyen qui transporte (VSAV, ASSU, AR, hélico) est sur place, le
+   * transport part vers l'établissement choisi.
+   */
+  orientationsDifferees(dossier) {
+    let change = false;
+    for (const [vid, o] of Object.entries(dossier.orientationsEnAttente)) {
+      const v2 = dossier.victimes ? vid : null;
+      const surPlace = this.equipe(dossier, v2).filter((v) => [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
+      if (!surPlace.some((v) => TYPES_MOYENS[v.type].transporte)) continue;
+      delete dossier.orientationsEnAttente[vid];
+      const victime = dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
+      this.journal(dossier, `Moyen de transport sur place : départ vers ${o.hopital} (orientation décidée par ${o.par})`);
+      // Même décision que si le régulateur la reprenait maintenant (sans repasser par les contrôles).
+      this.orienter(this.hoteId || 'ARM-AUTO', {
+        dossierId: dossier.id, victimeId: victime ? vid : null, smurTransporte: o.smurTransporte, service: o.service, differee: true,
+      }, o.hopitalId);
+      change = true;
+    }
+    if (!Object.keys(dossier.orientationsEnAttente).length) delete dossier.orientationsEnAttente;
+    return change;
   }
 
   /**

@@ -205,7 +205,8 @@ function voixApresRendu(appel) {
 // ---- Ambiance de la salle de régulation ------------------------------------------------
 //
 // Fond sonore discret et ponctuel, synthétisé : téléphones qui sonnent au
-// loin, pas dans la salle, conversations à voix basse. Pas de souffle
+// loin, pas dans la salle, conversations à voix basse, claviers des
+// collègues qui tapent quelques postes plus loin. Pas de souffle
 // continu : entre deux bruits, le silence.
 
 let ambiance = null;
@@ -233,6 +234,7 @@ function demarrerAmbiance() {
     plusTard(() => sonnerieLointaine(ctx, maitre), 15000, 45000);
     plusTard(() => pasDansLaSalle(ctx, maitre, tampon), 20000, 60000);
     plusTard(() => voixLointaines(ctx, maitre, tampon), 25000, 70000);
+    plusTard(() => clavierLointain(ctx, maitre, tampon), 6000, 20000);
   } catch {
     ambiance = null;
   }
@@ -317,6 +319,54 @@ function voixLointaines(ctx, sortie, tampon) {
     src.start(t, Math.random() * 1.2);
     src.stop(t + duree + 0.1);
     t += duree + 0.3 + Math.random() * 0.8;
+  }
+}
+
+/**
+ * Un collègue tape au clavier, quelques postes plus loin : rafales de
+ * frappes irrégulières (mots, espaces, parfois Entrée), étouffées par la
+ * distance.
+ */
+function clavierLointain(ctx, sortie, tampon) {
+  let t = ctx.currentTime + 0.05;
+  const fin = t + 2.5 + Math.random() * 6;
+  // Chaque collègue a son clavier et sa place dans la salle (plus ou moins loin).
+  const timbre = 1800 + Math.random() * 1600;
+  const loin = 0.35 + Math.random() * 0.5;
+  const touche = (quand, freq, fort, duree) => {
+    const src = ctx.createBufferSource();
+    src.buffer = tampon;
+    const bande = ctx.createBiquadFilter();
+    bande.type = 'bandpass';
+    bande.frequency.value = freq;
+    bande.Q.value = 2.5;
+    const distance = ctx.createBiquadFilter();
+    distance.type = 'lowpass';
+    distance.frequency.value = 2600;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, quand);
+    g.gain.exponentialRampToValueAtTime(fort * loin, quand + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, quand + duree);
+    src.connect(bande).connect(distance).connect(g).connect(sortie);
+    src.start(quand, Math.random() * 2.8);
+    src.stop(quand + duree + 0.02);
+  };
+  while (t < fin) {
+    const lettres = 2 + Math.floor(Math.random() * 7);
+    for (let i = 0; i < lettres && t < fin; i++) {
+      touche(t, timbre * (0.85 + Math.random() * 0.3), 0.1 + Math.random() * 0.08, 0.035);
+      t += 0.07 + Math.random() * 0.11;
+    }
+    const r = Math.random();
+    if (r < 0.12) {
+      // Entrée : frappe plus appuyée, puis on relit l'écran.
+      touche(t, timbre * 0.6, 0.2, 0.06);
+      t += 0.6 + Math.random() * 1.4;
+    } else {
+      // Barre d'espace : plus sourde.
+      touche(t, timbre * 0.45, 0.14, 0.05);
+      t += r < 0.3 ? 0.4 + Math.random() * 0.8 : 0.1 + Math.random() * 0.12;
+    }
   }
 }
 

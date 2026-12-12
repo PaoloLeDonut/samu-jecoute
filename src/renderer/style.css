@@ -1129,3 +1129,4 @@ body.fenetre-dossier { border: 2px solid; border-color: var(--gris-clair) var(--
 .cadre-connexion[hidden], .boutons-accueil[hidden] { display: none; }
 .sauvegarde-hote { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .emplacement { text-align: left; }
+.orientation-attente { margin: 4px 0; padding: 4px 6px; background: #fff6d0; border: 1px solid #c9a227; }
