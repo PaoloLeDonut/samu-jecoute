@@ -20,7 +20,7 @@ module.exports = [
       }),
       v('mer-conscient', 'Noyade stade 2', 'CIRC04', 'P1', {
         bilan: 'Homme de 30 ans, noyade en mer, conscient, toux, crépitants, SpO2 89 %, hypothermie 35,5 °C. O2, transport urgences.',
-        r: { conscient: 'Oui, il tousse beaucoup.', respire_normal: 'Il respire vite, il tousse.', froid: 'Il est gelé.' },
+        r: { respire: 'Il tousse beaucoup, il a du mal à respirer.', conscient: 'Oui, il tousse beaucoup.', respire_normal: 'Il respire vite, il tousse.', froid: 'Il est gelé.' },
       }),
       v('plongeon', 'Plongeon en eau peu profonde', 'TRAU06', 'P0', {
         bilan: 'Homme de 20 ans, plongeon dans 1 m d\'eau, tétraplégie, respiration diaphragmatique. Immobilisation, SMUR, hélicoptère vers centre rachis.',

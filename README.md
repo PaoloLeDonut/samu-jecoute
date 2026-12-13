@@ -286,6 +286,48 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.3.3
+
+- **Casernes réelles** : chaque VSAV et chaque VLSM part de la position
+  exacte de son centre d'incendie et de secours (données IGN BD TOPO, 67
+  casernes de l'Hérault), et non plus du centre de la commune.
+- **Interventions en pleine nature crédibles** : une randonnée, un ravin, un
+  canyoning, un accident de chasse ou dans les vignes ne tombent plus à une
+  adresse de village. Le lieu est sur un sentier, une piste ou une berge, à
+  un ou plusieurs kilomètres du village, et la géolocalisation tombe là.
+  L'appelant décrit l'endroit par rapport au village.
+- **Questions adressées à la victime** : quand c'est la victime qui appelle,
+  l'ARM lui dit « Avez-vous mal ? », « Êtes-vous tombée ? » (accordé au
+  féminin), et non plus « Est-ce qu'elle a mal ? ».
+- **Transport accompagné** : la VLM ou la VLSM qui accompagne le transport
+  roule derrière le VSAV ou l'ASSU, à sa vitesse, et arrive en même temps à
+  l'hôpital. C'est aussi le cas après un refus d'admission.
+- **Rappel « Ils arrivent quand ? »** : si les secours arrivent pendant ce
+  rappel, l'appelant raccroche (« Ah, ils sont là, je vous laisse ! »). Si
+  l'appel n'est pas encore décroché, il disparaît de la file.
+- **Orientations revues** : la réanimation est réservée aux vraies
+  défaillances vitales. Une hypoglycémie resucrée, une overdose réveillée
+  par la naloxone, un coma éthylique, un OAP, un patient très âgé ou une
+  limitation thérapeutique vont aux urgences. Un ACR récupéré sur une FV va
+  en coronarographie. Morsures, piqûres et traumatisés stables ne passent
+  plus par le déchocage. Le pédiatre de garde ne prend en réanimation que
+  les enfants en détresse vitale.
+- **Bilans corrigés** :
+  - un défunt depuis des heures n'est plus « en RCP avec DAE » ;
+  - le rythme suit le DAE (« 1 choc » = FV) ;
+  - les antécédents cités par l'équipe (insuffisance cardiaque, diabète…)
+    figurent dans la ligne ATCD ;
+  - la thérapeutique suit l'hypothèse : OAP, embolie, pneumothorax,
+    épiglottite, purpura, MDMA, cocaïne, tricycliques…
+- **Scénarios relus** :
+  - le sexe de la victime est mieux reconnu (la future mariée de l'EVJF
+    n'est plus un homme) ;
+  - les appelants ne disent plus « il respire normalement » face à une
+    détresse respiratoire ;
+  - la rixe devant le bar a lieu dans la rue ;
+  - la pêche, le kayak, la piscine et la ferme ont des lieux cohérents ;
+  - âges et bilans sont accordés.
+
 ### Nouveautés de la version 1.3.2
 
 - **Ce qui se dit à l'oral n'a jamais de bug** : questions d'interrogatoire,

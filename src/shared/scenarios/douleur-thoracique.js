@@ -240,7 +240,7 @@ module.exports = {
       titre: 'Douleur pariétale (musculaire)',
       pitch: "Bonjour, mon mari a mal à la poitrine depuis hier, on voulait savoir si c'est grave…",
       attendu: { motif: motif('DOUL06'), priorite: 'P3' },
-      bilan: "Homme de 45 ans, douleur thoracique reproduite à la palpation depuis un effort de port de charge hier. Constantes normales, ECG normal. Propose consultation chez le médecin traitant.",
+      bilan: "Homme de 35 ans, douleur thoracique reproduite à la palpation depuis un effort de port de charge hier. Constantes normales, ECG normal. Propose consultation chez le médecin traitant.",
       reponses: {
         conscient: "Oui, oui, il va bien, il est à côté de moi.",
         respire: "Oui, normalement.",

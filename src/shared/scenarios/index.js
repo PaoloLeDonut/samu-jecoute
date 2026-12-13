@@ -52,7 +52,7 @@ for (const s of SCENARIOS) {
 }
 const { QUESTIONS, CONSIGNES } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
-const { COUCHE, profil, corriger, sans, classerRespiration } = require('./coherence');
+const { COUCHE, profil, corriger, sans, classerRespiration, estFemme } = require('./coherence');
 const parole = require('./parole');
 
 // Réponses ciblées selon le motif réel de chaque variante (reponses-motif.js),
@@ -233,9 +233,9 @@ function appelantEstVictime(s, v) {
 
 /** Sexe de la victime ('H' ou 'F') : la variante peut changer celui du scénario. */
 function sexeVictime(s, v) {
-  const t = sans((v && v.reponses.sexe) || s.reponses.sexe || '');
+  const t = (v && v.reponses.sexe) || s.reponses.sexe || '';
   if (!t) return s.sexe || 'H';
-  return /femme|fille|dame|\belle\b|mere|maman|mamie|\bamie\b|copine|soeur|compagne|epouse|tante|cousine|niece/.test(t) ? 'F' : 'H';
+  return estFemme(t, s.sexe) ? 'F' : 'H';
 }
 
 const PROFILS = new Map();
@@ -244,7 +244,7 @@ function profilVictime(s, v, etat) {
   const cle = `${s.id}/${v ? v.id : ''}/${etat || ''}`;
   if (!PROFILS.has(cle)) {
     const e = etatClinique(s.id, v && v.id, etat);
-    PROFILS.set(cle, profil((q) => reponseBrute(s, v, e, q), v));
+    PROFILS.set(cle, profil((q) => reponseBrute(s, v, e, q), v, s.sexe));
   }
   return PROFILS.get(cle);
 }

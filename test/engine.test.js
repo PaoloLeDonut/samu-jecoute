@@ -731,6 +731,26 @@ test('orientation : l\'équipe SMUR peut faire retour base, le VSAV transporte',
   assert.strictEqual(vlm.statut, 'retour');
 });
 
+test('transport médicalisé : la VLM roule derrière le VSAV, à sa vitesse', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(400000);
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', smurTransporte: true });
+  const vsav = engine.trouverVehicule('VSAV_200');
+  const vlm = engine.trouverVehicule('VLM_LUNEL');
+  assert.strictEqual(vsav.statut, 'transport');
+  assert.strictEqual(vlm.statut, 'transport');
+  assert.strictEqual(vlm.mission.arriveeA, vsav.mission.arriveeA);
+  avancer(60000);
+  const p1 = engine.positionVehicule(vsav);
+  const p2 = engine.positionVehicule(vlm);
+  assert.ok(Math.abs(p1.lat - p2.lat) < 1e-9 && Math.abs(p1.lon - p2.lon) < 1e-9);
+});
+
 test('clôture automatique quand tous les moyens sont rentrés ou libérés', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const { dossier } = decrocher(engine);
@@ -1890,6 +1910,23 @@ test('relance : l\'appelant rappelle quand les secours tardent ; l\'ARM donne le
   assert.match(dit, /arrivent dans/);
   avancer(5000);
   assert.notStrictEqual(rappel.humeur, 'agace');
+});
+
+test('relance : l\'appelant raccroche quand les secours arrivent pendant le rappel', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, relances: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_228' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(dossier.relance.a - engine.now() + 1000);
+  const rappel = engine.state.appels.find((a) => a.relance);
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(2000);
+  assert.strictEqual(rappel.statut, 'prise_en_charge');
+  const vsav = engine.trouverVehicule('VSAV_228');
+  avancer(vsav.mission.arriveeA - engine.now() + 2000);
+  assert.strictEqual(rappel.statut, 'termine');
+  assert.ok(rappel.dialogue.some((l) => /secours sont arrivés/.test(l.texte)));
 });
 
 test('départ réflexe : le CODIS engage un VSAV sans appel au 15, le bilan arrive au CRRA', () => {

@@ -23,7 +23,7 @@ module.exports = [
       }),
       v('bronchiolite', 'Bronchiolite', 'RESP06', 'P2', {
         bilan: 'Nourrisson de 9 mois, bronchiolite, tirage modéré, FR 55, SpO2 93 %, prises alimentaires diminuées de moitié. Orientation urgences pédiatriques.',
-        r: { respire_normal: 'Il respire vite, on voit ses côtes.', toux: 'Oui, beaucoup.', bruit: 'Ça siffle un peu.', evolution: 'Il boit moins de la moitié de ses biberons.' },
+        r: { respire: 'Il respire vite, on voit son ventre qui se creuse.', respire_normal: 'Il respire vite, on voit ses côtes.', toux: 'Oui, beaucoup.', bruit: 'Ça siffle un peu.', evolution: 'Il boit moins de la moitié de ses biberons.' },
       }),
       v('deshydratation', 'Gastro-entérite avec déshydratation', 'PED04', 'P2', {
         bilan: 'Nourrisson de 9 mois, gastro-entérite, 10 selles liquides, vomissements, perte de poids estimée 7 %, yeux creux, somnolent. Orientation urgences pédiatriques.',
@@ -192,7 +192,7 @@ module.exports = [
           mieux: { reponses: { phrases: 'Elle arrive à faire une phrase.', bruit: 'Ça siffle moins.' } },
           pire: { annonce: 'Elle n\'arrive plus à parler du tout !', reponses: { phrases: 'Non, plus du tout.', couleur: 'Elle devient bleue autour de la bouche.' }, flash: 'Asthme aigu grave chez une enfant. SMUR.' },
         }),
-        r: { antecedents: 'Elle est asthmatique.', traitement: 'De la Ventoline.', bruit: 'Ça siffle très fort.', phrases: 'Elle dit un mot à la fois.' },
+        r: { respire: 'Très mal, ça siffle, elle n\'arrive plus à parler.', antecedents: 'Elle est asthmatique.', traitement: 'De la Ventoline.', bruit: 'Ça siffle très fort.', phrases: 'Elle dit un mot à la fois.' },
       }),
       v('laryngite', 'Laryngite', 'RESP02', 'P2', {
         bilan: 'Enfant de 7 ans, toux rauque aboyante nocturne, stridor au repos, SpO2 96 %. Corticoïdes, urgences pédiatriques.',

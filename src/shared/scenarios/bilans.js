@@ -114,7 +114,29 @@ const THERAPEUTIQUES = [
   ['VIOL', 'Soins des lésions, description pour certificat, accompagnement.'],
 ];
 
-function therapeutique(motif) {
+// Thérapeutique propre à l'hypothèse, quand le motif est trop large (RESP01
+// couvre l'OAP, l'embolie et le pneumothorax ; TOX06 l'héroïne et la MDMA…).
+const THERAPEUTIQUES_HYPOTHESE = [
+  [/œdème aigu du poumon|\bOAP\b/i, 'Position demi-assise, O2 titré, dérivés nitrés IV en bolus si TA > 110 mmHg, furosémide IV, VNI (CPAP) si détresse persistante.'],
+  [/embolie/i, 'O2 titré, VVP, héparine après avis, thrombolyse si état de choc, pas d\'effort.'],
+  [/pneumothorax/i, 'O2, position demi-assise, exsufflation à l\'aiguille si pneumothorax compressif, drainage à l\'arrivée.'],
+  [/épiglottite/i, 'Position assise respectée, ne pas allonger ni examiner la gorge, O2, adrénaline en aérosol, anesthésiste prévenu pour l\'intubation.'],
+  [/prématuré|nouveau-né/i, 'CPAP, O2 titré, réchauffement, incubateur de transport, glycémie.'],
+  [/purpura/i, 'Ceftriaxone IV immédiate (2 g, 100 mg/kg chez l\'enfant), remplissage, O2.'],
+  [/méningite|méningo/i, 'Hémocultures si sans délai, ceftriaxone IV, antipyrétique, isolement.'],
+  [/palu/i, 'VVP, glycémie, remplissage prudent, artésunate IV dès l\'arrivée.'],
+  [/delirium/i, 'Benzodiazépines IV titrées, hydratation, vitamine B1, surveillance scopée.'],
+  [/mdma|ecstasy|hyperthermie/i, 'Refroidissement actif, hydratation IV, benzodiazépines si agitation, scope.'],
+  [/cocaïne/i, 'Benzodiazépines, aspirine, dérivés nitrés, pas de bêtabloquant, ECG répétés.'],
+  [/ghb|soumission chimique/i, 'PLS, O2, surveillance de la ventilation, glycémie, prélèvements conservés.'],
+  [/tricycl|amitriptyline/i, 'Bicarbonates molaires si QRS larges, intubation si coma, benzodiazépines si convulsions.'],
+  [/benzodiaz/i, 'Surveillance de la ventilation, flumazénil à discuter (pas si épileptique ou tricycliques associés).'],
+  [/insuline/i, 'Resucrage G30 % IV puis perfusion de G10 %, glycémie capillaire toutes les 15 min.'],
+];
+
+function therapeutique(motif, hypothese = '') {
+  const special = hypothese && THERAPEUTIQUES_HYPOTHESE.find(([re]) => re.test(hypothese));
+  if (special) return special[1];
   const code = String(motif || '').split(' - ')[0];
   const t = THERAPEUTIQUES.find(([c]) => code.startsWith(c));
   return t ? t[1] : 'Prise en charge symptomatique et surveillance.';
@@ -191,6 +213,21 @@ function traduire(texte, dico) {
   if (res.some((x) => /insuline /.test(x))) return res.filter((x) => x !== 'insuline');
   if (res.includes('diabète insulinotraité')) return res.filter((x) => x !== 'diabète');
   return res;
+}
+
+// Antécédents chroniques cités dans le bilan de l'équipe (« insuffisante
+// cardiaque », « diabétique »…) : ils figurent aussi dans la ligne ATCD.
+const ATCD_BILAN = [
+  [/insuffisante? cardiaque|insuffisance cardiaque/i, 'insuffisance cardiaque'], [/diabétique|diabète/i, 'diabète'],
+  [/\bBPCO\b|insuffisance respiratoire chronique/i, 'BPCO'], [/asthmatique/i, 'asthme'], [/épileptique|épilepsie connue/i, 'épilepsie'],
+  [/insuffisance rénale|dialys/i, 'insuffisance rénale chronique'], [/cirrho/i, 'cirrhose'], [/coronarien|stenté/i, 'coronaropathie'],
+  [/drépanocyt/i, 'drépanocytose'], [/alzheimer|démence|troubles cognitifs/i, 'troubles neurocognitifs'],
+];
+function completerAtcd(atcd, texte) {
+  const vus = ATCD_BILAN.filter(([re]) => re.test(texte)).map(([, nom]) => nom)
+    .filter((nom) => !new RegExp(nom.split(' ')[0], 'i').test(atcd));
+  if (!vus.length) return atcd;
+  return /^aucun|^non connus/.test(atcd) ? vus.join(', ') : `${atcd}, ${vus.join(', ')}`;
 }
 
 /** Antécédents, traitement ou allergies, rédigés pour le bilan. */
@@ -404,10 +441,15 @@ function ligneCirculation(tab) {
 }
 
 /** Gestes de secourisme déduits du bilan quand la variante n'en cite pas. */
+// Signes de mort évidente : rigidité, lividités, décès ancien, décapitation…
+const MORT_EVIDENTE = /rigidit|lividit|décès (estimé|ancien|depuis)|décédée? depuis|retrouvée? décédée?|putréfaction|pas de geste de réanimation|constat de décès/i;
+
 function gestesDeduits(tab, texte, motif) {
   const t = sansNegations(texte);
   const code = String(motif).split(' - ')[0];
   const g = [];
+  if (tab.v.arret && MORT_EVIDENTE.test(texte)) return ['aucun geste de réanimation (signes de mort évidente)'];
+  if (tab.v.arret && /RCP (arrêtée|interrompue)|arrêt de la réanimation/i.test(texte)) return ['réanimation arrêtée'];
   if (tab.v.arret) return ['RCP en cours', 'DAE posé', 'insufflations au BAVU avec O2'];
   if (/rachis|nuque|dos|chute de (\d+|grande)|> 3 m|cinétique/i.test(t) && /^(TRAU0[2-6]|AVP|CIRC09)/.test(code)) g.push('collier cervical, matelas immobilisateur à dépression');
   else if (/déformation|fracture|entorse|luxation|poignet|cheville|épaule|jambe|bras/i.test(t) && /^(TRAU|AVP|CIRC09|CIRC08)/.test(code)) g.push('immobilisation du membre (attelle)');
@@ -490,7 +532,7 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
   const medical = niveau === 'medical';
   const tab = tableau(texte, { motif, grave, graine, reponse, ecg });
   const rangé = ranger(texte, { medical, sansSmur: sansSmur || medical });
-  const atcd = rediger(reponse('antecedents'), 'antecedents');
+  const atcd = completerAtcd(rediger(reponse('antecedents'), 'antecedents'), texte);
   const ttt = rediger(reponse('traitement'), 'traitement');
   const allergies = rediger(reponse('allergies'), 'allergies');
   const anticoag = /apixaban|rivaroxaban|fluindione|Kardégic/.test(ttt);
@@ -510,7 +552,7 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
     // « Fille sur place », « épouse présente » : c'est le contexte, pas une lésion.
     const ENTOURAGE = /\b(fille|fils|famille|[ée]pou(?:x|se)|mari|voisine?|t[ée]moins?|proches?|aidante?)\b.*\b(sur place|pr[ée]sente?s?)\b/i;
     const examen = rangé.examen.flatMap(clauses).filter((c) => !DIAGNOSTIC.test(c) && !CONSTANTE_CLAUSE.test(c) && c.length > 3);
-    const lesions = examen.filter((c) => !ENTOURAGE.test(c));
+    const lesions = examen.filter((c) => !ENTOURAGE.test(c) && !/^(RCP|pas de geste|massage|DAE|réanimation)/i.test(c));
     vu.push(...examen.filter((c) => ENTOURAGE.test(c)).map(minuscule));
     const gestes = [...rangé.gestes.filter((g) => !DIAGNOSTIC.test(g)), ...gestesDeduits(tab, texte, motif)];
     return [
@@ -536,10 +578,13 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
   if (tab.v.arret) {
     const cs = constantes(texte).map(([n, x]) => `${n} ${x}`).join(', ');
     lignes.push(`Paramètres : arrêt cardio-respiratoire${cs ? ` — ${cs}` : ''}.`);
-    const rythme = /\bFV\b|fibrillation ventriculaire|choquable|choc délivré/i.test(texte) ? 'fibrillation ventriculaire'
+    const choquable = /\bFV\b|fibrillation ventriculaire|choc délivré|chocs délivrés|\d+ chocs?\b|rythme choquable/i.test(texte) && !/non choquable|sans choc|aucun choc/i.test(texte);
+    const rythme = choquable ? 'fibrillation ventriculaire'
       : /asystolie/i.test(texte) || tab.enfant || /noyade|pendaison|asphyxi|fausse route/i.test(texte) ? 'asystolie'
         : 'rythme non choquable au DAE';
-    lignes.push(`Examen : pas de ventilation, pas de pouls carotidien, mydriase bilatérale aréactive. Rythme initial : ${rythme}. No-flow et low-flow à préciser.`);
+    lignes.push(MORT_EVIDENTE.test(texte)
+      ? 'Examen : pas de ventilation, pas de pouls carotidien, mydriase bilatérale aréactive, signes de mort évidente (rigidité, lividités). Pas de réanimation entreprise.'
+      : `Examen : pas de ventilation, pas de pouls carotidien, mydriase bilatérale aréactive. Rythme initial : ${rythme}. No-flow et low-flow à préciser.`);
   } else if (medical) {
     lignes.push(...examenMedical(tab, texte, motif, traceEcg));
     lignes.push(`Paramètres : ${[serie(tab), temperature, glycemie, hemocue].filter(Boolean).join(', ')}.`);
@@ -556,7 +601,7 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
     lignes.push(`Hypothèse diagnostique : ${hypothese}.`);
     const gestes = rangé.gestes.length ? ` Déjà réalisé : ${rangé.gestes.map(minuscule).join(', ')}.` : '';
     const pec = tab.v.arret ? therapeutique(/^ACR05/.test(motif) ? 'ACR05' : 'ACR')
-      : grave ? therapeutique(motif) : priseEnChargeLegere(motif);
+      : grave ? therapeutique(motif, hypothese) : priseEnChargeLegere(motif);
     lignes.push(`Thérapeutique : ${tab.enfant && tab.v.arret ? pec.replace('adrénaline 1 mg', 'adrénaline 0,01 mg/kg') : pec}${gestes}`);
     lignes.push(`Décision : ${rangé.decision.join(' ') || (grave ? 'Transport médicalisé, accord du régulateur pour l\'établissement receveur.' : 'Demande d\'orientation.')}`);
   } else {

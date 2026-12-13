@@ -3,6 +3,7 @@
 // champignons), les pompiers (fumée, feu) ou la police (agresseur présent).
 // Le partenaire entend directement l'appelant ; le régulateur garde la main.
 const { scenario, variante: v } = require('../fabrique');
+const { RUES } = require('../lieux-erp');
 
 module.exports = [
   scenario({
@@ -198,6 +199,7 @@ module.exports = [
         bilan: 'Homme de 23 ans, rixe sur la voie publique, coups de pied à la tête au sol, Glasgow 13, plaie de l\'arcade, vomissements. Agresseurs dispersés par la police. Transport aux urgences pour scanner cérébral.',
         flash: 'Victime de rixe, coups à la tête au sol, Glasgow 13, vomissements. Demande avis.',
         prevenir: ['FDO'],
+        lieux: RUES,
         conference: {
           partenaire: 'FDO',
           appelant: 'Ils sont quatre ou cinq, ils lui mettent des coups de pied, il est par terre, il bouge à peine !',
@@ -211,6 +213,7 @@ module.exports = [
           aupres: 'Je suis de l\'autre côté de la rue.', danger: 'Oui, ils sont encore là, ils sont excités !',
           conscient: 'Il bouge un peu… il gémit.', ou_saigne: 'Il saigne du visage.', alcool: 'Ils ont tous bu, c\'est sûr.',
           nb_victimes: 'Un, par terre.', arme: 'J\'ai pas vu d\'arme.',
+          lieu: 'Dans la rue, devant le bar.', etage: 'On est dehors, sur le trottoir.', acces: 'Devant le bar, il y a du monde.',
         },
       }),
       v('cave-fumee-co', 'Groupe électrogène dans le garage', 'TOX02', 'P1', {

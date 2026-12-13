@@ -228,6 +228,7 @@ module.exports = [
     patient: { sexe: 'H', age: 'Il a 57 ans.', nom: 'Bernard Roux.' },
     lieu: { type: 'nature', acces: 'Le mas Roux, chemin de terre après le pont, je vous attends au portail.' },
     reponses: {
+      lieu: 'À la ferme, au mas Roux, à la sortie du village.',
       entourage: 'Oui, je suis avec lui.',
       danger: 'Non.',
       antecedents: 'Du diabète.',
@@ -498,6 +499,7 @@ module.exports = [
     patient: { sexe: 'H', age: 'Il a 45 ans.', nom: 'Eric Lopez.' },
     lieu: { type: 'nature', acces: 'Sur la digue, au bout du parking.' },
     reponses: {
+      lieu: 'Au bord de la rivière, on pêchait sur la digue.',
       entourage: 'Oui, je suis avec lui.',
       danger: 'Non.',
       antecedents: 'Rien.',
@@ -520,7 +522,7 @@ module.exports = [
         bilan: 'Garçon de 11 ans, multiples épines d\'oursin dans la plante du pied droit, pas de signe infectieux, douleur. Pas de moyen engagé : extraction des épines visibles à la pince par les parents, désinfection, consultation du médecin traitant si rougeur.',
         r: {
           qualite: 'Je suis son papa.', sexe: 'Mon fils.', age: 'Il a 11 ans.', nom_patient: 'Nathan Lopez.', quoi: 'Il marchait sur les rochers, pieds nus.',
-          plaie: 'Plein de petits points noirs sous le pied.', douleur: 'Il a mal, il ne pose pas le pied.', piqure: 'Un oursin.',
+          lieu: 'Sur la plage, près des rochers.', acces: 'On est à côté du poste de secours.', plaie: 'Plein de petits points noirs sous le pied.', douleur: 'Il a mal, il ne pose pas le pied.', piqure: 'Un oursin.',
         },
       }),
       v('vive', 'Piqûre de vive sur la plage', 'TRAU12', 'P3', {
@@ -528,7 +530,7 @@ module.exports = [
         lieux: PLAGES,
         bilan: 'Femme de 43 ans, envenimation par vive au talon gauche, douleur intense, œdème local, pas de signe général. Immersion du pied dans l\'eau chaude, antalgique. Laissée sur place après examen par le VSAV du poste de secours.',
         r: {
-          sexe: 'Ma femme.', age: 'Elle a 43 ans.', nom_patient: 'Sylvie Lopez.', qualite: 'Je suis son mari.', quoi: 'Elle marchait dans l\'eau, elle a senti une piqûre sous le pied.',
+          sexe: 'Ma femme.', age: 'Elle a 43 ans.', nom_patient: 'Sylvie Lopez.', qualite: 'Je suis son mari.', quoi: 'Elle marchait dans l\'eau, elle a senti une piqûre sous le pied.', lieu: 'Sur la plage.', acces: 'On est au poste de secours, avec le maître-nageur.',
           douleur: 'Elle a une douleur atroce, elle pleure.', gonflement: 'Le pied gonfle un peu.', piqure: 'Une vive, d\'après le maître-nageur.', respire: 'Normalement.', vertiges: 'Non.',
         },
         consignes: { refroidir: 'On lui met le pied dans de l\'eau bien chaude, comme le maître-nageur dit.' },
@@ -538,7 +540,7 @@ module.exports = [
         lieux: PISCINES,
         bilan: 'Homme de 45 ans, chute à plat sur l\'eau depuis un plongeoir de 5 m, contusion thoraco-abdominale, souffle coupé régressif, SpO2 98 %, abdomen souple, pas de perte de connaissance. Transport par VSAV vers les urgences pour surveillance.',
         r: {
-          qualite: 'Je suis maître-nageur.', nom_appelant: 'Théo Garcia.', quoi: 'Il a voulu sauter du 5 mètres et il est tombé à plat sur le ventre.', hauteur: 'Cinq mètres.',
+          qualite: 'Je suis maître-nageur.', nom_appelant: 'Théo Garcia.', lieu: 'À la piscine, au bassin de plongée.', acces: 'Entrée principale, quelqu\'un vous attend à l\'accueil.', entourage: 'Oui, je suis avec lui.', quoi: 'Il a voulu sauter du 5 mètres et il est tombé à plat sur le ventre.', hauteur: 'Cinq mètres.',
           respire: 'Il avait le souffle coupé, ça revient.', douleur_ou: 'Le ventre et la poitrine.', conscient: 'Oui, il parle.', pc: 'Non, il est remonté tout seul.', ventre_dur: 'Non, souple.',
         },
       }),
@@ -546,7 +548,7 @@ module.exports = [
         pitch: 'Bonjour, mon ami s\'est retourné en kayak dans le rapide, on l\'a sorti, il a bu la tasse et il a froid, il tousse.',
         bilan: 'Homme de 45 ans, dessalage en kayak en eau vive, immersion brève sans perte de connaissance, toux, frissons, SpO2 97 %, auscultation libre, température 35,9 °C. Réchauffement, transport par VSAV vers les urgences pour surveillance (risque de noyade secondaire).',
         r: {
-          quoi: 'Le kayak s\'est retourné dans le rapide, il est resté dessous quelques secondes.', toux: 'Il tousse un peu.', respire: 'Oui, il respire.', froid: 'Il tremble, il a froid.',
+          quoi: 'Le kayak s\'est retourné dans le rapide, il est resté dessous quelques secondes.', lieu: 'Au bord de la rivière, en bas du rapide.', acces: 'On est sur la berge, à la mise à l\'eau des kayaks.', toux: 'Il tousse un peu.', respire: 'Oui, il respire.', froid: 'Il tremble, il a froid.',
           conscient: 'Oui, il parle.', pc: 'Non.', protection: 'Il avait un gilet et un casque.',
         },
         consignes: { calme: 'On l\'a déshabillé, il est dans une couverture de survie au soleil.' },

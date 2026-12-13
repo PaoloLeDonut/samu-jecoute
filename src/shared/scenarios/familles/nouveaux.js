@@ -54,7 +54,7 @@ module.exports = [
       }),
       v('echelle-haie', 'Chute d\'échelle en taillant la haie', 'TRAU02', 'P1', {
         pitch: "Mon mari est tombé de l'échelle en taillant la haie, il ne peut plus bouger, il a mal au dos !",
-        bilan: "Homme de 63 ans, chute d'une échelle d'environ 3,5 m, réception sur le dos, douleur lombaire intense, pas de déficit moteur ni sensitif, Glasgow 15, TA 140/85. Immobilisation dans un matelas à dépression. Transport par VSAV vers le déchocage.",
+        bilan: "Homme de 63 ans, chute d'une échelle d'environ 3,5 m, réception sur le dos, douleur lombaire intense, pas de déficit moteur ni sensitif, Glasgow 15, TA 140/85. Immobilisation dans un matelas à dépression. Transport par VSAV vers les urgences (imagerie du rachis).",
         prevenir: ['SP'],
         r: {
           quoi: "L'échelle a glissé sur la terrasse, il est tombé de haut, sur le dos.", hauteur: 'Trois mètres et demi, à peu près.', chute: "Il est tombé sur le dos, sur les dalles.",
@@ -283,7 +283,7 @@ module.exports = [
       }),
       v('chute-velo-col', 'Cycliste tombé dans une descente', 'AVP02', 'P1', {
         pitch: "Un cycliste est tombé dans la descente du col, il a glissé sur les gravillons, il ne se relève pas !",
-        bilan: "Homme de 45 ans, chute de vélo à 50 km/h dans une descente, casqué, Glasgow 15, douleur thoracique droite et de la clavicule, SpO2 93 %, FC 110 : suspicion de fractures de côtes et de clavicule. Transport médicalisé vers le déchocage.",
+        bilan: "Homme de 45 ans, chute de vélo à 50 km/h dans une descente, casqué, Glasgow 15, douleur thoracique droite et de la clavicule, SpO2 93 %, FC 110 : suspicion de fractures de côtes et de clavicule. O2, antalgie, transport vers les urgences.",
         flash: 'Chute de vélo à haute vitesse, traumatisme thoracique. Demande SMUR.',
         prevenir: ['SP'],
         r: {
@@ -546,7 +546,7 @@ module.exports = [
       }),
       v('pietonne-agee', 'Dame âgée renversée sur un passage piéton', 'AVP01', 'P1', {
         pitch: "Une vieille dame vient de se faire renverser sur le passage piéton, elle est par terre, elle saigne de la tête !",
-        bilan: "Femme de 82 ans renversée par un véhicule à faible vitesse, traumatisme crânien avec plaie du cuir chevelu, Glasgow 14, sous anticoagulant, douleur de hanche droite avec raccourcissement du membre. Transport médicalisé vers le déchocage.",
+        bilan: "Femme de 82 ans renversée par un véhicule à faible vitesse, traumatisme crânien avec plaie du cuir chevelu, Glasgow 14, sous anticoagulant, douleur de hanche droite avec raccourcissement du membre. Transport vers les urgences : scanner cérébral (sous anticoagulant), fracture du col probable.",
         flash: 'Piétonne de 82 ans sous anticoagulant, TC et fracture de hanche probable. Demande SMUR.',
         r: {
           sexe: 'Une dame âgée.', age: 'Plus de 80 ans.', quoi: "La voiture tournait, elle ne l'a pas vue, elle l'a touchée au passage piéton.", cinetique: "La voiture roulait doucement, elle tournait.",

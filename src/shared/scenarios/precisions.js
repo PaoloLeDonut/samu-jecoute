@@ -185,12 +185,12 @@ module.exports = {
   'morsure/frelons': { animal: 'Des frelons, il a tapé dans un nid en taillant la haie. Une vingtaine de piqûres.', animal_vaccine: 'Le nid est toujours là.' },
   'morsure/meduse': { animal: 'Une méduse, dans la mer.', animal_vaccine: 'Elle est partie.' },
   'randonnee': [
-    p('position_gps', 'Position exacte ?', 'Avez-vous une application qui donne vos coordonnées GPS ? Quel sentier ?', 'Le sentier du Cirque de Navacelles, on est au-dessus de la rivière.'),
+    p('position_gps', 'Position exacte ?', 'Avez-vous une application qui donne vos coordonnées GPS ? Quel sentier ?', 'On n\'a pas d\'application… on est partis de {commune}, on a suivi le balisage jaune, on est sur les hauteurs.'),
     p('reseau', 'Réseau, batterie ?', 'Combien vous reste-t-il de batterie ? Si on coupe, restez où vous êtes.', 'Trente pour cent.'),
     p('accessible', 'Accessible en voiture ?', 'Peut-on arriver près de vous en voiture ?', 'Non, il y a une heure de marche depuis le parking.'),
   ],
   'randonnee/ravin': { accessible: 'Non, il est au fond du ravin, on ne peut pas descendre.' },
-  'randonnee/vipere': { position_gps: 'On est sur le GR, au-dessus de Saint-Guilhem.' },
+  'randonnee/vipere': { position_gps: 'On est sur le GR, au-dessus de {commune}, à peu près une heure de marche du village.' },
   'randonnee/canyoning': { accessible: 'Il est dans l\'eau, au milieu du canyon, il faut une corde.' },
   'accident-sport': [
     p('sport', 'Quel sport ?', 'Quel sport pratiquait-il ? Que s\'est-il passé exactement ?', 'Un match de foot, entre copains.'),
