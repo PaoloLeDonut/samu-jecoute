@@ -4597,6 +4597,10 @@ class GameEngine extends EventEmitter {
       this.message(operateurId, `${x.id} : triez d'abord la victime (UA, UR, impliqué, décédé).`);
       return;
     }
+    if (!hopitalId && vehiculeId) {
+      this.message(operateurId, 'Évacuation impossible : choisissez un hôpital.');
+      return;
+    }
     if (!hopitalId) {
       x.statut = x.tri === 'DCD' ? 'decede' : 'laisse';
       x.a = this.now();

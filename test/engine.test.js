@@ -1124,6 +1124,9 @@ test('plan NOVI : premier bilan chiffré, bilans des victimes un par un (plus gr
   assert.strictEqual(ordre[ordre.length - 1], 'DCD');
   const [v1] = connues();
   engine.dispatch('local', { type: 'TRIER_VICTIME', dossierId: dossier.id, victimeId: v1.id, categorie: v1.categorie });
+  // Évacuer sans hôpital : refusé, la victime n'est pas laissée sur place pour autant.
+  engine.dispatch('local', { type: 'EVACUER_VICTIME', dossierId: dossier.id, victimeId: v1.id, vehiculeId: vsav.id, hopitalId: '' });
+  assert.strictEqual(v1.statut, 'sur_place');
   engine.dispatch('local', { type: 'EVACUER_VICTIME', dossierId: dossier.id, victimeId: v1.id, vehiculeId: vsav.id, hopitalId: 'CHU_LAP' });
   assert.strictEqual(v1.statut, 'evacuee');
   assert.strictEqual(vsav.statut, 'transport');

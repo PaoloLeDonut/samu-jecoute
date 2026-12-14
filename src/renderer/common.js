@@ -497,10 +497,13 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
   const blocs = [];
   for (const d of dossiers) {
     if (d.novi && (tous || !d.novi.termineA)) {
+      const restantes = d.novi.victimes.filter((x) => x.connueA && x.statut === 'sur_place').length;
       blocs.push(resume ? `<div class="bilan bilan-resume novi" data-dossier="${d.id}" title="Ouvrir le dossier">
         <div class="entete-bilan"><span>PLAN NOVI en cours — ${d.novi.victimes.length} victime(s)</span>
         <a class="lien-dossier" data-dossier="${d.id}">Voir le dossier ${echapper(d.numero)}</a></div></div>`
-        : htmlNovi(d, etat, avecDossier));
+        : compact ? `<div class="bilan bilan-resume novi"><div class="entete-bilan"><span>PLAN NOVI en cours — ${restantes} victime(s) à prendre en charge :
+          triez-les et évacuez-les dans l'onglet <b>TRIAGE</b> du dossier.</span></div></div>`
+          : htmlNovi(d, etat, avecDossier));
     }
     if (d.effecteur && ['en_route', 'sur_place'].includes(d.effecteur.statut)) {
       const e = d.effecteur;
@@ -748,8 +751,9 @@ function gererClicBilan(b) {
     });
     return true;
   }
-  if (b.dataset.evacuer) {
+  if (b.dataset.evacuer && !b.dataset.dossierNovi) {
     const bloc = b.closest('[data-orientation]');
+    if (!bloc) return true;
     const choix = bloc.querySelector('select[data-evacuation]');
     if (!choix || !choix.value) return true;
     window.samu.dispatch({
@@ -763,7 +767,7 @@ function gererClicBilan(b) {
     });
     return true;
   }
-  if (b.dataset.laisser) {
+  if (b.dataset.laisser && !b.dataset.dossierNovi) {
     window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.laisser, victimeId: b.dataset.victime || null, hopitalId: null });
     return true;
   }
@@ -802,7 +806,7 @@ function gererClicBilan(b) {
   }
   if (b.dataset.evacuer || b.dataset.laisserVictime) {
     const ligne = b.closest('[data-ligne-victime]');
-    const val = (k) => { const x = ligne && ligne.querySelector(`[data-champ="${k}"]`); return x ? x.value : ''; };
+    const val = (k) => { const x = ligne && ligne.querySelector(`[data-novi-champ="${k}"]`); return x ? x.value : ''; };
     window.samu.dispatch({
       type: 'EVACUER_VICTIME',
       dossierId: b.dataset.dossierNovi,
@@ -858,9 +862,9 @@ function htmlNovi(d, etat, avecDossier) {
       data-trier="${c}" data-victime="${x.id}" data-dossier-novi="${d.id}" title="${TITRES_TRI[c]}" ${x.statut === 'sur_place' ? '' : 'disabled'}>${LIBELLES_TRI[c]}</button>`).join('');
     let action;
     if (x.statut === 'sur_place') {
-      action = `<select data-champ="vehicule" data-garder="${d.id}-${x.id}-v" ${optTransport ? '' : 'disabled'}>${optTransport || '<option value="">aucun moyen de transport sur place</option>'}</select>
-        <select data-champ="accompagnant" data-garder="${d.id}-${x.id}-a">${optAcc}</select>
-        <select data-champ="hopital" data-garder="${d.id}-${x.id}-h">${optHop}</select>
+      action = `<select data-novi-champ="vehicule" data-garder="${d.id}-${x.id}-v" ${optTransport ? '' : 'disabled'}>${optTransport || '<option value="">aucun moyen de transport sur place</option>'}</select>
+        <select data-novi-champ="accompagnant" data-garder="${d.id}-${x.id}-a">${optAcc}</select>
+        <select data-novi-champ="hopital" data-garder="${d.id}-${x.id}-h">${optHop}</select>
         <button type="button" class="btn btn-petit" data-evacuer="1" data-victime="${x.id}" data-dossier-novi="${d.id}" ${optTransport && x.tri ? '' : 'disabled'}>Évacuer</button>
         <button type="button" class="btn btn-petit" data-laisser-victime="1" data-victime="${x.id}" data-dossier-novi="${d.id}" ${x.tri ? '' : 'disabled'}
           title="Impliqué laissé sur place, ou décès constaté">${x.tri === 'DCD' ? 'Constater' : 'Laisser'}</button>`;

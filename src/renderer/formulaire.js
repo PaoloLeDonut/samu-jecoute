@@ -1,7 +1,7 @@
 // Formulaire du dossier de régulation, partagé par la fenêtre de prise
 // d'appel et la fenêtre « dossier ». Construit à partir de la description
 // envoyée par le moteur (catalog.ONGLETS_DOSSIER).
-/* global document, echapper, reparerAccents */
+/* global document, echapper, reparerAccents, gererClicBilan, majHTMLOrientation */
 
 /** Met en minuscules et retire les accents, pour la recherche. */
 function normaliser(texte) {
@@ -337,6 +337,46 @@ function creerFormulaire(conteneur, catalog, {
       if (el && el._html !== html) { el.innerHTML = html; el._html = html; }
     },
     afficherOnglet,
+    /**
+     * Afflux de victimes (plan NOVI) : l'onglet « Triage » remplace les
+     * onglets Patient. Il contient le tableau de tri et d'évacuation.
+     * @param {string|null} html tableau NOVI, null s'il n'y a pas d'afflux
+     * @param {boolean} aTraiter des victimes attendent d'être prises en charge
+     */
+    majTriage(html, aTraiter = false) {
+      let onglet = conteneur.querySelector('.onglets-dossier [data-onglet="triage"]');
+      let page = conteneur.querySelector('.page-onglet[data-page="triage"]');
+      const patients = conteneur.querySelectorAll('.onglets-dossier [data-onglet^="patient"]');
+      if (!html) {
+        if (onglet) { onglet.remove(); page.remove(); }
+        patients.forEach((b) => { b.hidden = false; });
+        if (ongletActif === 'triage') afficherOnglet('recap');
+        return;
+      }
+      if (!onglet) {
+        onglet = document.createElement('button');
+        onglet.type = 'button';
+        onglet.className = 'onglet onglet-triage';
+        onglet.dataset.onglet = 'triage';
+        onglet.textContent = 'Triage';
+        onglet.title = 'Plan NOVI : trier les victimes (UA, UR, impliqués, DCD) et les évacuer';
+        const ref = conteneur.querySelector('.onglets-dossier [data-onglet="patient"]');
+        conteneur.querySelector('.onglets-dossier').insertBefore(onglet, ref);
+        page = document.createElement('div');
+        page.className = 'page-onglet page-triage';
+        page.dataset.page = 'triage';
+        conteneur.querySelector('.contenu-formulaire').appendChild(page);
+        page.addEventListener('pointerdown', (e) => {
+          const b = e.target.closest('button:not(:disabled)');
+          if (b) gererClicBilan(b);
+        });
+        afficherOnglet('triage');
+      }
+      patients.forEach((b) => { b.hidden = true; });
+      if (ongletActif.startsWith('patient')) afficherOnglet('triage');
+      onglet.classList.toggle('a-traiter', aTraiter);
+      majHTMLOrientation(page, html);
+    },
     /**
      * Plusieurs patients : un onglet « Patient N » par victime, à côté de
      * Récapitulatif, Lieu, Appelant. Le patient 1 garde l'onglet Patient.

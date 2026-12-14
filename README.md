@@ -304,6 +304,12 @@ votre **fonction** :
   non de « alors », « madame », « est-ce que »… Il compare aussi les autres
   phrases que Windows a cru entendre. Le bruit et l'écho de la voix de
   l'appelant ne posent plus de question au hasard.
+- **Plan NOVI : onglet « Triage »** : dans un afflux de victimes, l'onglet
+  *Patient* du dossier devient *Triage*, en rouge, qui clignote tant que des
+  victimes attendent. Il s'ouvre tout seul et contient le tableau de tri
+  (UA, UR, impliqué, DCD) et d'évacuation (moyen, accompagnant, hôpital).
+  Le bouton « Évacuer » du tableau NOVI marche de nouveau : il ne faisait
+  plus rien.
 - **Répondre oui ou non à l'appelant** : boutons « Oui » et « Non » dans
   le bandeau *Dialogue* (ou « oui » / « non » à la dictée). Quand
   l'appelant demande « Vous envoyez quelqu'un ou pas ? », « Je continue à

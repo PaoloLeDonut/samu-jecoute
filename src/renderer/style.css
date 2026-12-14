@@ -1221,3 +1221,16 @@ body.hrp > .barre-titre { display: none; }
 .panneau h2 span.oui-non { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 10px; }
 .oui-non .btn-petit { font-size: 10px; padding: 0 8px; line-height: 14px; text-transform: none; letter-spacing: 0; }
 .oui-non.attend .btn-petit:not(:disabled) { background: #fff2a8; animation: clignote 0.8s steps(2) 3; }
+
+/* Plan NOVI : onglet Triage du dossier */
+.onglet.onglet-triage { color: #a00; font-weight: bold; }
+.page-triage { overflow-x: hidden; }
+.page-triage .bilan.novi { margin: 0; }
+.page-triage .table-novi { width: 100%; table-layout: fixed; }
+.page-triage .table-novi td:first-child { width: 22px; }
+.page-triage .table-novi .desc-victime { min-width: 0; width: 34%; white-space: normal; overflow-wrap: anywhere; }
+.page-triage .table-novi .tri { width: 134px; }
+.page-triage .table-novi .action-victime { min-width: 0; }
+.page-triage .table-novi select { max-width: none; width: 100%; display: block; }
+.page-triage .table-novi .action-victime .btn-petit { margin: 1px 2px 0 0; }
+.onglets-dossier .onglet-triage.a-traiter:not(.actif) { animation: clignote 1s steps(2) infinite; }
