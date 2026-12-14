@@ -137,7 +137,7 @@ function tirerScenario(random = Math.random, recents = [], { nuit = false, partA
   return tirage;
 }
 
-const PRECISIONS = require('./precisions');
+const PRECISIONS = { ...require('./precisions'), ...require('./precisions-2') };
 /**
  * Questions de « situation précise » de l'appel : celles du scénario, puis
  * celles de la variante (qui peuvent changer une réponse).

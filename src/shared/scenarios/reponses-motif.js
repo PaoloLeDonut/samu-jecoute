@@ -187,11 +187,10 @@ const NOYADE = {
   assis_respirer: '{Il} est assis{e} au bord, {il} n\'arrive pas à reprendre son souffle.',
 };
 const CO = {
-  fumee: 'Non, pas de fumée, mais le chauffe-eau est dans la salle de bain.',
-  cephalee: 'Oui, mal à la tête, tout le monde a mal à la tête.',
+  fumee: 'Non, pas de fumée.',
+  cephalee: 'Oui, mal à la tête.',
   nausees: 'Oui, des nausées.',
   vertiges: 'Oui, ça tourne.',
-  enfants_presents: 'Oui, mon fils de 8 ans.',
 };
 const PSY_AGITATION = {
   drogue: 'Je pense qu\'{il} a fumé, oui, et peut-être autre chose.',

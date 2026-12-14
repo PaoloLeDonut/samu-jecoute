@@ -1215,3 +1215,9 @@ body.hrp > .barre-titre { display: none; }
 .pied-accueil { margin-top: auto; padding-top: 20px; font-size: 11px; color: #9ca3af; }
 /* Bannière du logiciel PARS 15 (écran d'identification, dans le jeu) */
 .logo-connexion small { display: block; font-size: 10px; font-weight: normal; color: #555; letter-spacing: 0.3px; margin-top: 2px; }
+
+/* Répondre oui / non à l'appelant */
+.zone-dialogue > h2 { display: flex; align-items: center; gap: 4px; }
+.panneau h2 span.oui-non { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 10px; }
+.oui-non .btn-petit { font-size: 10px; padding: 0 8px; line-height: 14px; text-transform: none; letter-spacing: 0; }
+.oui-non.attend .btn-petit:not(:disabled) { background: #fff2a8; animation: clignote 0.8s steps(2) 3; }

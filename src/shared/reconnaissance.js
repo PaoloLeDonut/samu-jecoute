@@ -125,13 +125,31 @@
     return liste.filter((x) => x && normaliser(x).length > 2);
   }
 
+  // Réponses de l'ARM à une question de l'appelant (« Vous envoyez quelqu'un ? »).
+  const OUI_NON = {
+    oui: ['oui', 'oui oui', 'oui bien sûr', 'bien sûr', 'oui tout à fait', 'tout à fait', 'oui c\'est ça', 'oui d\'accord',
+      'oui on vous envoie quelqu\'un', 'oui les secours arrivent', 'oui ils arrivent', 'oui on arrive', 'oui je reste avec vous',
+      'oui continuez', 'oui c\'est sérieux', 'oui c\'est grave', 'affirmatif'],
+    non: ['non', 'non non', 'non pas pour l\'instant', 'pas pour l\'instant', 'non pas encore', 'non vous pouvez arrêter',
+      'non ce n\'est pas grave', 'non ça n\'a pas l\'air grave', 'non je dois raccrocher', 'négatif'],
+  };
+
+  /** « oui », « non » ou null : la phrase est-elle une simple réponse oui / non ? */
+  function ouiNon(phrase) {
+    const t = normaliser(phrase).replace(/^(alors|euh|bon|madame|monsieur|ecoutez) /, '');
+    for (const [rep, liste] of Object.entries(OUI_NON)) if (liste.some((x) => normaliser(x) === t)) return rep;
+    const m = t.split(' ');
+    if (m.length <= 6 && (m[0] === 'oui' || m[0] === 'non')) return m[0];
+    return null;
+  }
+
   /** Phrases attendues par la grammaire de la reconnaissance vocale (sans ponctuation). */
   function phrasesDictee(questions, questionsVous = {}) {
     const propre = (t) => String(t || '').replace(/[?!.,;:«»"()]/g, ' ').replace(/’/g, '\'').replace(/\s+/g, ' ').trim();
     const ensemble = new Set();
     const ajouter = (t) => {
       const p = propre(t);
-      if (p.length > 3 && p.split(' ').length <= 16) ensemble.add(p);
+      if (p.length > 1 && p.split(' ').length <= 16) ensemble.add(p);
     };
     for (const q of questions) {
       for (const f of formulations(q, questionsVous)) {
@@ -144,6 +162,7 @@
         if (sans !== f) ajouter(sans);
       }
     }
+    for (const liste of Object.values(OUI_NON)) liste.forEach(ajouter);
     return [...ensemble];
   }
 
@@ -183,7 +202,7 @@
     return meilleure && meilleure.score >= 0.34 ? meilleure : null;
   }
 
-  const exporte = { FORMULATIONS, SYNONYMES, normaliser, mots, formulations, phrasesDictee, questionProche };
+  const exporte = { OUI_NON, ouiNon, FORMULATIONS, SYNONYMES, normaliser, mots, formulations, phrasesDictee, questionProche };
   if (typeof module !== 'undefined' && module.exports) module.exports = exporte;
   else global.RECONNAISSANCE = exporte;
 }(typeof window !== 'undefined' ? window : globalThis));

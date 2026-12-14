@@ -136,6 +136,25 @@ const CATEGORIES_NOVI = ['UA', 'UR', 'IMP', 'DCD'];
 const cap = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 const sans = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+// Ce que l'appelant demande à l'ARM, pour lui répondre oui ou non.
+const QUESTIONS_APPELANT = [
+  ['envoi', /envoy(ez|er)|quelqu.un (va|vient|doit) venir|vous (allez|venez) venir|ils (arrivent|viennent|vont venir)|(une|l.)ambulance|les pompiers (vont|viennent|arrivent)|quelqu.un va venir|vous venez/i],
+  ['continuer', /je continue|je dois continuer|je (dois )?arr[êe]te|j.arr[êe]te|j.appuie encore|je (dois )?(appuyer|masser)/i],
+  ['rester', /rester (un peu )?avec moi|ne (me )?raccroch|ne me laissez pas|restez avec moi|raccrocher \?/i],
+  ['grave', /c.est grave|est-ce que c.est grave|(il|elle) va mourir|c.est dangereux|c.est s[ée]rieux/i],
+  ['rassurer', /[çc]a va aller|(il|elle) va s.en sortir|(il|elle) va (bien|guérir)|on va (le|la) sauver/i],
+  ['questions', /pourquoi toutes ces questions|pourquoi vous me demandez/i],
+];
+// Ce que dit l'ARM selon la question : [oui, non].
+const REPONSES_ARM = {
+  envoi: ['Oui, on s\'occupe de vous, des secours vont venir.', 'Non, pas pour l\'instant.'],
+  continuer: ['Oui, continuez, ne vous arrêtez pas.', 'Non, vous pouvez arrêter.'],
+  rester: ['Oui, je reste avec vous.', 'Non, je dois libérer la ligne. Rappelez le 15 si quoi que ce soit change.'],
+  grave: ['Oui, c\'est sérieux, c\'est pour ça qu\'on fait vite.', 'Non, ça n\'a pas l\'air grave.'],
+  rassurer: ['Oui, on fait tout ce qu\'il faut.', 'Je ne peux pas vous le dire, on fait au mieux.'],
+  questions: ['Oui, c\'est important : ça nous aide à envoyer ce qu\'il faut.', 'C\'est important : ça nous aide à envoyer ce qu\'il faut.'],
+};
+
 class GameEngine extends EventEmitter {
   /**
    * @param {object} [opts]
@@ -772,6 +791,7 @@ class GameEngine extends EventEmitter {
       MAJ_DOSSIER: () => this.majDossier(action.dossierId, { [action.champ]: action.valeur }),
       MAJ_DOSSIER_MULTI: () => this.majDossier(action.dossierId, action.champs, true),
       DONNER_CONSIGNE: () => this.donnerConsigne(operateurId, action.consigneId),
+      REPONDRE_APPELANT: () => this.repondreAppelant(operateurId, action.reponse === 'oui'),
       LOCALISER: () => this.localiser(action.dossierId, action),
       ENGAGER_MOYEN: () => this.engagerMoyen(operateurId, action.vehiculeId, action.dossierId),
       ORIENTER: () => this.orienter(operateurId, action, action.hopitalId || null),
@@ -1596,6 +1616,76 @@ class GameEngine extends EventEmitter {
   }
 
   /** L'ARM donne une consigne (geste, conduite à tenir) à l'appelant. */
+  /**
+   * Question que l'appelant vient de poser à l'ARM (« Vous envoyez quelqu'un ? »,
+   * « Je continue ? ») : sa dernière réplique, si elle demande quelque chose et
+   * qu'on n'y a pas encore répondu.
+   * @returns {{ type: string, i: number } | null}
+   */
+  questionDeLAppelant(appel) {
+    let i = appel.dialogue.length - 1;
+    while (i >= 0 && appel.dialogue[i].qui === 'SYSTEME') i -= 1;
+    const l = appel.dialogue[i];
+    if (!l || l.qui !== 'APPELANT' || !/\?/.test(l.texte) || appel.reponduA === i) return null;
+    const t = l.texte;
+    const type = QUESTIONS_APPELANT.find(([, re]) => re.test(t));
+    return { type: type ? type[0] : 'autre', i };
+  }
+
+  /** L'ARM répond « oui » ou « non » à l'appelant. */
+  repondreAppelant(operateurId, oui) {
+    const appel = this.appelActif(operateurId);
+    if (!appel) return;
+    const dossier = this.trouverDossier(appel.dossierId);
+    const q = this.questionDeLAppelant(appel);
+    const type = q ? q.type : null;
+    const parle = REPONSES_ARM[type] || ['Oui.', 'Non.'];
+    this.ligne(appel, this.parleur(operateurId), oui ? parle[0] : parle[1]);
+    if (q) appel.reponduA = q.i;
+    if (dossier) this.journal(dossier, `Réponse à l'appelant : ${oui ? 'oui' : 'non'}`);
+    this.changed();
+    this.plusTard(appel, () => {
+      const choix = (liste) => this.choisir(liste);
+      const s = scenarios.trouverScenario(appel.scenarioId);
+      const grave = scenarios.estGrave(appel.scenarioId, appel.varianteId, this.etatPatient(dossier));
+      const secours = !!dossier && (this.moyensDuDossier(dossier.id).length > 0 || !!dossier.effecteur);
+      let texte;
+      if (!q) {
+        texte = choix(['Pardon ? Oui quoi ?', 'Euh… pardon, je ne comprends pas.', 'Hein ? Je ne vous ai rien demandé…']);
+      } else if (type === 'envoi') {
+        if (oui) {
+          appel.promis = true;
+          texte = secours ? choix(['Ah, ils sont en route ? Merci… merci beaucoup.', 'D\'accord, merci ! On les attend.'])
+            : choix(['Merci… merci. Dites-leur de faire vite.', 'D\'accord, merci ! Qu\'est-ce que je fais en attendant ?']);
+        } else if (grave) {
+          if (appel.humeur !== 'panique') appel.humeur = 'agace';
+          texte = choix(['Comment ça, non ?! Mais il va très mal, là ! Vous vous rendez compte ?!', 'Non ?! Mais qu\'est-ce qu\'il faut pour que vous envoyiez quelqu\'un ?!']);
+        } else {
+          texte = choix(['Ah… bon. Alors je fais quoi, moi ?', 'D\'accord… Et s\'il ne va pas mieux, je rappelle ?']);
+        }
+      } else if (type === 'rester') {
+        texte = oui ? choix(['Merci… Merci, ça me rassure.', 'D\'accord… merci, restez avec moi.'])
+          : choix(['D\'accord… d\'accord, je comprends.', 'Bon… Je vous rappelle si ça change, alors.']);
+        if (oui) appel.insiste = Math.max(appel.insiste || 0, 1);
+      } else if (type === 'continuer') {
+        texte = oui ? choix(['D\'accord, je continue ! Un, deux, trois…', 'Oui, oui, je continue, je ne lâche pas !'])
+          : choix(['J\'arrête ? Vous êtes sûr ?', 'D\'accord… j\'arrête.']);
+      } else if (type === 'grave') {
+        texte = oui ? choix(['Oh mon Dieu… Faites quelque chose, s\'il vous plaît…', 'Ah… Bon. Je fais tout ce que vous me dites.'])
+          : choix(['Ouf… Merci, ça me rassure.', 'Ah, tant mieux… J\'ai eu tellement peur.']);
+      } else if (type === 'rassurer') {
+        texte = oui ? choix(['Merci… Merci beaucoup.', 'D\'accord… je vais essayer de rester calme.'])
+          : choix(['Comment ça ?! Ne me dites pas ça !', 'Vous… vous ne savez pas ? Oh non…']);
+      } else if (type === 'questions') {
+        texte = choix(['Bon, d\'accord… allez-y.', 'D\'accord, d\'accord. Je vous écoute.']);
+      } else {
+        texte = oui ? choix(['D\'accord.', 'Ah, d\'accord, très bien.', 'D\'accord, merci.'])
+          : choix(['Ah… d\'accord.', 'Ah non ? Bon, d\'accord.', 'D\'accord, je ne fais rien alors.']);
+      }
+      this.ligne(appel, 'APPELANT', this.texte(appel, s && s.soignant ? texte.replace(/Oh mon Dieu… /, '') : texte));
+    });
+  }
+
   donnerConsigne(operateurId, consigneId) {
     const appel = this.appelActif(operateurId);
     const consigne = catalog.CONSIGNES.find((c) => c.id === consigneId);
@@ -1674,7 +1764,7 @@ class GameEngine extends EventEmitter {
       ]);
     } else if (!deja && appel.trait && appel.trait.type === 'enfant') {
       refus = "Non… ne raccroche pas s'il te plaît… j'ai peur tout seul…";
-    } else if (!deja && grave && !secours && !decision && !appel.ligne) {
+    } else if (!deja && grave && !secours && !decision && !appel.ligne && !appel.promis) {
       refus = this.choisir([
         "Attendez ! Vous envoyez quelqu'un ou pas ? Vous ne m'avez rien dit !",
         "Raccrocher ? Mais il se passe quoi, maintenant ? Quelqu'un va venir ?",

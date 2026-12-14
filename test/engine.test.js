@@ -2593,3 +2593,43 @@ test('Bilan d\'une VLSM repris par un SMUR engagé ensuite : marqué en suspens,
   for (let i = 0; i < 600 && !dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlm.id); i++) avancer(5000);
   assert.ok(dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlm.id), 'le SMUR passe son bilan');
 });
+
+test('oui / non : l\'ARM répond à la question de l\'appelant', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocher(engine, 'malaise-domicile', 'avc');
+  avancer(3000);
+  // Sans question de l'appelant : il ne comprend pas.
+  engine.dispatch('local', { type: 'REPONDRE_APPELANT', reponse: 'oui' });
+  assert.strictEqual(appel.dialogue.at(-1).texte, 'Oui.');
+  avancer(4000);
+  assert.match(appel.dialogue.at(-1).texte, /Pardon|comprends|demandé/);
+  // « Vous envoyez quelqu'un ? » → « Oui, des secours vont venir », l'appelant est rassuré.
+  engine.ligne(appel, 'APPELANT', 'Vous envoyez quelqu\'un ou pas ?');
+  assert.strictEqual(engine.questionDeLAppelant(appel).type, 'envoi');
+  engine.dispatch('local', { type: 'REPONDRE_APPELANT', reponse: 'oui' });
+  assert.match(appel.dialogue.at(-1).texte, /secours vont venir/);
+  assert.strictEqual(engine.questionDeLAppelant(appel), null, 'question répondue');
+  avancer(4000);
+  assert.strictEqual(appel.dialogue.at(-1).qui, 'APPELANT');
+  assert.ok(appel.promis);
+  // « Je continue ? » → « Non, vous pouvez arrêter ».
+  engine.ligne(appel, 'APPELANT', 'Je continue à appuyer ?');
+  engine.dispatch('local', { type: 'REPONDRE_APPELANT', reponse: 'non' });
+  assert.match(appel.dialogue.at(-1).texte, /pouvez arrêter/);
+});
+
+test('dictée : « oui » et « non » sont des réponses à l\'appelant', () => {
+  const R = require('../src/shared/reconnaissance');
+  assert.strictEqual(R.ouiNon('oui on vous envoie quelqu\'un'), 'oui');
+  assert.strictEqual(R.ouiNon('Non, pas pour l\'instant'), 'non');
+  assert.strictEqual(R.ouiNon('alors madame il respire'), null);
+});
+
+test('situation précise : questions de l\'intoxication au monoxyde de carbone', () => {
+  const sc = require('../src/shared/scenarios');
+  for (const [s, v] of [['piege-homme', 'fatigue-co'], ['camping-hotel', 'co-camping-car'], ['novi', 'co'], ['voisin-ne-repond-pas', 'co']]) {
+    const ids = sc.precisions(s, v).map((p) => p.id);
+    for (const id of ['p:co_appareil', 'p:co_plusieurs', 'p:co_dehors', 'p:co_detecteur']) assert.ok(ids.includes(id), `${s}/${v} : ${id}`);
+    assert.ok(sc.precisions(s, v).every((p) => p.reponse && !/undefined/.test(p.reponse)), `${s}/${v} : réponse manquante`);
+  }
+});

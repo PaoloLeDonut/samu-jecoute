@@ -304,6 +304,21 @@ votre **fonction** :
   non de « alors », « madame », « est-ce que »… Il compare aussi les autres
   phrases que Windows a cru entendre. Le bruit et l'écho de la voix de
   l'appelant ne posent plus de question au hasard.
+- **Répondre oui ou non à l'appelant** : boutons « Oui » et « Non » dans
+  le bandeau *Dialogue* (ou « oui » / « non » à la dictée). Quand
+  l'appelant demande « Vous envoyez quelqu'un ou pas ? », « Je continue à
+  appuyer ? », « C'est grave ? » ou « Vous pouvez rester avec moi ? », les
+  boutons clignotent. L'ARM répond avec une phrase adaptée (« Oui, on
+  s'occupe de vous, des secours vont venir. ») et l'appelant réagit : il se
+  rassure, s'énerve si on lui refuse des secours alors que c'est grave, ou
+  continue le massage.
+- **Nouvelles questions de situation** (onglet *Situation précise*) :
+  - intoxication au monoxyde de carbone : appareil de chauffage, autres
+    malades, mieux dehors, détecteur, durée d'exposition, aération,
+    enfants ou femme enceinte, animaux malades ;
+  - électrisation, pendaison, piqûres, hypothermie, grossesse qui saigne,
+    convulsion de l'enfant, mal au ventre, fièvre de l'adulte, plaie par
+    couteau, chute de la personne âgée.
 - **Voix des appelants plus naturelles** : les meilleures voix françaises
   de Windows passent en premier, et une voix du bon sexe garde sa hauteur
   naturelle (moins de voix « métalliques »). Chaque appelant a son propre

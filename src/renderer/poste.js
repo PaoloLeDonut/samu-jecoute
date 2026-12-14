@@ -493,6 +493,13 @@ const appelantParle = () => (window.speechSynthesis && window.speechSynthesis.sp
 function phraseEntendue(e) {
   const appel = appelEnCours();
   if (!appel || !dictee) return;
+  // « Oui », « non » : réponse à ce que l'appelant vient de demander.
+  const on = RECONNAISSANCE.ouiNon(e.texte);
+  if (on && !appelantParle() && (e.grammaire === 'questions' || e.confiance >= 0.4)) {
+    envoyer({ type: 'REPONDRE_APPELANT', reponse: on });
+    messagePoste(`🎤 « ${e.texte} » → réponse ${on.toUpperCase()} à l'appelant`);
+    return;
+  }
   const r = RECONNAISSANCE.questionProche(e.alternatives || [e.texte], questionsPossibles(appel), REF.catalog.QUESTIONS_VOUS || {});
   // Dictée libre peu sûre et rien de proche : bruit ou phrase hors sujet.
   const sur = r && (e.grammaire === 'questions' ? e.confiance >= 0.25 || r.score >= 1.5 : r.score >= 0.45 || e.confiance >= 0.5);
@@ -525,6 +532,34 @@ if (window.samu.onDictee) {
 boutonDicter.addEventListener('click', () => (dictee ? arreterDictee('Micro coupé.') : demarrerDictee()));
 majBoutonDicter();
 
+// Boutons OUI / NON dans le bandeau « Dialogue » : répondre à ce que demande
+// l'appelant (« Vous envoyez quelqu'un ? », « Je continue ? »).
+const zoneOuiNon = document.createElement('span');
+zoneOuiNon.className = 'oui-non';
+zoneOuiNon.innerHTML = 'Répondre : <button type="button" class="btn btn-petit" data-oui-non="oui" title="Répondre OUI à l\'appelant">Oui</button>'
+  + '<button type="button" class="btn btn-petit" data-oui-non="non" title="Répondre NON à l\'appelant">Non</button>';
+document.querySelector('.zone-dialogue > h2').appendChild(zoneOuiNon);
+zoneOuiNon.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-oui-non]');
+  if (b && !b.disabled) envoyer({ type: 'REPONDRE_APPELANT', reponse: b.dataset.ouiNon });
+});
+
+/** L'appelant attend-il une réponse (sa dernière réplique est une question) ? */
+function appelantDemande(appel) {
+  if (!appel) return false;
+  let i = appel.dialogue.length - 1;
+  while (i >= 0 && appel.dialogue[i].qui === 'SYSTEME') i -= 1;
+  const l = appel.dialogue[i];
+  return Boolean(l && l.qui === 'APPELANT' && /\?/.test(l.texte) && appel.reponduA !== i);
+}
+
+function majOuiNon(appel) {
+  const attend = appelantDemande(appel);
+  zoneOuiNon.classList.toggle('attend', attend);
+  for (const b of zoneOuiNon.querySelectorAll('button')) b.disabled = !appel;
+  zoneOuiNon.title = attend ? 'L\'appelant vous pose une question : répondez oui ou non.' : '';
+}
+
 /** Après chaque rendu : coupe le micro en fin d'appel, suit les questions de la situation. */
 function suivreDictee(appel) {
   $('dicter').disabled = !appel && !dictee;
@@ -543,6 +578,7 @@ function apresRendu(appel) {
   voixApresRendu(appel);
   afficherMessageLocal();
   suivreDictee(appel);
+  majOuiNon(appel);
   if (!appel) modale.hidden = true;
 }
 
