@@ -130,7 +130,7 @@ module.exports = [
       v('chute-freinage', 'Chute d\'une passagère lors d\'un freinage d\'urgence', 'TRAU03', 'P2', {
         pitch: 'Allô, j\'ai dû piler, une passagère âgée est tombée dans le bus, elle a mal à l\'épaule et ne peut plus bouger le bras.',
         lieux: TRANSPORTS,
-        bilan: 'Femme de 81 ans, chute lors d\'un freinage d\'urgence de bus, traumatisme de l\'épaule droite avec impotence, suspicion de fracture de l\'humérus, pas de traumatisme crânien. Transport VSAV vers les urgences.',
+        bilan: 'Femme de 72 ans, chute lors d\'un freinage d\'urgence de bus, traumatisme de l\'épaule droite avec impotence, suspicion de fracture de l\'humérus, pas de traumatisme crânien. Transport VSAV vers les urgences.',
         r: {
           quoi: 'Une voiture m\'a coupé la route, j\'ai freiné fort, elle est tombée dans l\'allée.',
           douleur: 'Oui, l\'épaule droite.', deformation: 'L\'épaule est bizarre, elle tient son bras.', tete: 'Non, elle ne s\'est pas cogné la tête.',

@@ -10,7 +10,7 @@ const EventEmitter = require('events');
 const catalog = require('./catalog');
 const scenarios = require('./scenarios');
 const parole = require('./scenarios/parole');
-const { composerBilan, composerFlash, niveauBilan, ecgDeduit } = require('./scenarios/bilans');
+const { composerBilan, composerFlash, niveauBilan, ecgDeduit, gravite } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
 const { ficheDepuisBilan } = require('./fiche-bilan');
 const geo = require('./geo');
@@ -3046,7 +3046,8 @@ class GameEngine extends EventEmitter {
    * Équipe dont la victime a besoin en plus des secouristes : 'smur',
    * 'infirmier' (une VLSM suffit) ou null (le VSAV suffit, patient stable).
    * P0, arrêt cardiaque ou aggravation : SMUR. Sinon, pour un patient grave,
-   * le niveau est tiré une fois pour le dossier.
+   * le niveau découle du bilan (constantes, signes de détresse), une fois
+   * pour le dossier.
    */
   besoinMedical(dossier, vid = null, etat = this.etatPatient(dossier)) {
     const victime = vid && dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
@@ -3058,11 +3059,17 @@ class GameEngine extends EventEmitter {
     const stPlus = v && (v.filiere === 'CATHE' || /^st_/.test(v.ecg || '') || (/sus-décalage/i.test(v.bilan || '') && !/sans sus-décalage/i.test(v.bilan || '')));
     if (!v || v.attendu.priorite === 'P0' || this.enArret(dossier) || aggrave || dossier.novi || stPlus) return 'smur';
     if (!dossier.besoin) {
-      // Polytraumatisé, grand brûlé : le plus souvent un SMUR.
-      const lourd = ['TRAUMA', 'BRULES'].includes(v.filiere);
-      const [smur, infirmier] = lourd ? [0.7, 0.25] : [0.4, 0.35];
-      const r = this.random();
-      dossier.besoin = r < smur ? 'smur' : r < smur + infirmier ? 'infirmier' : 'aucun';
+      // Selon le bilan lui-même : détresse vitale → SMUR, signe de gravité
+      // modéré → infirmier (analgésie, surveillance scopée), rien → le
+      // VSAV suffit. Pas de tirage au sort : la demande se justifie.
+      const { niveau } = gravite({
+        texte: scenarios.bilan(dossier.scenarioId, dossier.varianteId, etat, 'complet'),
+        motif: v.attendu.motif,
+        graine: `${dossier.id}|${etat || ''}`,
+        reponse: (q) => scenarios.reponse(dossier.scenarioId, dossier.varianteId, q, etat),
+        ecg: v.ecg || null,
+      });
+      dossier.besoin = niveau === 'vital' ? 'smur' : niveau === 'modere' ? 'infirmier' : 'aucun';
     }
     return dossier.besoin === 'aucun' ? null : dossier.besoin;
   }

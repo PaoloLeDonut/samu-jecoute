@@ -376,6 +376,20 @@ function deduire(s, v, e, questionId, brute, p) {
     return `Oui, ${p.g.il} est diabétique.`;
   }
   if (questionId === 'anticoagulants' && MOTS_ANTICOAG.test(connus)) return `Oui. ${trt.texte}`;
+  // Le bilan des secours dit ce que la réponse générique ignore (chute, diabète).
+  const bilanTexte = String(e.bilan || (v && v.bilan) || '');
+  const fem = p.g.il === 'elle';
+  if (questionId === 'chute' && /\b(chute|tomb[ée]e?s?)\b/i.test(bilanTexte)
+    && !/(sans|pas de|ni) chute|chute (de tension|de pression|d'(un )?arbre|de pierres|de neige)|arbre tombé|pas tomb/i.test(bilanTexte)) {
+    return `Oui, ${p.g.il} est tombé${fem ? 'e' : ''}.`;
+  }
+  const diabBilan = /diabétique|diabète/i.test(bilanTexte) && !/non diabétique|pas diabétique/i.test(bilanTexte);
+  const diab = R('diabete');
+  const diabOui = diab.couche <= COUCHE.SCENARIO && /^oui/i.test(sans(diab.texte));
+  if (questionId === 'diabete' && diabBilan) return `Oui, ${p.g.il} est diabétique.`;
+  if (questionId === 'antecedents' && (diabBilan || diabOui) && /rien|aucun|^non|pas de/i.test(sans(brute.texte))) {
+    return `${p.g.Il} est diabétique${diabOui ? `, ${diab.texte.replace(/^oui,?\s*/i, '').replace(/[.!]+$/, '')}` : ''}.`;
+  }
   if (questionId === 'naissance') {
     // Âge donné par la variante, date de naissance par le scénario : on ajuste l'année.
     const age = R('age');

@@ -541,7 +541,7 @@ module.exports = [
       v('bagarre-plaie', 'Bagarre à la sortie du stade, arcade ouverte', 'VIOL01', 'P2', {
         pitch: 'Allô, il y a eu une bagarre entre supporters à la sortie du stade, un homme saigne beaucoup de la tête.',
         lieux: SALLES,
-        bilan: 'Homme de 33 ans, rixe à la sortie d\'un match, plaie de l\'arcade et du cuir chevelu, perte de connaissance brève, Glasgow 15, alcoolisé. Transport VSAV vers les urgences pour suture et surveillance. Police sur place.',
+        bilan: 'Homme de 27 ans, rixe à la sortie d\'un match, plaie de l\'arcade et du cuir chevelu, perte de connaissance brève, Glasgow 15, alcoolisé. Transport VSAV vers les urgences pour suture et surveillance. Police sur place.',
         prevenir: ['FDO'],
         r: {
           quoi: 'Il s\'est fait frapper par plusieurs types, il est tombé par terre, il saigne de la tête.',

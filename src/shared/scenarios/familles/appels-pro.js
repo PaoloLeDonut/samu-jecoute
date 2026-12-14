@@ -70,7 +70,7 @@ module.exports = [
     variantes: [
       v('malaise-hypo', 'Malaise hypoglycémique resucré', 'META01', 'P3', {
         bilan: 'Homme de 55 ans diabétique insulinotraité, hypoglycémie à 0,45 g/L, resucré per os par le VSAV, glycémie de contrôle 1,20 g/L, Glasgow 15. Laissé sur place avec sa femme.',
-        r: { quoi: 'Malaise chez un diabétique, glycémie à 0,45, on l\'a resucré, il va mieux.', conscient: 'Oui, Glasgow 15 maintenant.', glycemie_mesuree: '1,20 au contrôle.' },
+        r: { quoi: 'Malaise chez un diabétique, glycémie à 0,45, on l\'a resucré, il va mieux.', conscient: 'Oui, Glasgow 15 maintenant.', glycemie_mesuree: '1,20 au contrôle.', antecedents: 'Il est diabétique, sous insuline.', diabete: 'Oui, insulinotraité.' },
       }),
       v('douleur-thoracique', 'Douleur thoracique', 'CARD01', 'P1', {
         bilan: 'Homme de 55 ans, douleur thoracique rétrosternale constrictive depuis 1 h, sueurs, TA 150/90, FC 95, SpO2 96 %. Demande SMUR.',

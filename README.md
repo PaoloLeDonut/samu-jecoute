@@ -325,6 +325,25 @@ votre **fonction** :
   - électrisation, pendaison, piqûres, hypothermie, grossesse qui saigne,
     convulsion de l'enfant, mal au ventre, fièvre de l'adulte, plaie par
     couteau, chute de la personne âgée.
+- **Bilans complets et cohérents** : chaque bilan (secouriste, infirmier,
+  médical, flash) a une ligne *Plaintes / signes* et une ligne *Lésions*
+  (« aucune plainte exprimée », « non évaluables » chez un inconscient). Les
+  constantes vont ensemble : un coma a un Glasgow de 3 à 8 et une
+  ventilation lente avec ronflement, une bradycardie a une FC sous 50, une
+  hypothermie une T° basse et une peau froide, une hypoglycémie une glycémie
+  basse. Il n'y a pas d'EVA chez un inconscient, ni de resucrage par la
+  bouche (PLS à la place), ni de morphine. Les traitements cités (« sous
+  anticoagulant ») sont repris dans la ligne *Traitement*.
+- **Demandes de SMUR justifiées** : le renfort ne se tire plus au sort. Le
+  VSAV demande un SMUR sur une détresse vitale (Glasgow ≤ 8, SpO2 ≤ 90 %,
+  choc, ACR récupéré, purpura, brûlure étendue…) et donne la raison :
+  « Victime en détresse (Glasgow 7, SpO2 86 %) : demande de renfort
+  médical. » Sur un signe de gravité modéré, il demande un infirmier (VLSM).
+  Sans signe de gravité, il ne demande rien et passe un bilan pour
+  l'orientation.
+- **Réponses de l'appelant cohérentes avec le bilan** : la victime est
+  « tombée » si les secours décrivent une chute, et ses antécédents
+  disent qu'elle est diabétique si elle l'est.
 - **Voix des appelants plus naturelles** : les meilleures voix françaises
   de Windows passent en premier, et une voix du bon sexe garde sa hauteur
   naturelle (moins de voix « métalliques »). Chaque appelant a son propre
