@@ -48,14 +48,18 @@ contextBridge.exposeInMainWorld('samu', {
     ipcRenderer.on('fenetre:etat', h);
     return () => ipcRenderer.removeListener('fenetre:etat', h);
   },
-  /** Dictée vocale hors ligne (Windows) : { texte } ou { erreur }. autres = questions en plus ({ label, texte }). */
-  dicter: (autres) => ipcRenderer.invoke('dictee:ecouter', autres || []),
-  annulerDictee: () => ipcRenderer.send('dictee:annuler'),
-  /** Appelle cb('pret') quand la reconnaissance écoute. */
+  /**
+   * Dictée vocale hors ligne (Windows), en continu jusqu'à dicteeArreter().
+   * autres = questions en plus ({ label, texte }), mises à jour par dicteePhrases().
+   */
+  dicteeDemarrer: (autres) => ipcRenderer.send('dictee:demarrer', autres || []),
+  dicteePhrases: (autres) => ipcRenderer.send('dictee:phrases', autres || []),
+  dicteeArreter: () => ipcRenderer.send('dictee:arreter'),
+  /** Appelle cb({ etat: 'pret' }), cb({ texte, alternatives, confiance, grammaire }) à chaque phrase, puis cb({ etat: 'fin', erreur? }). */
   onDictee: (cb) => {
-    const h = (_e, etat) => cb(etat);
-    ipcRenderer.on('dictee:etat', h);
-    return () => ipcRenderer.removeListener('dictee:etat', h);
+    const h = (_e, ev) => cb(ev);
+    ipcRenderer.on('dictee:evenement', h);
+    return () => ipcRenderer.removeListener('dictee:evenement', h);
   },
   /** Appelle cb({ etat: 'perdu' | 'retabli' }) quand la connexion à l'hôte change. */
   onReseau: (cb) => {

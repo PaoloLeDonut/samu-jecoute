@@ -324,14 +324,29 @@ app.whenReady().then(() => {
     else if (commande === 'agrandir') { if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
     else if (commande === 'fermer') win.close();
   });
-  // Dictée vocale hors ligne (reconnaissance vocale de Windows).
-  ipcMain.handle('dictee:ecouter', (e, autres) => {
-    const { QUESTIONS } = require('../shared/catalog');
+  // Dictée vocale hors ligne (reconnaissance vocale de Windows), en continu.
+  const phrasesDictee = (autres) => {
+    const { QUESTIONS, QUESTIONS_VOUS } = require('../shared/catalog');
     const extra = Array.isArray(autres) ? autres.filter((x) => x && typeof x === 'object').slice(0, 40) : [];
-    const phrases = dictee.phrasesQuestions([...QUESTIONS, ...extra]);
-    return dictee.ecouter(phrases, (etat) => { if (!e.sender.isDestroyed()) e.sender.send('dictee:etat', etat); });
+    return dictee.phrasesQuestions([...QUESTIONS, ...extra], QUESTIONS_VOUS);
+  };
+  let dicteeFenetre = null;
+  ipcMain.on('dictee:demarrer', (e, autres) => {
+    // Une seule écoute à la fois : l'autre fenêtre est prévenue qu'elle s'arrête.
+    if (dicteeFenetre && dicteeFenetre !== e.sender && !dicteeFenetre.isDestroyed()) dicteeFenetre.send('dictee:evenement', { etat: 'fin' });
+    dicteeFenetre = e.sender;
+    const fenetre = e.sender;
+    dictee.demarrer(phrasesDictee(autres), (ev) => {
+      if (!fenetre.isDestroyed()) fenetre.send('dictee:evenement', ev);
+      if (ev.etat === 'fin' && dicteeFenetre === fenetre) dicteeFenetre = null;
+    });
+    if (!fenetre.dicteeSurveillee) {
+      fenetre.dicteeSurveillee = true;
+      fenetre.once('destroyed', () => { if (dicteeFenetre === fenetre) dictee.arreter(); });
+    }
   });
-  ipcMain.on('dictee:annuler', () => dictee.annuler());
+  ipcMain.on('dictee:phrases', (e, autres) => { if (dicteeFenetre === e.sender) dictee.majPhrases(phrasesDictee(autres)); });
+  ipcMain.on('dictee:arreter', (e) => { if (dicteeFenetre === e.sender) dictee.arreter(); });
   ipcMain.handle('connexion:demarrer', (_e, choix) => demarrer(choix || {}));
   ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales(), affichage: modeAffichage, version: app.getVersion() }));
   // Nouveau mode d'affichage : enregistré, puis le jeu redémarre pour l'appliquer.
@@ -354,6 +369,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  dictee.arreter();
   // Dernière sauvegarde automatique avant de quitter.
   if (emplacementCourant && session && session.engine) sauvegarder(emplacementCourant);
   if (session) session.fermer();

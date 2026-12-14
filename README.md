@@ -271,14 +271,20 @@ votre **fonction** :
   engager le VSAV le plus proche (ou l'ASSU si elle arrive plus vite et que
   le lieu est une maison particulière, ou que le dossier est en P0) ; **F8** : simule un appel (test).
 - **Dictée vocale** : bouton « 🎤 Dicter » dans le bandeau *Interrogatoire*.
-  Cliquez, attendez « Parlez maintenant », posez la question : le jeu pose
-  la question la plus proche (un second clic annule). Reconnaissance vocale
-  de Windows, hors ligne : il faut un micro et la reconnaissance vocale
-  française (présente sur une Windows en français ; sinon : Paramètres ›
-  Heure et langue › Langue › Français › Options › Reconnaissance vocale).
+  Un clic allume le micro, qui reste **à l'écoute pendant tout l'appel** :
+  posez vos questions à voix haute, l'une après l'autre, le jeu pose à
+  chaque fois la question la plus proche. Le micro se coupe à la fin de
+  l'appel (raccroché, mis en attente, transféré) ou d'un nouveau clic.
+  Reconnaissance vocale de Windows, hors ligne : il faut un micro et la
+  reconnaissance vocale française (présente sur une Windows en français ;
+  sinon : Paramètres › Heure et langue › Langue › Français › Options ›
+  Reconnaissance vocale). Un **casque** est conseillé : sans lui, le micro
+  entend aussi la voix de l'appelant.
 - **Voix et ambiance** (menu *Réglages*) : voix de synthèse des appelants
   (voix de Windows, hors ligne ; différente selon l'âge et le sexe, plus
-  rapide en cas de panique, chuchotée pour les appels silencieux), fond
+  rapide en cas de panique, chuchotée pour les appels silencieux ; plus il
+  y a de voix françaises installées sur Windows, plus les appelants sont
+  variés : Paramètres › Heure et langue › Voix › Ajouter des voix), fond
   sonore de la salle (téléphones, radio), et petits **bugs** du vieux
   logiciel (bouton qui reste enfoncé, « Erreur clé d'identification ») — tout
   se coupe dans les Réglages.
@@ -288,6 +294,21 @@ votre **fonction** :
 
 ### Nouveautés de la version 1.3.3
 
+- **Dictée au micro en continu** : le bouton « 🎤 Dicter » s'allume et
+  s'éteint d'un clic. Une fois allumé, il écoute toutes les questions de
+  l'appel, sans avoir à recliquer à chaque phrase, et se coupe tout seul à
+  la fin de l'appel.
+- **Reconnaissance vocale améliorée** : le jeu connaît plus de 1 000
+  façons de poser les questions à l'oral (« il respire ? », « vous êtes
+  où ? », « il a quel âge ? », « c'est quoi votre numéro ? »…), précédées ou
+  non de « alors », « madame », « est-ce que »… Il compare aussi les autres
+  phrases que Windows a cru entendre. Le bruit et l'écho de la voix de
+  l'appelant ne posent plus de question au hasard.
+- **Voix des appelants plus naturelles** : les meilleures voix françaises
+  de Windows passent en premier, et une voix du bon sexe garde sa hauteur
+  naturelle (moins de voix « métalliques »). Chaque appelant a son propre
+  timbre et son propre débit. Le texte est dit phrase par phrase, avec de
+  vraies pauses, et le ton monte quand l'appelant crie ou s'affole.
 - **Casernes réelles** : chaque VSAV et chaque VLSM part de la position
   exacte de son centre d'incendie et de secours (données IGN BD TOPO, 67
   casernes de l'Hérault), et non plus du centre de la commune.
