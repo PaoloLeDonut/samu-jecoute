@@ -52,7 +52,8 @@ contextBridge.exposeInMainWorld('samu', {
    * Dictée vocale hors ligne (Windows), en continu jusqu'à dicteeArreter().
    * autres = questions en plus ({ label, texte }), mises à jour par dicteePhrases().
    */
-  dicteeDemarrer: (autres) => ipcRenderer.send('dictee:demarrer', autres || []),
+  dicteeDemarrer: (autres, options) => ipcRenderer.send('dictee:demarrer', autres || [], options || {}),
+  dicteeAudio: (octets) => ipcRenderer.send('dictee:audio', octets),
   dicteePhrases: (autres) => ipcRenderer.send('dictee:phrases', autres || []),
   dicteeArreter: () => ipcRenderer.send('dictee:arreter'),
   /** Appelle cb({ etat: 'pret' }), cb({ texte, alternatives, confiance, grammaire }) à chaque phrase, puis cb({ etat: 'fin', erreur? }). */

@@ -239,6 +239,7 @@ class GameEngine extends EventEmitter {
     if (this.realismeAppels()) change = true;
     if (this.geolocs()) change = true;
     for (const v of this.state.vehicules) if (v.mission && this.avancerVehicule(v)) change = true;
+    for (const v of this.state.vehicules) if (v.file && v.file.length && this.suivreFile(v)) change = true;
     for (const d of this.state.dossiers) if (d.clinique && this.evolutionClinique(d)) change = true;
     for (const d of this.state.dossiers) {
       if (d.citoyens && this.avancerCitoyens(d)) change = true;
@@ -795,7 +796,7 @@ class GameEngine extends EventEmitter {
       LOCALISER: () => this.localiser(action.dossierId, action),
       ENGAGER_MOYEN: () => this.engagerMoyen(operateurId, action.vehiculeId, action.dossierId),
       ORIENTER: () => this.orienter(operateurId, action, action.hopitalId || null),
-      APPELER_SERVICE: () => this.appelerService(operateurId, action.dossierId, action.hopitalId),
+      APPELER_SERVICE: () => this.appelerService(operateurId, action.dossierId, action.hopitalId, action.service || null),
       REPONDRE_AVIS: () => this.repondreAvis(operateurId, action.dossierId, action.choixId),
       RADIO_APPELER: () => this.radioAppeler(operateurId, action.vehiculeId),
       LOCALISER_GEOLOC: () => this.localiserGeoloc(operateurId, action.dossierId),
@@ -822,6 +823,8 @@ class GameEngine extends EventEmitter {
       SIMULER_PIEGE: () => this.simulerPiege(operateurId, action.scenarioId, action.varianteId),
       PERTE_CONNEXION: () => this.perteConnexion(operateurId),
       LIBERER_MOYEN: () => this.libererMoyen(action.vehiculeId),
+      METTRE_EN_FILE: () => this.mettreEnFile(operateurId, action.vehiculeId, action.dossierId),
+      RETIRER_DE_FILE: () => this.retirerDeFile(action.vehiculeId, action.dossierId),
       CLOTURER_DOSSIER: () => this.cloturerDossier(action.dossierId, `Clôturé par ${this.nomOperateur(operateurId)}`),
       REOUVRIR_DOSSIER: () => this.reouvrirDossier(action.dossierId),
       SIMULER_APPEL: () => this.genererAppel(),
@@ -1367,9 +1370,10 @@ class GameEngine extends EventEmitter {
 
   /** Le médecin régulateur choisit un appel dans la file « En attente RM ». */
   prendreRegulation(operateurId, appelId) {
-    if (!this.estMR(operateurId) || this.appelActif(operateurId)) return;
+    if (!this.estMR(operateurId)) return;
     const appel = this.trouverAppel(appelId);
     if (!appel || appel.statut !== STATUT_APPEL.REGULATION) return;
+    if (!this.libererLigne(operateurId)) return;
     this.prendreEnCharge(operateurId, appel);
     const dossier = this.trouverDossier(appel.dossierId);
     if (dossier && dossier.statut !== STATUT_DOSSIER.TERMINE) {
@@ -1390,8 +1394,23 @@ class GameEngine extends EventEmitter {
         : appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
 
+  /**
+   * Un appel est déjà en ligne : il est mis en attente pour en prendre un
+   * autre. Retourne false si la ligne ne peut pas être libérée.
+   */
+  libererLigne(operateurId) {
+    const actif = this.appelActif(operateurId);
+    if (!actif) return true;
+    this.mettreEnAttente(operateurId);
+    return !this.appelActif(operateurId);
+  }
+
   appelSuivant(operateurId, appelId = null) {
-    if (this.estMR(operateurId) || this.appelActif(operateurId)) return;
+    if (this.estMR(operateurId)) return;
+    if (this.appelActif(operateurId)) {
+      const existe = this.state.appels.some((a) => a.statut === STATUT_APPEL.ENTRANT && (!appelId || a.id === appelId));
+      if (!existe || !this.libererLigne(operateurId)) return;
+    }
     // « Prendre » un appel précis (ligne police, appel qui sonne depuis
     // longtemps…) ou, par défaut, le plus ancien.
     const appel = appelId
@@ -1424,9 +1443,9 @@ class GameEngine extends EventEmitter {
   }
 
   reprendreAppel(operateurId, appelId) {
-    if (this.appelActif(operateurId)) return;
     const appel = this.trouverAppel(appelId);
     if (!appel || appel.statut !== STATUT_APPEL.EN_ATTENTE) return;
+    if (!this.libererLigne(operateurId)) return;
     this.prendreEnCharge(operateurId, appel);
     this.ligne(appel, 'SYSTEME', 'Appel repris');
     this.ligne(appel, this.parleur(operateurId), 'Allô, vous êtes toujours là ?');
@@ -2265,14 +2284,21 @@ class GameEngine extends EventEmitter {
     }
     const service = m.service || this.serviceChoisi(h, null);
     const victime = dossier.victimes && dossier.victimes.find((x) => x.id === vid);
-    const plausible = this.orientationPlausible(dossier, victime ? vid : null);
-    const requis = plausible.service;
+    const { verdict, requis } = this.compatibiliteService(dossier, service, victime ? vid : null);
     const libS = LIBELLES_SERVICES[service] || 'urgences';
     const urgences = ['SAU', 'SAU_PED'].includes(service);
-    const accord = dossier.accord && dossier.accord.hopitalId === h.id;
+    const accord = dossier.accord && dossier.accord.hopitalId === h.id && (!dossier.accord.service || dossier.accord.service === service);
     let refus = null;
-    if (urgences) {
-      if (requis && !['SAU', 'SAU_PED'].includes(requis)) {
+    if (verdict === 'absurde' && !accord) {
+      // Orientation vraiment mauvaise (ACR en SOS Mains…) : refus, il faut retransporter.
+      const fil = Object.values(lits.FILIERES).find((x) => x.service === service);
+      const texte = this.texteMauvaiseOrientation('absurde', requis, libS, h, fil ? fil.specialiste : 'le médecin des urgences');
+      this.journal(dossier, texte);
+      this.notifier('demande', `${texte} — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+      dossier.erreursOrientation = (dossier.erreursOrientation || 0) + 1;
+      refus = `orientation inadaptée : le patient relève de ${(LIBELLES_SERVICES[requis] || 'urgences').toLowerCase()}`;
+    } else if (urgences) {
+      if (verdict === 'discutable') {
         this.journal(dossier, `⚠ ${h.court} : patient relevant de ${LIBELLES_SERVICES[requis]} adressé aux urgences`);
       }
     } else if (!accord) {
@@ -2281,8 +2307,8 @@ class GameEngine extends EventEmitter {
       this.journal(dossier, engueulade);
       this.notifier('demande', `${engueulade} — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
       if (places !== undefined && places <= 0) refus = 'plus de lit disponible';
-      else if (requis !== service) refus = `le patient ne relève pas de ${libS.toLowerCase()}`;
-      else if (this.aleas && this.random() < 0.3) refus = 'patient non annoncé, pas de place prévue';
+      else if (verdict === 'pas_pour_nous') refus = `le patient ne relève pas de ${libS.toLowerCase()}`;
+      else if (this.aleas && this.random() < 0.2) refus = 'patient non annoncé, pas de place prévue';
       if (!refus && places !== undefined) this.state.lits[h.id][service] = places - 1;
     }
     dossier.admissions[cle] = { a: this.now(), service, refus: refus ? { hopitalId: h.id, hopital: h.court, service, raison: refus } : null };
@@ -2372,6 +2398,7 @@ class GameEngine extends EventEmitter {
       const engagement = this.engagement(dossier, v.id);
       if (engagement) engagement.libereA = this.now();
       Object.assign(v, { statut: STATUT_VEHICULE.DISPONIBLE, dossierId: null, mission: null, depuisA: this.now() });
+      this.partirSurFile(v);
     } else {
       this.rentrer(v);
     }
@@ -3311,6 +3338,7 @@ class GameEngine extends EventEmitter {
       reponse: (q) => scenarios.reponse(scenarioId, varianteId, q, etat),
       graine: `${dossier.id}|${etat || ''}`,
       ecg: variante && variante.ecg ? variante.ecg : null,
+      titre: variante ? variante.titre : '',
     });
   }
 
@@ -3522,6 +3550,110 @@ class GameEngine extends EventEmitter {
       finA: null,
     };
     this.demanderTrace(v);
+    this.partirSurFile(v);
+  }
+
+  // ---- File d'attente d'une ASSU ----------------------------------------------
+
+  /** Rang d'urgence d'un dossier (P0 = 0 ; sans priorité : en dernier). */
+  rangPriorite(dossier) {
+    const r = { P0: 0, P1: 1, P2: 2, P3: 3 }[dossier && dossier.regulation && dossier.regulation.priorite];
+    return r === undefined ? 4 : r;
+  }
+
+  /**
+   * Met un dossier dans la file d'une ASSU occupée : dès qu'elle finit, elle
+   * part dessus. Une ASSU disponible est engagée tout de suite.
+   */
+  mettreEnFile(operateurId, vehiculeId, dossierId) {
+    const v = this.trouverVehicule(vehiculeId);
+    const appel = this.appelActif(operateurId);
+    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId));
+    if (!v || v.type !== 'ASSU' || !dossier || dossier.statut === STATUT_DOSSIER.TERMINE) return;
+    if (v.dossierId === dossier.id) return;
+    if (!dossier.localisation) {
+      this.message(operateurId, 'Mise en attente impossible : le lieu d\'intervention n\'est pas localisé.');
+      return;
+    }
+    if (moyens.STATUTS_ENGAGEABLES.includes(v.statut)) {
+      this.engagerMoyen(operateurId, v.id, dossier.id);
+      return;
+    }
+    if (['indisponible', 'hors_garde'].includes(v.statut)) {
+      this.message(operateurId, `${v.nom} n'est pas de garde ou est indisponible.`);
+      return;
+    }
+    v.file = v.file || [];
+    if (v.file.some((x) => x.dossierId === dossier.id)) return;
+    v.file.push({ dossierId: dossier.id, a: this.now(), par: this.nomOperateur(operateurId) });
+    this.journal(dossier, `Mis en attente de ${v.nom} (${v.file.length}${v.file.length > 1 ? 'e' : 'er'} dans sa file) : elle partira dès la fin de sa mission`);
+    this.suivreFile(v);
+    this.changed();
+  }
+
+  retirerDeFile(vehiculeId, dossierId) {
+    const v = this.trouverVehicule(vehiculeId);
+    if (!v || !v.file) return;
+    const avant = v.file.length;
+    v.file = v.file.filter((x) => x.dossierId !== dossierId);
+    if (v.file.length !== avant) {
+      this.journal(this.trouverDossier(dossierId), `Retiré de la file d'attente de ${v.nom}`);
+      this.changed();
+    }
+  }
+
+  /**
+   * File d'une ASSU, du plus urgent au moins urgent (P0, P1…), puis du plus
+   * ancien au plus récent. Les dossiers terminés en sortent.
+   */
+  fileTriee(v) {
+    v.file = (v.file || []).filter((x) => {
+      const d = this.trouverDossier(x.dossierId);
+      return d && d.statut !== STATUT_DOSSIER.TERMINE && d.localisation;
+    });
+    return v.file.slice().sort((a, b) => this.rangPriorite(this.trouverDossier(a.dossierId)) - this.rangPriorite(this.trouverDossier(b.dossierId)) || a.a - b.a);
+  }
+
+  /** Fin de mission : l'ASSU part sur le dossier le plus urgent de sa file. */
+  partirSurFile(v) {
+    if (!v.file || !v.file.length || !moyens.STATUTS_ENGAGEABLES.includes(v.statut)) return false;
+    const suivant = this.fileTriee(v)[0];
+    if (!suivant) return false;
+    v.file = v.file.filter((x) => x !== suivant);
+    const dossier = this.trouverDossier(suivant.dossierId);
+    this.engagerMoyen(null, v.id, dossier.id);
+    if (v.dossierId !== dossier.id) return false;
+    this.radio(v, `${v.nom}, fin de mission, on part directement sur ${dossier.circonstances.commune || 'l\'intervention suivante'} (dossier ${dossier.numero}).`, dossier);
+    this.notifier('arrivee', `${v.nom} part sur le dossier ${dossier.numero} (file d'attente)`, { dossierId: dossier.id });
+    return true;
+  }
+
+  /**
+   * En route vers un appel, l'ASSU se détourne si un appel plus urgent (P0
+   * ou P1) attend dans sa file ; le dossier quitté y retourne.
+   */
+  suivreFile(v) {
+    if (moyens.STATUTS_ENGAGEABLES.includes(v.statut)) return this.partirSurFile(v);
+    if (![STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE].includes(v.statut) || !v.dossierId) return false;
+    const courant = this.trouverDossier(v.dossierId);
+    const urgent = this.fileTriee(v)[0];
+    if (!courant || !urgent) return false;
+    const rang = this.rangPriorite(this.trouverDossier(urgent.dossierId));
+    if (rang > 1 || rang >= this.rangPriorite(courant)) return false;
+    const engagement = this.engagement(courant, v.id);
+    const position = this.positionVehicule(v);
+    if (engagement) engagement.libereA = this.now();
+    this.marquerBilansTraites(courant, v.id);
+    v.file = v.file.filter((x) => x !== urgent);
+    // Le dossier quitté repasse dans la file, avec son ancienneté.
+    v.file.unshift({ dossierId: courant.id, a: engagement ? engagement.engageA : this.now(), par: 'détournement' });
+    Object.assign(v, { statut: STATUT_VEHICULE.RETOUR, dossierId: null, mission: null, position, depuisA: this.now() });
+    const cible = this.trouverDossier(urgent.dossierId);
+    this.journal(courant, `${v.nom} détourné vers un appel plus urgent (dossier ${cible.numero}, ${cible.regulation.priorite}) : remis en file d'attente`);
+    this.engagerMoyen(null, v.id, cible.id);
+    this.radio(v, `${v.nom} : bien reçu, on se détourne sur le dossier ${cible.numero}.`, cible);
+    this.notifier('demande', `${v.nom} détourné vers le dossier ${cible.numero} (${cible.regulation.priorite}) — dossier ${courant.numero} remis en attente`, { dossierId: courant.id });
+    return true;
   }
 
   /** Clôture automatique quand tous les moyens ont fini et que personne n'est en ligne. */
@@ -4987,7 +5119,30 @@ class GameEngine extends EventEmitter {
    * Le régulateur appelle le service d'un établissement pour y adresser son
    * patient : le spécialiste de garde décroche (ou le service est plein).
    */
-  appelerService(operateurId, dossierId, hopitalId) {
+  /**
+   * Le service choisi convient-il au patient (voir lits.compatibilite) ?
+   * Renvoie { verdict, requis } : requis est le service plausible.
+   */
+  compatibiliteService(dossier, service, victimeId = null) {
+    const victime = victimeId && dossier.victimes && dossier.victimes.find((x) => x.id === victimeId);
+    const plausible = this.orientationPlausible(dossier, victime ? victimeId : null);
+    const etat = this.etatPatient(dossier);
+    const age = victime && !victime.principale ? null : lits.ageAns(scenarios.reponse(dossier.scenarioId, dossier.varianteId, 'age', etat));
+    const grave = victime && !victime.principale ? !!victime.grave : scenarios.estGrave(dossier.scenarioId, dossier.varianteId, etat);
+    const verdict = lits.compatibilite({ requis: plausible.service, service, age, arret: this.enArret(dossier), grave });
+    return { verdict, requis: plausible.service };
+  }
+
+  /** Ce que dit un service à qui on adresse un patient qui ne relève pas de lui. */
+  texteMauvaiseOrientation(verdict, requis, libS, h, specialiste) {
+    const bon = LIBELLES_SERVICES[requis] || 'urgences';
+    if (verdict === 'absurde') {
+      return `${cap(specialiste)} de ${h.court} : vous plaisantez ?! Ce patient n'a rien à faire en ${libS.toLowerCase()} ! Il relève de : ${bon.toLowerCase()}. Rappelez le bon service, on ne le prend pas.`;
+    }
+    return `${cap(specialiste)} de ${h.court} : ce patient ne relève pas de notre service. Adressez-le plutôt en ${bon.toLowerCase()}.`;
+  }
+
+  appelerService(operateurId, dossierId, hopitalId, service = null) {
     const dossier = this.trouverDossier(dossierId);
     const h = HOPITAUX.find((x) => x.id === hopitalId);
     if (!dossier || !h || dossier.statut === STATUT_DOSSIER.TERMINE) return;
@@ -5000,12 +5155,15 @@ class GameEngine extends EventEmitter {
       this.message(operateurId, 'Pas encore de bilan : attendez le bilan de l\'équipe sur place avant d\'appeler un service.');
       return;
     }
-    const f = this.filiereDossier(dossier);
+    // Le service choisi par le régulateur (à défaut, celui dont relève le patient).
+    const serv = service ? this.serviceChoisi(h, service) : (this.orientationPlausible(dossier).service || this.serviceChoisi(h, null));
+    const f = Object.keys(lits.FILIERES).find((k) => lits.FILIERES[k].service === serv) || null;
     const fil = f && lits.FILIERES[f];
-    const libService = fil ? LIBELLES_SERVICES[fil.service] : 'urgences';
+    const libService = fil ? LIBELLES_SERVICES[fil.service] : (LIBELLES_SERVICES[serv] || 'urgences');
+    const compat = this.compatibiliteService(dossier, serv);
     dossier.avis = {
-      hopitalId, hopital: h.court, filiere: f, service: libService, specialiste: fil ? fil.specialiste : 'médecin des urgences',
-      statut: 'en_cours', etape: 'decroche', lignes: [], choix: null, erreurs: [], operateurId,
+      hopitalId, hopital: h.court, filiere: f, code: serv, service: libService, specialiste: fil ? fil.specialiste : 'médecin des urgences',
+      statut: 'en_cours', etape: 'decroche', lignes: [], choix: null, erreurs: [], operateurId, compat,
     };
     this.journal(dossier, `Appel de ${libService} de ${h.court} par ${this.nomOperateur(operateurId)}`);
     this.ligneAvis(dossier, 'SAMU', `Bonjour, SAMU 34, médecin régulateur. J'aurais besoin ${fil ? `du ${fil.specialiste}` : 'des urgences'} pour un patient.`);
@@ -5017,6 +5175,19 @@ class GameEngine extends EventEmitter {
     const avis = dossier.avis;
     if (!avis || avis.statut !== 'en_cours' || avis.hopitalId !== h.id) return;
     const fil = f && lits.FILIERES[f];
+    const compat = avis.compat || { verdict: 'ok' };
+    if (['absurde', 'pas_pour_nous'].includes(compat.verdict)) {
+      const texte = this.texteMauvaiseOrientation(compat.verdict, compat.requis, avis.service, h, avis.specialiste);
+      if (compat.verdict === 'absurde') {
+        this.notifier('demande', `${h.court} vous a envoyé balader : mauvaise orientation — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+        dossier.erreursOrientation = (dossier.erreursOrientation || 0) + 1;
+      }
+      this.finAvis(dossier, 'refus', texte);
+      return;
+    }
+    if (compat.verdict === 'discutable') {
+      this.ligneAvis(dossier, 'SPECIALISTE', `Hmm… ce patient relèverait plutôt de : ${(LIBELLES_SERVICES[compat.requis] || 'urgences').toLowerCase()}. Mais bon, je vous écoute.`);
+    }
     if (!fil) {
       // Pas de filière : les urgences générales acceptent (s'il y en a).
       if (!h.services.includes('SAU') && !h.services.includes('SAU_PED')) {
@@ -5133,7 +5304,7 @@ class GameEngine extends EventEmitter {
     avis.choix = null;
     this.ligneAvis(dossier, 'SPECIALISTE', texte);
     if (statut === 'accord') {
-      dossier.accord = { hopitalId: avis.hopitalId, filiere: avis.filiere, a: this.now(), erreurs: avis.erreurs.slice() };
+      dossier.accord = { hopitalId: avis.hopitalId, filiere: avis.filiere, service: avis.code || null, a: this.now(), erreurs: avis.erreurs.slice() };
       const fil = avis.filiere && lits.FILIERES[avis.filiere];
       this.journal(dossier, `Accord de ${avis.hopital} (${avis.service})${fil && fil.alerte ? ` — ${fil.alerte}` : ''}${avis.erreurs.length ? ` — transmission à revoir : ${avis.erreurs.join(', ')}` : ''}`);
     } else {

@@ -331,7 +331,7 @@ app.whenReady().then(() => {
     return dictee.phrasesQuestions([...QUESTIONS, ...extra], QUESTIONS_VOUS);
   };
   let dicteeFenetre = null;
-  ipcMain.on('dictee:demarrer', (e, autres) => {
+  ipcMain.on('dictee:demarrer', (e, autres, options) => {
     // Une seule écoute à la fois : l'autre fenêtre est prévenue qu'elle s'arrête.
     if (dicteeFenetre && dicteeFenetre !== e.sender && !dicteeFenetre.isDestroyed()) dicteeFenetre.send('dictee:evenement', { etat: 'fin' });
     dicteeFenetre = e.sender;
@@ -339,13 +339,14 @@ app.whenReady().then(() => {
     dictee.demarrer(phrasesDictee(autres), (ev) => {
       if (!fenetre.isDestroyed()) fenetre.send('dictee:evenement', ev);
       if (ev.etat === 'fin' && dicteeFenetre === fenetre) dicteeFenetre = null;
-    });
+    }, { flux: Boolean(options && options.flux) });
     if (!fenetre.dicteeSurveillee) {
       fenetre.dicteeSurveillee = true;
       fenetre.once('destroyed', () => { if (dicteeFenetre === fenetre) dictee.arreter(); });
     }
   });
   ipcMain.on('dictee:phrases', (e, autres) => { if (dicteeFenetre === e.sender) dictee.majPhrases(phrasesDictee(autres)); });
+  ipcMain.on('dictee:audio', (e, octets) => { if (dicteeFenetre === e.sender && octets) dictee.audio(octets); });
   ipcMain.on('dictee:arreter', (e) => { if (dicteeFenetre === e.sender) dictee.arreter(); });
   ipcMain.handle('connexion:demarrer', (_e, choix) => demarrer(choix || {}));
   ipcMain.handle('connexion:defaut', () => ({ port: PORT_PAR_DEFAUT, adresses: adressesLocales(), affichage: modeAffichage, version: app.getVersion() }));

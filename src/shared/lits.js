@@ -176,6 +176,9 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
   const code = String(motif || '').split(' ')[0];
   const b = sans(bilan);
   // Services spécialisés, grave ou pas : psychiatrie, œil, main.
+  // Crise d'angoisse calmée, écoute, isolement : pas de psychiatrie (urgences
+  // si transport) ; idées suicidaires, délire, agitation : psychiatrie.
+  if (/^PSY0[45]$/.test(code) && !grave && !/psychiatri|hospitalisation|tiers|hdt|scarification/.test(b)) return null;
   if (/^PSY0[1345]$/.test(code) && !grave) return 'PSY';
   if (code === 'DOUL04') return 'OPHTALMO';
   if (code === 'TRAU09' && /\bmain|doigt|pouce|phalange/.test(b) && !/bras|jambe|avant-bras|cuisse|pied/.test(b)) return 'MAIN';
@@ -185,14 +188,23 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
   if (code === 'CIRC01') return 'BRULES';
   if (code === 'TOX02') return 'CAISSON';
   if (age !== null && age !== undefined && age < 15 && !/^OBS/.test(code)) return 'SAU_PED';
+  // Dissection aortique : chirurgie vasculaire en urgence (déchocage) ;
+  // hémorragie méningée : neurochirurgie ; arrêt cardiaque non récupéré : réanimation.
+  if (/dissection/.test(b)) return 'DECHOC';
+  if (/hemorragie (sous-arachnoidienne|meningee)|\bhsa\b/.test(b)) return 'NEUROCHIR';
+  if (/^CARD0/.test(code) && /\bacr\b|arret cardio/.test(b) && !/reprise d'activite|racs/.test(b)) return 'REA';
   // USIC : sus-décalage ST ou trouble du rythme / de la conduction grave.
   // Une douleur thoracique sans ces critères va aux urgences.
   if (/^(CARD0[1-3])$/.test(code)) return !bilan || verite('USIC', { bilan }) !== 'pas_ecg' ? 'USIC' : null;
   if (/^NEUR01$/.test(code)) return 'UNV';
   if (/^OBS/.test(code)) return 'MATER';
   // Traumatisme crânien grave isolé : neurochirurgie.
-  if (code === 'TRAU04' && !/polytraum|bassin|abdom|thora|hemorragi|choc/.test(b)) return 'NEUROCHIR';
-  if (/^(TRAU|AVP|CIRC0[1-37])/.test(code)) {
+  // Traumatisme crânien grave isolé (coma, anisocorie, hématome connu) :
+  // neurochirurgie ; sinon les urgences (scanner).
+  if (code === 'TRAU04' && !/polytraum|bassin|abdom|thora|hemorragi|choc/.test(b)) {
+    return /glasgow [3-8]\b|coma|anisocorie|mydriase|hematome (sous-dural|extra-dural|intra)|effet de masse|engagement/.test(b) ? 'NEUROCHIR' : null;
+  }
+  if (/^(TRAU|AVP|CIRC0[1-37])/.test(code) || (/^CIRC08/.test(code) && /ecrase|ecrasement|amputation|chute|plaie|hemorragi|incarcer/.test(b))) {
     // Morsures, piqûres, envenimations : urgences, pas le déchocage.
     if (/^TRAU12/.test(code)) return null;
     if (/vers les urgences|chirurgie orthopedique|transport (aux )?urgences/.test(b) && !/dechocage|trauma center/.test(b)) return null;
@@ -204,14 +216,14 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
       return /brulures? etendues|haute tension/.test(b) ? 'BRULES' : null;
     }
     // Traumatisé stable, sans critère de gravité : urgences (orthopédie).
-    const stable = /glasgow 1[45]\b|pas de deficit|conscient/.test(b)
-      && !/choc|ta [4-9]\d\/|instable|detresse|hemorragi|polytraum|haute cinetique|haute vitesse|\bbassin|tonneau|incarcer|ejecte|plaie (thoracique|abdominale|thoraco)|arme|\bfc 1[2-9]\d|amputation (de (la |du )?(jambe|bras|cuisse|main))|tetraplegi|paraplegi|deficit moteur|fracture ouverte|glasgow ([3-9]|1[0-3])\b/.test(b);
+    const stable = /glasgow 1[45]\b|pas de deficit|\bconscient/.test(b)
+      && !/choc|ta [4-9]\d\/|instable|detresse|hemorragi|polytraum|haute cinetique|haute vitesse|\bbassin|tonneau|incarcer|ejecte|plaie (thoracique|abdominale|thoraco|par balle)|arme|inconscient|detresse respi|ecrasement thoracique|\bfc 1[2-9]\d|amputation (de (la |du )?(jambe|bras|cuisse|main))|tetraplegi|paraplegi|deficit moteur|glasgow ([3-9]|1[0-3])\b/.test(b);
     if (stable) return null;
     return 'DECHOC';
   }
   // Réanimation : seulement avec une défaillance vitale (intubé, coma, choc,
   // détresse) ; sinon les urgences (déchocage des urgences, surveillance).
-  if (/^(ACR|TOX|RESP|NEUR0[23]|META0[1-5]|PSY02|CIRC0[4-6]|CIRC1)/.test(code)) {
+  if (/^(ACR|TOX|RESP|NEUR0[23]|META0[1-5]|PSY02|CIRC0[4-6]|CIRC1|DIG03)/.test(code)) {
     if (!bilan) return 'REA';
     // Nouveau-né : réanimation néonatale / pédiatrique.
     if (/nouveau-ne|premature|neonat/.test(b)) return 'SAU_PED';
@@ -225,7 +237,7 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
     // coma éthylique, OAP, limitation thérapeutique décidée avec la famille.
     if (/limitation therapeutique|soins de confort|palliati|lata\b/.test(b)) return null;
     if (/^META01/.test(code) || /hypoglyc/.test(b)) return null;
-    if (/naloxone/.test(b) && !/intub|acr\b|arret cardi/.test(b)) return null;
+    if (/naloxone/.test(b) && !/intub|acr\b|arret cardi|puis cardiaque|massage/.test(b)) return null;
     if (/^TOX05/.test(code) && !/intub|convuls|acr\b/.test(b)) return null;
     if (/\boap\b|oedeme (aigu )?(du )?poumon|insuffisan\w* cardiaque/.test(b) && !/intub|choc cardiogenique/.test(b)) return null;
     // Grand âge sans arrêt ni intubation : urgences, on discute la suite là-bas.
@@ -238,7 +250,7 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
 /** Défaillance vitale dans le bilan (les négations « pas de détresse » ne comptent pas). */
 function defaillanceVitale(b) {
   const t = b.replace(/\b(pas|sans|aucune?|ni)( de| d'|\s)( signe de| signes de)? ?(detresse|choc|coma|arret|intubation)\w*/g, '');
-  return /intub|\bacr\b|arret (cardio|cardiaque|respiratoire|circulatoire)|glasgow [3-8]\b|noradre|detresse (vitale|respiratoire|neurologique|circulatoire)|choc (septique|anaphylactique|hemorragique|cardiogenique)|etat de choc|\bcoma\b/.test(t);
+  return /intub|\bacr\b|arret (cardio|cardiaque|respiratoire|circulatoire)|glasgow [3-8]\b|noradre|detresse (vitale|respiratoire|neurologique|circulatoire)|choc (septique|anaphylactique|hemorragique|cardiogenique)|etat de choc|\bcoma\b|subintrant|etat de mal|purpura (extensif|fulminans|necrotique)|\bta [4-8]\d\/|paludisme grave/.test(t);
 }
 
 /**
@@ -365,4 +377,40 @@ function litsInitiaux(hopitaux, random, aleatoire = true) {
   return lits;
 }
 
-module.exports = { FILIERES, filiere, verite, decision, litsInitiaux, litsMax, ageAns };
+const LOURDS = ['DECHOC', 'REA', 'USIC', 'UNV', 'NEUROCHIR', 'BRULES'];
+const LEGERS = ['MAIN', 'OPHTALMO', 'PSY', 'CAISSON', 'MATER'];
+const URGENCES = ['SAU', 'SAU_PED'];
+
+/**
+ * Le service choisi par le régulateur convient-il au patient ? L'orientation
+ * plausible n'est qu'une aide : le régulateur reste libre. Seule une
+ * orientation vraiment mauvaise est refusée.
+ * @returns {'ok'|'discutable'|'pas_pour_nous'|'absurde'}
+ *  - ok : le bon service, ou un choix raisonnable ;
+ *  - discutable : accepté, avec une remarque (perte de chance possible) ;
+ *  - pas_pour_nous : un service spécialisé poli, mais qui refuse ;
+ *  - absurde : le spécialiste s'énerve et refuse (ACR en SOS Mains…).
+ */
+function compatibilite({ requis, service, age = null, arret = false, grave = false }) {
+  if (!service || service === requis) return 'ok';
+  const adulte = age !== null && age !== undefined && age >= 18;
+  const enfant = age !== null && age !== undefined && age < 15;
+  if (arret) return ['REA', 'DECHOC', 'USIC', 'SAU', 'SAU_PED'].includes(service) && !(service === 'SAU_PED' && adulte) ? 'discutable' : 'absurde';
+  if (service === 'SAU_PED') return adulte ? 'absurde' : 'discutable';
+  if (service === 'SAU') {
+    if (LOURDS.includes(requis)) return 'discutable';
+    return enfant && requis === 'SAU_PED' ? 'discutable' : 'ok';
+  }
+  // Services « légers » ou très spécialisés : seulement leurs patients.
+  if (LEGERS.includes(service)) return grave || LOURDS.includes(requis) ? 'absurde' : URGENCES.includes(requis) || !requis ? 'pas_pour_nous' : 'absurde';
+  // Réanimation, déchocage : un patient des urgences y est mal orienté, mais pris.
+  if (['REA', 'DECHOC'].includes(service)) {
+    if (['REA', 'DECHOC', 'NEUROCHIR', 'BRULES', 'USIC', 'UNV'].includes(requis)) return 'discutable';
+    return grave ? 'discutable' : 'pas_pour_nous';
+  }
+  // USIC, UNV, neurochirurgie, brûlés : leur spécialité seulement.
+  if (URGENCES.includes(requis) || !requis) return 'pas_pour_nous';
+  return 'absurde';
+}
+
+module.exports = { compatibilite, FILIERES, filiere, verite, decision, litsInitiaux, litsMax, ageAns };

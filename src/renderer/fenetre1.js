@@ -72,8 +72,12 @@ ui.infoLieu.addEventListener('pointerdown', (e) => {
 ui.moyens.addEventListener('pointerdown', (e) => {
   const engager = e.target.closest('[data-engager]');
   const liberer = e.target.closest('[data-liberer]');
+  const file = e.target.closest('[data-mettre-en-file]');
+  const retirer = e.target.closest('[data-retirer-file]');
   const ligne = e.target.closest('[data-vehicule]');
-  if (engager) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId: engager.dataset.engager });
+  if (file && !file.disabled) envoyer({ type: 'METTRE_EN_FILE', vehiculeId: file.dataset.mettreEnFile, dossierId: file.dataset.dossier || null });
+  else if (retirer) envoyer({ type: 'RETIRER_DE_FILE', vehiculeId: retirer.dataset.retirerFile, dossierId: retirer.dataset.dossier });
+  else if (engager) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId: engager.dataset.engager });
   else if (liberer) envoyer({ type: 'LIBERER_MOYEN', vehiculeId: liberer.dataset.liberer });
   else if (ligne && carte) carte.centrerVehicule(ligne.dataset.vehicule, etat);
 });
@@ -227,7 +231,8 @@ function renduBarre(appel) {
     : `${n} APPEL${n > 1 ? 'S' : ''} EN ATTENTE`) + (lignes.length ? ` — LIGNE ${lignes.join(' + ')}` : '');
   ui.compteur.classList.toggle('sonne', n > 0);
   ui.compteur.classList.toggle('ligne-partenaire', lignes.length > 0);
-  ui.suivant.disabled = !!appel || n === 0;
+  ui.suivant.disabled = n === 0;
+  ui.suivant.title = appel && n ? 'Mettre l\'appel en cours en attente et décrocher le suivant' : '';
   ui.attente.disabled = !appel;
   ui.rm.disabled = !appel;
   ui.raccrocher.disabled = !appel;
@@ -368,6 +373,15 @@ function renduMoyens(dossier) {
       action = `<button class="btn btn-petit" data-engager="${v.id}" ${lieu ? '' : 'disabled'}>Engager</button>`;
     } else if (v.dossierId) {
       statut += ` — ${echapper(numeros.get(v.dossierId) || '')}`;
+    }
+    // ASSU occupée : file d'attente (elle part dès qu'elle a fini).
+    const file = v.file || [];
+    if (file.length) statut += ` — ${file.length} en attente`;
+    if (v.type === 'ASSU' && !ici && !engageable && dossier && !['indisponible', 'hors_garde'].includes(v.statut)) {
+      const dedans = file.some((x) => x.dossierId === dossier.id);
+      action = dedans
+        ? `<button class="btn btn-petit" data-retirer-file="${v.id}" data-dossier="${dossier.id}" title="Retirer ce dossier de la file d'attente de ${echapper(v.nom)}">⏳ En file — retirer</button>`
+        : `<button class="btn btn-petit" data-mettre-en-file="${v.id}" data-dossier="${dossier.id}" ${lieu ? '' : 'disabled'} title="Mettre ce dossier en file d'attente : ${echapper(v.nom)} partira dès la fin de sa mission (le plus urgent d'abord)">⏳ File (${file.length})</button>`;
     }
     return `<tr data-vehicule="${v.id}" class="cliquable ${ici ? 'selection' : ''} ${!engageable && !ici ? 'grise' : ''}">
       <td title="${echapper(v.type)}">${echapper(v.nom)}</td>

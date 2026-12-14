@@ -825,7 +825,43 @@ function composerBilan({ texte, niveau, grave, motif, hypothese, reponse = () =>
  * @param {string} o.flash  texte flash de la variante
  * @param {string} [o.complet]  bilan complet de la variante (pour compléter les constantes)
  */
-function composerFlash({ flash, complet = '', motif = '', graine = '', reponse = () => '', ecg = null }) {
+/** Découpe en propositions, sans couper l'intérieur des parenthèses. */
+const propositions = (t) => String(t).replace(/\.$/, '').split(/[,;]\s+(?![^()]*\))|\.\s+/).map((c) => c.trim()).filter(Boolean);
+
+/**
+ * Motif du bilan flash, court et clair : qui (sexe, âge) et pourquoi on
+ * demande un renfort (2 ou 3 faits, sans constantes ni demande).
+ */
+function motifFlash(flash, complet, titre) {
+  const sources = [flash, complet].map((t) => propositions(String(t || '').replace(DEMANDE_SMUR, '')));
+  const AGE = /\d+ (ans|mois|semaines|jours)|nouveau-né|nourrisson/i;
+  let identite = null;
+  for (const l of sources) {
+    const c = l.find((x) => IDENTITE.test(x) && AGE.test(x));
+    if (c) { identite = c.replace(/\s*\([^)]*\)/g, '').match(/^[^,:]*?(\d+ (ans|mois|semaines|jours)|nouveau-né|nourrisson)/i)[0]; break; }
+  }
+  const INUTILE = /^(sous |heure de|vsav|pompiers|sur place|à l'arrivée|smur|demande|alerte|transport|transfert|orientation|filière|centre antipoison|avis|police|fdo|gendarmerie|surveillance|laissée?|conseils?|urgences?|hydroxocobalamine|en renfort|suspicion)\b/i;
+  const mots = (t) => new Set(t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((m) => m.length > 3));
+  const proche = (a, b) => { const A = mots(a); const B = mots(b); if (!A.size || !B.size) return false; let n = 0; A.forEach((m) => { if (B.has(m)) n += 1; }); return n / Math.min(A.size, B.size) >= 0.6; };
+  const faits = [];
+  for (const l of sources) {
+    for (const c0 of l) {
+      const c = c0.replace(/^[^,:]*?(\d+ (ans|mois|semaines|jours))\s*(\([^)]*\))?\s*/i, (m) => (identite && IDENTITE.test(m) ? '' : m))
+        .replace(/\s+de \d+ ans\b/i, '').replace(/^[:,/\s]+/, '').replace(/\s*:\s*(suspicion|urgence|smur|alerte|orientation)\b.*$/i, '').trim();
+      if (!c || c.length < 6 || CONSTANTE_CLAUSE.test(c) || DEMANDE_SMUR.test(c) || INUTILE.test(c)) continue;
+      if (/^(suspicion|probable|évoquant)/i.test(c)) continue;
+      if (faits.some((f) => f.toLowerCase() === c.toLowerCase() || proche(f, c))) continue;
+      faits.push(c);
+      if (faits.length >= 3) break;
+    }
+    if (faits.length >= 2) break;
+  }
+  const quoi = faits.length ? faits.map(minuscule).join(', ') : (titre ? minuscule(titre) : '');
+  if (!identite) return quoi ? majuscule(quoi) : null;
+  return quoi ? `${majuscule(identite)} : ${quoi}` : majuscule(identite);
+}
+
+function composerFlash({ flash, complet = '', motif = '', graine = '', reponse = () => '', ecg = null, titre = '' }) {
   const tab = tableau(complet || flash, { motif, grave: true, graine, reponse, ecg });
   // Les valeurs annoncées dans le flash priment.
   if (!tab.v.arret) for (const [k, val] of constantes(flash)) tab.v[k] = val;
@@ -833,8 +869,7 @@ function composerFlash({ flash, complet = '', motif = '', graine = '', reponse =
   const generique = /situation de gravité/i.test(flash) || (complet && flash.replace(DEMANDE_SMUR, '').trim().length < 40);
   const source = generique && complet ? complet : flash;
   const r = ranger(source);
-  const motifLigne = clauses(r.circonstances).filter((c) => c && !CONSTANTE_CLAUSE.test(c) && !DEMANDE_SMUR.test(c) && !DIAGNOSTIC.test(c) && !/^VSAV sur place$/i.test(c))
-    .join(', ').replace(/^VSAV( sur place)? ?: ?/i, '');
+  const motifLigne = motifFlash(generique ? '' : flash, complet || flash, titre);
   const lesions = r.examen.flatMap(clauses).filter((c) => c && !CONSTANTE_CLAUSE.test(c) && !DEMANDE_SMUR.test(c) && !DIAGNOSTIC.test(c)
     && /douleur|plaie|déformation|brûl|saign|hémorrag|œdème|morsure|contusion|hématome|purpura|cyanose|marbr|myosis|mydriase|somnolen|déshydrat|hypotherm|vomi|escarre|toux|convuls|déficit|aphasie|paralysie|amput|écrasement|muqueuses/i.test(c) && !/centre|risque|suspect|probable/i.test(c));
   const gestes = [...r.gestes.filter((g) => !DIAGNOSTIC.test(g)), ...gestesDeduits(tab, source, motif)].filter((g, i, l) => l.indexOf(g) === i);

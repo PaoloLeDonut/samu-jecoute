@@ -29,7 +29,13 @@ $info = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizer
   Where-Object { $_.Culture.Name -like 'fr-*' } | Select-Object -First 1
 if (-not $info) { Dire 'ERREUR:francais'; exit }
 $r = New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)
-try { $r.SetInputToDefaultAudioDevice() } catch { Dire 'ERREUR:micro'; exit }
+try {
+  if ($env:REGUL15_FLUX -eq '1') {
+    # Micro choisi dans les réglages : la fenêtre envoie le son (PCM 16 kHz mono 16 bits) sur l'entrée standard.
+    $fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+    $r.SetInputToAudioStream([Console]::OpenStandardInput(), $fmt)
+  } else { $r.SetInputToDefaultAudioDevice() }
+} catch { Dire 'ERREUR:micro'; exit }
 $fichier = $env:REGUL15_PHRASES
 $parent = [int]$env:REGUL15_PARENT
 $avant = @('est-ce que', 'est-ce qu''il', 'est-ce qu''elle', 'alors', 'et', 'bon', 'bien', 'très bien', 'd''accord', 'ok', 'euh',
@@ -118,7 +124,7 @@ function majPhrases(phrases) {
  *   entendue ({ texte, alternatives, confiance, grammaire }), puis une seule fois
  *   { etat: 'fin', erreur? } quand l'écoute s'arrête.
  */
-function demarrer(phrases, surEvenement = () => {}) {
+function demarrer(phrases, surEvenement = () => {}, options = {}) {
   arreter(true);
   if (process.platform !== 'win32') {
     surEvenement({ etat: 'fin', erreur: 'systeme' });
@@ -127,8 +133,9 @@ function demarrer(phrases, surEvenement = () => {}) {
   majPhrases(phrases);
   const encode = Buffer.from(SCRIPT, 'utf16le').toString('base64');
   const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encode], {
-    windowsHide: true, env: { ...process.env, REGUL15_PHRASES: fichierPhrases(), REGUL15_PARENT: String(process.pid) },
+    windowsHide: true, env: { ...process.env, REGUL15_PHRASES: fichierPhrases(), REGUL15_PARENT: String(process.pid), REGUL15_FLUX: options.flux ? '1' : '' },
   });
+  ps.stdin.on('error', () => {});
   enCours = ps;
   let tampon = '';
   let erreur = null;
@@ -167,4 +174,10 @@ function arreter(remplace = false) {
 
 const actif = () => Boolean(enCours);
 
-module.exports = { demarrer, arreter, majPhrases, actif, phrasesQuestions, lireLigne, SCRIPT };
+/** Son du micro choisi dans les réglages (PCM 16 kHz mono 16 bits), vers la reconnaissance. */
+function audio(octets) {
+  if (!enCours || !enCours.stdin || enCours.stdin.destroyed) return;
+  try { enCours.stdin.write(Buffer.from(octets)); } catch { /* écoute terminée */ }
+}
+
+module.exports = { demarrer, arreter, audio, majPhrases, actif, phrasesQuestions, lireLigne, SCRIPT };

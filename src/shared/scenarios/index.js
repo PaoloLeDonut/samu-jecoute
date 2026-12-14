@@ -113,13 +113,33 @@ const PART_ACR = { jour: 0.05, nuit: 0.045 };
  * appels de nuit sortent plus souvent. `partAcr` (0 à 1) : part
  * d'arrêts cardiaques visée parmi les appels.
  */
+// Fréquence relative d'une variante selon sa priorité : les urgences
+// vitales sont rares (environ un SMUR pour dix appels, arrêts compris).
+const POIDS_PRIORITE = { P0: 0.1, P1: 0.14, P2: 1, P3: 1.15 };
+const poidsVariante = (v) => POIDS_PRIORITE[v.attendu.priorite] ?? 1;
+/** Poids d'un scénario : son moment (jour, nuit) × la fréquence moyenne de ses variantes. */
+function poidsTirage(s, nuit) {
+  const p = poidsScenario(s, nuit);
+  if (!p || !s.variantes.length) return 0;
+  return p * (s.variantes.reduce((t, v) => t + poidsVariante(v), 0) / s.variantes.length);
+}
+function tirerVariante(scenario, random) {
+  const total = scenario.variantes.reduce((t, v) => t + poidsVariante(v), 0);
+  let r = random() * total;
+  return scenario.variantes.find((v) => (r -= poidsVariante(v)) < 0) || scenario.variantes[scenario.variantes.length - 1];
+}
+
 function tirerScenario(random = Math.random, recents = [], { nuit = false, partAcr = null } = {}) {
   const cible = Math.max(0, Math.min(1, partAcr ?? (nuit ? PART_ACR.nuit : PART_ACR.jour)));
-  const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsScenario(s, nuit) > 0);
+  const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsTirage(s, nuit) > 0);
   const liste = candidats.length ? candidats : SCENARIOS.filter((s) => !s.rare);
-  const total = liste.reduce((t, s) => t + poidsScenario(s, nuit), 0);
+  const total = liste.reduce((t, s) => t + poidsTirage(s, nuit), 0);
   // Part d'ACR que donnerait le tirage normal.
-  const naturelle = total ? liste.reduce((t, s) => t + poidsScenario(s, nuit) * (s.variantes.filter(estAcr).length / s.variantes.length), 0) / total : 0;
+  const partAcrScenario = (s) => {
+    const tv = s.variantes.reduce((t, v) => t + poidsVariante(v), 0);
+    return tv ? s.variantes.filter(estAcr).reduce((t, v) => t + poidsVariante(v), 0) / tv : 0;
+  };
+  const naturelle = total ? liste.reduce((t, s) => t + poidsTirage(s, nuit) * partAcrScenario(s), 0) / total : 0;
   // Pas assez d'ACR : on en ajoute ; trop : on en écarte une partie.
   if (cible > naturelle && random() >= 1 - (cible - naturelle) / (1 - naturelle)) {
     const acr = liste.flatMap((scenario) => scenario.variantes.filter(estAcr).map((variante) => ({ scenario, variante })));
@@ -129,8 +149,8 @@ function tirerScenario(random = Math.random, recents = [], { nuit = false, partA
   let tirage = null;
   for (let essai = 0; essai < 30; essai++) {
     let r = random() * total;
-    const scenario = liste.find((s) => (r -= poidsScenario(s, nuit)) < 0) || liste[liste.length - 1];
-    const variante = scenario.variantes[Math.floor(random() * scenario.variantes.length)];
+    const scenario = liste.find((s) => (r -= poidsTirage(s, nuit)) < 0) || liste[liste.length - 1];
+    const variante = tirerVariante(scenario, random);
     tirage = { scenario, variante };
     if (!estAcr(variante) || garder >= 1 || random() < garder) return tirage;
   }

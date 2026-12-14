@@ -389,6 +389,34 @@ votre **fonction** :
   - la pêche, le kayak, la piscine et la ferme ont des lieux cohérents ;
   - âges et bilans sont accordés.
 
+- **Mettre un appel en attente pour en prendre un autre** : « Appel
+  suivant », « Reprendre » et « Réguler » marchent pendant un appel. L'appel
+  en cours passe en attente, on le reprend plus tard.
+- **Lieux publics dans les adresses** : stades, gares, centres
+  commerciaux, plages, salles de concert… cités par les appelants sont
+  proposés dans la saisie d'adresse (« stade mosson », « gare sète »), même
+  hors connexion. Plus besoin d'attendre la géolocalisation.
+- **File d'attente des ASSU** : une intervention peut être mise en file sur
+  une ASSU occupée (« ⏳ File »). Dès sa mission finie, elle part sur
+  l'appel le plus prioritaire de sa file (P0, puis P1…), à priorité égale le
+  plus ancien. Si elle roule vers un appel et qu'un P0 ou P1 plus urgent
+  attend dans sa file, elle se détourne. Dans l'état des moyens, un clic sur
+  l'ASSU affiche sa file ; la liste d'engagement donne le nombre d'appels en
+  attente.
+- **Bilans flash plus clairs** : la première ligne résume le motif en une
+  phrase (« Homme de 58 ans : douleur thoracique, sueurs, depuis 30 min »).
+- **SMUR environ 1 appel sur 10** : les P0 et P1 sont moins fréquents
+  (SMUR ≈ 10 % des appels, contre beaucoup plus avant).
+- **Orientation libre** : l'orientation proposée n'est plus qu'une aide.
+  L'appel du service joint bien le service choisi. Une orientation
+  discutable passe avec une remarque ; une orientation absurde (un arrêt
+  cardiaque vers SOS Mains) fait engueuler le régulateur au téléphone, et
+  si le patient arrive quand même, il est refusé et doit être réorienté.
+  Les filières proposées ont été revues.
+- **Réglages** : choix du micro pour la dictée vocale (sinon le micro par
+  défaut de Windows) et case pour masquer l'adresse IP dans la barre du
+  haut.
+
 ### Nouveautés de la version 1.3.2
 
 - **Ce qui se dit à l'oral n'a jamais de bug** : questions d'interrogatoire,

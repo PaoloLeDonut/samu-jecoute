@@ -472,13 +472,62 @@ function demarrerDictee() {
   dictee = { appel: appel.id, pret: false, precisions: clePrecisions(appel) };
   majBoutonDicter();
   messagePoste('🎤 Préparation du micro…');
-  window.samu.dicteeDemarrer(precisionsDictee(appel));
+  const micro = REGLAGES.micro && window.samu.dicteeAudio ? REGLAGES.micro : '';
+  window.samu.dicteeDemarrer(precisionsDictee(appel), { flux: Boolean(micro) });
+  if (micro) demarrerCapture(micro, dictee);
   return undefined;
+}
+
+// ---- Micro choisi dans les réglages ----------------------------------------------------
+//
+// La reconnaissance de Windows n'écoute que le micro par défaut du système.
+// Quand un autre micro est choisi, la fenêtre le capte elle-même et envoie
+// son son (16 kHz, mono, 16 bits) à la reconnaissance.
+
+let capture = null;
+
+async function demarrerCapture(deviceId, session) {
+  arreterCapture();
+  try {
+    const flux = await navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    if (dictee !== session) { flux.getTracks().forEach((t) => t.stop()); return; }
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    const source = ctx.createMediaStreamSource(flux);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    proc.onaudioprocess = (ev) => {
+      const entree = ev.inputBuffer.getChannelData(0);
+      const pcm = new Int16Array(entree.length);
+      for (let i = 0; i < entree.length; i++) {
+        const v = Math.max(-1, Math.min(1, entree[i]));
+        pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+      }
+      window.samu.dicteeAudio(pcm.buffer);
+    };
+    // Sortie muette : le processeur doit être relié pour tourner.
+    const muet = ctx.createGain();
+    muet.gain.value = 0;
+    source.connect(proc);
+    proc.connect(muet);
+    muet.connect(ctx.destination);
+    capture = { flux, ctx };
+  } catch {
+    if (dictee === session) arreterDictee('🎤 Le micro choisi dans les réglages est introuvable ou refusé. Choisissez-en un autre (ou « Micro par défaut »).');
+  }
+}
+
+function arreterCapture() {
+  if (!capture) return;
+  capture.flux.getTracks().forEach((t) => t.stop());
+  try { capture.ctx.close(); } catch { /* déjà fermé */ }
+  capture = null;
 }
 
 function arreterDictee(message) {
   if (!dictee) return;
   dictee = null;
+  arreterCapture();
   if (window.samu.dicteeArreter) window.samu.dicteeArreter();
   majBoutonDicter();
   if (message) messagePoste(message);
@@ -521,6 +570,7 @@ if (window.samu.onDictee) {
       messagePoste('🎤 Micro allumé : posez vos questions à voix haute. Recliquez sur le micro pour le couper.');
     } else if (e.etat === 'fin') {
       dictee = null;
+      arreterCapture();
       majBoutonDicter();
       messagePoste(e.erreur ? (ERREURS_DICTEE[e.erreur] || ERREURS_DICTEE.systeme) : 'Micro coupé.');
     } else if (e.texte) {

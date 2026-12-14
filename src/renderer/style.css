@@ -720,6 +720,7 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .panneau-reglages { width: 270px; }
 .panneau-reglages output { font-weight: bold; margin-left: 4px; }
 .panneau-reglages input[type=range] { width: 100%; }
+.panneau-reglages select { width: 100%; margin-top: 2px; }
 .barre-menu .menu-hote.pause::after { content: ' (pause)'; color: #c00000; font-weight: bold; }
 .panneau-hote {
   position: fixed; z-index: 950; width: 250px; padding: 6px 8px;
@@ -1234,3 +1235,10 @@ body.hrp > .barre-titre { display: none; }
 .page-triage .table-novi select { max-width: none; width: 100%; display: block; }
 .page-triage .table-novi .action-victime .btn-petit { margin: 1px 2px 0 0; }
 .onglets-dossier .onglet-triage.a-traiter:not(.actif) { animation: clignote 1s steps(2) infinite; }
+
+/* File d'attente des ASSU */
+tr.ligne-assu { cursor: pointer; }
+tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
+.table-file { width: 100%; margin-top: 3px; border-collapse: collapse; }
+.table-file td { padding: 1px 6px; border-bottom: 1px dotted #c8b98a; }
+.badge-file { background: #e8a000; color: #fff; border-radius: 8px; padding: 0 5px; font-size: 11px; }
