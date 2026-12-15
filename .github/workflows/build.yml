@@ -27,6 +27,8 @@ jobs:
         with:
           name: SAMU-jecoute-windows
           path: dist/*.exe
+          # Juste pour tester un build : effacé au bout d'un jour (les .exe des Releases restent).
+          retention-days: 1
       - name: Publier une Release (seulement pour un tag v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
