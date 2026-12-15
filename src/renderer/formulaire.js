@@ -289,6 +289,11 @@ function creerFormulaire(conteneur, catalog, {
     const p = coche && catalog.PRIORITES.find((x) => x.id === coche.value);
     conteneur.querySelectorAll('.libelle-priorite').forEach((el) => {
       el.textContent = p ? p.label : 'NON DÉFINIE';
+      // P0 : rappel du départ réflexe que l'ARM décide seul.
+      el.title = p && p.id === 'P0'
+        ? `Départ réflexe : engagez le SMUR sans attendre le médecin, puis informez-le.\n- ${((window.DEPARTS_REFLEXES || {}).INDICATIONS || []).join('\n- ')}`
+        : '';
+      el.classList.toggle('reflexe', !!(p && p.id === 'P0'));
     });
   }
 
@@ -300,7 +305,9 @@ function creerFormulaire(conteneur, catalog, {
     remplir(dossier, { force = false } = {}) {
       champs().forEach((el) => {
         const [section, nom] = el.dataset.champ.split('.');
-        const valeur = dossier ? (dossier[section] && dossier[section][nom]) ?? '' : '';
+        let valeur = dossier ? (dossier[section] && dossier[section][nom]) ?? '' : '';
+        // Résumé de l'ARM : abrégé (DLR THO, ATCD…) si le poste le demande.
+        if (el.dataset.champ === 'regulation.resume' && valeur) valeur = abregerSiDemande(valeur);
         if (el.type === 'radio') {
           el.checked = el.value === valeur;
         } else if (force || (document.activeElement !== el && el.value !== valeur)) {

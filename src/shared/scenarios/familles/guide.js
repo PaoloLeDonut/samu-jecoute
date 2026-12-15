@@ -1,0 +1,840 @@
+// Appels inspirés du Guide de régulation médicale (SFMU / Samu-Urgences de
+// France) : EHPAD la nuit sans infirmière, navire en mer (CROSS), école
+// (PAI), mort inattendue du nourrisson, deuil, violences faites aux femmes,
+// maltraitance, soins psychiatriques sans consentement, défibrillateur
+// implanté, anticoagulant et résultats de laboratoire, plongée, maladies
+// rares, accident d'exposition au sang, assistance circulatoire, et
+// appelants en grande souffrance qui n'arrivent presque plus à parler.
+const { scenario, variante: v } = require('../fabrique');
+const { lieu } = require('../../etablissements');
+
+const L = (adresse, commune, lat, lon) => ({ adresse, commune, lat, lon });
+
+module.exports = [
+  // ==== EHPAD la nuit : aides-soignants seuls, infirmière d'astreinte ====
+  scenario({
+    id: 'ehpad-astreinte',
+    titre: 'EHPAD la nuit : aide-soignante seule',
+    pitch: 'Allô, je suis aide-soignante de nuit à l\'EHPAD, il n\'y a pas d\'infirmière cette nuit, j\'ai un résident qui ne va pas bien.',
+    appelant: { nom: 'Nadia Sabri, aide-soignante.', qualite: 'Je suis aide-soignante de nuit à l\'EHPAD.', aupres: true },
+    patient: { sexe: 'H', age: 'Il a 88 ans.', nom: 'Monsieur Henri Roque.', naissance: 'Le 3 mars 1938.', medecin: 'Le médecin coordonnateur, mais il ne vient que la journée.' },
+    lieu: { type: 'sante', etage: 'Au rez-de-chaussée, chambre 6.', acces: 'Sonnez à la sonnette « nuit » du portail, ma collègue vous ouvre.' },
+    soignant: true,
+    moment: 'nuit',
+    reponses: {
+      adresse: '{adresse}.',
+      entourage: 'On est deux aides-soignantes pour tout l\'établissement, il n\'y a pas d\'infirmière la nuit.',
+      autres_secours: 'J\'ai appelé l\'infirmière d\'astreinte, elle ne répond pas.',
+      dae: 'Oui, il y a un défibrillateur dans le couloir du rez-de-chaussée.',
+      medecin: 'Le médecin coordonnateur, mais il n\'est là que la journée.',
+      antecedents: 'Il a du cœur et du diabète, c\'est marqué dans son dossier.',
+      traitement: 'C\'est l\'infirmière qui prépare les piluliers, je n\'ai pas la liste en tête.',
+      danger: 'Non.',
+      ouvrir: 'Oui, ma collègue descend vous ouvrir le portail.',
+    },
+    variantes: [
+      v('arret-ronde', 'Arrêt cardiaque découvert à la ronde', 'ACR01', 'P0', {
+        pitch: 'Allô ! Je suis aide-soignante à l\'EHPAD, un résident ne respire plus ! Je l\'ai vu il y a dix minutes, il m\'a demandé à boire !',
+        bilan: 'Homme de 88 ans, résident d\'EHPAD, arrêt cardiaque découvert à la ronde, vu vivant dix minutes avant, pas de directives anticipées limitant la réanimation. Massage par l\'aide-soignante guidé au téléphone, DAE de l\'établissement : pas de choc indiqué. Demande SMUR.',
+        flash: 'Arrêt cardiaque en EHPAD, massage en cours. Demande SMUR.',
+        r: {
+          quoi: 'Je fais ma ronde, il ne respire plus, il ne bouge plus ! Je l\'ai vu il y a dix minutes, il allait bien.',
+          conscient: 'Non, il ne répond pas du tout !', respire: 'Non… il fait juste un gros soupir de temps en temps.',
+          respire_normal: 'Non, ce n\'est pas normal du tout.', couleur: 'Il est tout gris, les lèvres violettes.',
+          bouge: 'Non, rien.', pc: 'Je ne sais pas, je l\'ai trouvé comme ça dans son lit.',
+          vu_normal: 'Il y a dix minutes, il m\'a demandé un verre d\'eau.',
+          antecedents: 'Du cœur et du diabète. J\'ai regardé : il n\'y a pas de directives anticipées dans son dossier.',
+        },
+        consignes: {
+          rcp: 'D\'accord… je l\'ai mis par terre… j\'appuie… un, deux, trois…',
+          dae: 'Ma collègue va chercher le défibrillateur dans le couloir !',
+        },
+      }),
+      v('deces-ancien', 'Résidente décédée depuis plusieurs heures', 'ACR05', 'P2', {
+        pitch: 'Allô, aide-soignante de nuit à l\'EHPAD… Je viens de trouver une résidente, elle est froide, toute raide… je crois qu\'elle est décédée depuis longtemps.',
+        bilan: 'Femme de 94 ans, résidente d\'EHPAD, retrouvée décédée à la ronde de 5 h, froide, rigidité et lividités : décès ancien de plusieurs heures, vue vivante à 22 h. Pas de réanimation. Médecin de garde pour le certificat de décès, famille prévenue par l\'établissement.',
+        r: {
+          sexe: 'C\'est une dame.', age: 'Elle a 94 ans.', nom_patient: 'Madame Lucienne Gras.', naissance: 'Le 9 octobre 1932.',
+          quoi: 'Je l\'ai trouvée à la ronde de 5 heures, elle est froide, toute raide, elle a des taches violettes dans le dos.',
+          conscient: 'Non… elle est décédée, je crois.', respire: 'Non, rien du tout.', respire_normal: 'Non, elle ne respire plus.',
+          bouge: 'Non, elle est toute raide.', couleur: 'Toute blanche, et violette en dessous.', froid: 'Oui, glacée.',
+          vu_normal: 'À la ronde de 22 heures, elle dormait, elle respirait.', pc: 'Je ne sais pas, je l\'ai trouvée comme ça.',
+          antecedents: 'Elle était très âgée, elle déclinait depuis quelques semaines.',
+        },
+        consignes: { rcp: 'Masser ? Mais… elle est toute raide, elle est froide, ça fait des heures…' },
+      }),
+      v('fievre-confusion', 'Fièvre et confusion, infirmière d\'astreinte injoignable', 'META03', 'P2', {
+        pitch: 'Allô, aide-soignante de nuit à l\'EHPAD. Un résident a de la fièvre, il dit n\'importe quoi, l\'infirmière d\'astreinte ne répond pas, je ne sais pas quoi faire.',
+        bilan: 'Homme de 88 ans, résident d\'EHPAD, fièvre à 39,6 °C, toux grasse, confusion inhabituelle, SpO2 91 %, TA 105/60. Pneumopathie probable. Infirmière d\'astreinte injoignable. Transport par ambulance vers les urgences.',
+        r: {
+          quoi: 'Il a 39,6 de fièvre, il tousse gras, et il dit n\'importe quoi, d\'habitude il est bien orienté.',
+          conscient: 'Oui, mais il est confus, il ne me reconnaît pas.', oriente: 'Non, il croit qu\'il est chez lui.',
+          temperature: '39,6, je l\'ai pris à l\'oreille.', fievre: 'Oui, 39,6.', toux: 'Oui, il tousse gras depuis hier.',
+          respire: 'Il respire un peu vite.', respire_normal: 'Un peu vite, oui.', depuis: 'La fièvre depuis ce soir, la confusion depuis une heure.',
+          couleur: 'Il est rouge, il a chaud.',
+        },
+      }),
+      v('fin-de-vie-famille', 'Fin de vie annoncée, famille angoissée', 'DIV01', 'P3', {
+        pitch: 'Allô, aide-soignante de nuit à l\'EHPAD. Une résidente est en fin de vie, sa fille est là, elle panique, elle veut qu\'on l\'envoie à l\'hôpital. Mais il y a des directives anticipées…',
+        bilan: 'Femme de 96 ans en fin de vie annoncée (soins palliatifs, directives anticipées et décision collégiale : pas d\'hospitalisation ni de réanimation). Râles agoniques, famille angoissée. Conseil médical : explications à la fille, soins de confort, prescription anticipée à appliquer par l\'infirmière d\'astreinte rappelée par le régulateur. Pas de moyen engagé.',
+        orientations: ['conseil', 'infirmier'],
+        r: {
+          sexe: 'C\'est une dame.', age: 'Elle a 96 ans.', nom_patient: 'Madame Marthe Vidal.', naissance: 'Le 14 janvier 1930.',
+          quoi: 'Elle respire avec des bruits, des râles, sa fille ne supporte pas, elle veut une ambulance. Mais tout est écrit : pas d\'hôpital, des soins de confort.',
+          conscient: 'Elle ne répond plus depuis ce matin, elle a l\'air paisible.', respire: 'Oui, avec des pauses et des râles.',
+          respire_normal: 'Non, avec des pauses et un bruit d\'encombrement.', douleur: 'Elle n\'a pas l\'air d\'avoir mal, elle est calme.',
+          antecedents: 'Elle est en soins palliatifs, le médecin coordonnateur l\'a noté, avec ses directives anticipées.',
+          traitement: 'Il y a une prescription anticipée pour l\'encombrement, mais c\'est l\'infirmière qui doit la faire.',
+          entourage: 'Sa fille est là, dans la chambre, elle pleure.',
+        },
+      }),
+      v('chute-nuit', 'Chute la nuit, impossible de le relever', 'TRAU03', 'P2', {
+        pitch: 'Allô, aide-soignante de nuit à l\'EHPAD. Un résident est tombé en allant aux toilettes, il a mal à la hanche, on n\'arrive pas à le relever et l\'infirmière d\'astreinte est à trente minutes.',
+        bilan: 'Homme de 88 ans, résident d\'EHPAD, chute nocturne en allant aux toilettes, douleur de la hanche gauche avec raccourcissement et rotation externe du membre, pas de traumatisme crânien, constantes normales. Suspicion de fracture du col du fémur. VSAV, transport aux urgences.',
+        r: {
+          quoi: 'Il est tombé en allant aux toilettes, il a très mal à la hanche gauche, sa jambe est tournée vers l\'extérieur.',
+          chute: 'Oui, dans la salle de bain de sa chambre.', douleur: 'Oui, il a très mal quand on le touche.', douleur_ou: 'La hanche gauche.',
+          deformation: 'Oui, la jambe gauche est plus courte et tournée vers l\'extérieur.', se_lever: 'Non, on a essayé à deux, il hurle.',
+          tete: 'Non, il ne s\'est pas cogné la tête.', pc: 'Non, il nous a appelées avec la sonnette.', conscient: 'Oui, il est conscient, il me parle.',
+          autres_secours: 'L\'infirmière d\'astreinte arrive, mais elle est à trente minutes.',
+        },
+        consignes: { ne_pas_bouger: 'D\'accord, on le laisse par terre, on le couvre avec une couverture et un coussin sous la tête.' },
+      }),
+    ],
+  }),
+
+  // ==== Navire en mer : au-delà de 300 m, c'est le CROSS ====
+  scenario({
+    id: 'navire',
+    titre: 'Appel d\'un bateau',
+    pitch: 'Allô, le SAMU ? On est sur un bateau, quelqu\'un ne va pas bien à bord !',
+    appelant: { nom: 'Yann Le Goff.', qualite: 'Je suis le skipper.', aupres: true },
+    patient: { sexe: 'H', age: 'Il a 61 ans.', nom: 'Monsieur Gilles Martin.' },
+    lieu: { type: 'nature', acces: 'Par la mer.' },
+    reponses: {
+      danger: 'Non, la mer est calme.',
+      autres_secours: 'Non, je vous ai appelé direct avec le portable, on capte encore.',
+      entourage: 'On est quatre à bord.',
+      dae: 'Non, on n\'a pas de défibrillateur à bord.',
+    },
+    variantes: [
+      v('large-douleur', 'Douleur thoracique au large (hors 300 m)', 'CARD01', 'P1', {
+        pitch: 'Allô ! On est en voilier, au large du Cap d\'Agde, mon équipier a très mal dans la poitrine, il est tout blanc !',
+        bilan: 'Homme de 61 ans, équipier d\'un voilier à six milles nautiques au large du Cap d\'Agde, douleur thoracique constrictive depuis 40 minutes avec sueurs. Hors de la bande des 300 mètres : appel transféré au CROSS Méditerranée (196), conférence avec le centre de consultations médicales maritimes, évacuation par les moyens du CROSS. Pas de moyen terrestre.',
+        lieux: [L('En mer, à six milles au large du Cap d\'Agde (voilier « Alizé »)', 'Agde', 43.2050, 3.5600)],
+        r: {
+          quoi: 'Il a mal dans la poitrine depuis une quarantaine de minutes, ça serre, il transpire.',
+          adresse: 'On est en mer, à six milles au large du Cap d\'Agde, sur le voilier « Alizé ».', commune: 'Au large d\'Agde.',
+          lieu: 'En mer, sur le voilier.', douleur: 'Oui, très fort.', douleur_ou: 'Au milieu de la poitrine.', douleur_type: 'Comme un étau.',
+          sueurs: 'Oui, il est trempé.', couleur: 'Tout blanc.', conscient: 'Oui, il est conscient, il me parle.',
+          antecedents: 'Il a du cholestérol, il fume.', tabac: 'Oui, un paquet par jour.',
+        },
+        orientations: ['transfert_cross'],
+      }),
+      v('large-treuil', 'Main écrasée dans un treuil, chalutier au large', 'TRAU09', 'P1', {
+        pitch: 'Allô, on est sur un chalutier, à huit milles de Sète, un matelot a la main écrasée dans le treuil, ça saigne beaucoup !',
+        bilan: 'Homme de 34 ans, matelot d\'un chalutier à huit milles nautiques au large de Sète, écrasement de la main dans un treuil, saignement contrôlé par compression. Hors de la bande des 300 mètres : appel transféré au CROSS (196), conférence avec le CCMM, hélitreuillage organisé par le CROSS. Pas de moyen terrestre.',
+        lieux: [L('En mer, à huit milles au large de Sète (chalutier « Notre-Dame-des-Flots »)', 'Sète', 43.2900, 3.7400)],
+        r: {
+          age: 'Il a 34 ans.', nom_patient: 'Kévin Ortiz.', qualite: 'Je suis le patron du bateau.',
+          quoi: 'Sa main a été prise dans le treuil en remontant le filet, elle est écrasée, ça saigne.',
+          adresse: 'On est en mer, à huit milles au large de Sète, sur le chalutier « Notre-Dame-des-Flots ».', commune: 'Au large de Sète.',
+          lieu: 'Sur le pont du chalutier.', saigne_abondamment: 'Ça saignait beaucoup, j\'ai serré avec un torchon.',
+          ou_saigne: 'La main gauche.', douleur: 'Oui, il hurle.', douleur_ou: 'La main gauche.', conscient: 'Oui, il est conscient.',
+        },
+        orientations: ['transfert_cross'],
+        consignes: { compression: 'J\'appuie fort avec le torchon, il garde la main en l\'air.' },
+      }),
+      v('a-quai', 'Malaise sur un bateau amarré au port (piège : pas le CROSS)', 'CARD03', 'P2', {
+        pitch: 'Allô, on est sur notre bateau, mon mari a fait un malaise, il est tombé dans le carré ! On est au port de Sète.',
+        bilan: 'Homme de 70 ans, malaise avec perte de connaissance brève à bord d\'un bateau de plaisance amarré au quai du port de Sète : relève du SAMU comme à terre. Conscient, TA 100/60. VSAV, ECG, transport aux urgences.',
+        lieux: [L('Port de Sète, quai de la Marine, ponton C', 'Sète', 43.4013, 3.6983)],
+        r: {
+          age: 'Il a 70 ans.', nom_patient: 'Monsieur Bernard Nègre.', qualite: 'Je suis sa femme.', nom_appelant: 'Josiane Nègre.',
+          quoi: 'Il est tombé d\'un coup dans le carré, il est resté une minute sans répondre, là il se réveille.',
+          adresse: 'On est amarrés au quai de la Marine, au port de Sète, ponton C.', commune: 'À Sète.',
+          lieu: 'Dans le bateau, amarré au ponton.', conscient: 'Oui, là il me répond.', pc: 'Oui, une minute à peu près.',
+          acces: 'Au ponton C, je vous attendrai sur le quai.',
+        },
+      }),
+      v('ferry-large', 'Passager d\'un ferry qui vomit du sang au large', 'DIG03', 'P1', {
+        pitch: 'Allô, je suis commissaire de bord sur le ferry qui arrive à Sète, on est encore à vingt milles en mer. Un passager vomit du sang, il fait un malaise.',
+        bilan: 'Homme de 58 ans, passager d\'un ferry à vingt milles nautiques de Sète, hématémèse abondante avec malaise, TA 90/55. Navire en mer, hors de la bande des 300 mètres : appel transféré au CROSS (196) pour conférence avec le CCMM ; évacuation ou prise en charge à l\'arrivée au port organisée par le CROSS et le SCMM. Pas de moyen terrestre en mer.',
+        lieux: [L('En mer, à vingt milles au large de Sète (ferry « Méditerranée »)', 'Sète', 43.1200, 3.8200)],
+        r: {
+          nom_appelant: 'Sophie Arnaud, commissaire de bord.', qualite: 'Je suis la commissaire de bord du ferry.', age: 'Il a 58 ans.', nom_patient: 'Monsieur Ahmed Benali.',
+          quoi: 'Il a vomi du sang, beaucoup, deux fois, il est tout pâle et il a fait un malaise dans sa cabine.',
+          adresse: 'On est en mer, à vingt milles de Sète, sur le ferry « Méditerranée ».', commune: 'Au large de Sète.',
+          lieu: 'Dans une cabine du pont 6.', vomit_sang: 'Oui, du sang rouge, beaucoup.', conscient: 'Oui, il me répond, il est faible.',
+          couleur: 'Très pâle.', sueurs: 'Oui.', entourage: 'Il y a l\'infirmier du bord avec moi.', dae: 'Oui, il y a un défibrillateur à bord.',
+          antecedents: 'Il dit qu\'il a un ulcère, et qu\'il boit beaucoup.', alcool: 'Oui, il boit beaucoup, d\'après sa femme.',
+        },
+        orientations: ['transfert_cross'],
+      }),
+      v('kite-plage', 'Kitesurfeur blessé à 150 m de la plage (piège : pas le CROSS)', 'TRAU05', 'P2', {
+        pitch: 'Allô, mon copain s\'est fait mal en kitesurf, il est dans l\'eau à cent cinquante mètres de la plage, il crie qu\'il a mal à la jambe ! On est à Palavas.',
+        bilan: 'Homme de 27 ans, kitesurfeur blessé à 150 mètres du rivage (dans la bande des 300 mètres : secours terrestres), douleur et déformation de la jambe droite après une réception. Ramené par les nageurs sauveteurs du poste de secours. VSAV, immobilisation, transport aux urgences.',
+        lieux: [L('Plage de Palavas, rive gauche, poste de secours n° 2', 'Palavas-les-Flots', 43.5278, 3.9339)],
+        r: {
+          age: 'Il a 27 ans.', nom_patient: 'Maxime Pons.', qualite: 'Je suis son copain, je suis sur la plage.', aupres: 'Non, je suis sur la plage, il est dans l\'eau.',
+          quoi: 'Il a raté une réception en kite, il est dans l\'eau, à cent cinquante mètres, il tient sa jambe et il crie.',
+          adresse: 'Sur la plage de Palavas, rive gauche, devant le poste de secours numéro 2.', commune: 'À Palavas-les-Flots.',
+          lieu: 'Dans l\'eau, à cent cinquante mètres du bord.', douleur: 'Oui, il crie.', douleur_ou: 'La jambe droite.',
+          deformation: 'Je ne vois pas d\'ici, il est dans l\'eau.', conscient: 'Oui, il crie, il me fait des signes.',
+          autres_secours: 'Les sauveteurs du poste de secours partent avec la planche.',
+        },
+      }),
+    ],
+  }),
+
+  // ==== École et collège : référent, PAI, santé scolaire ====
+  scenario({
+    id: 'ecole',
+    titre: 'Appel d\'une école',
+    pitch: 'Bonjour, je suis la directrice de l\'école, j\'appelle pour un élève.',
+    appelant: { nom: 'Claire Fabre.', qualite: 'Je suis la directrice.', aupres: true },
+    patient: { sexe: 'H', age: 'Il a 8 ans.', nom: 'Lucas Pereira.' },
+    lieu: { type: 'public', acces: 'Je vous attends au portail.' },
+    moment: 'jour',
+    reponses: {
+      adresse: '{adresse}.',
+      entourage: 'Je suis avec lui, l\'enseignante a gardé la classe.',
+      danger: 'Non.',
+      autres_secours: 'Non, juste vous. Les parents sont prévenus.',
+      responsable: 'C\'est moi, la directrice, je suis la référente.',
+    },
+    variantes: [
+      v('pai-anaphylaxie', 'Élève allergique (PAI) : réaction grave', 'META05', 'P1', {
+        pitch: 'Allô, directrice de l\'école ! Un élève allergique à l\'arachide a mangé un gâteau d\'anniversaire, il a les lèvres qui gonflent et il respire mal ! Il a un PAI.',
+        bilan: 'Garçon de 8 ans, allergie à l\'arachide connue (PAI), ingestion accidentelle, œdème des lèvres, gêne respiratoire, urticaire. Stylo d\'adrénaline injecté par la directrice selon le PAI, amélioration partielle. SMUR, transport aux urgences pédiatriques.',
+        flash: 'Anaphylaxie chez un enfant de 8 ans, adrénaline faite. Demande SMUR.',
+        lieux: [lieu('ECOLE_PLATANES')],
+        r: {
+          quoi: 'Il a mangé un morceau de gâteau d\'anniversaire, il y avait des cacahuètes, ses lèvres gonflent, il a des plaques et il respire mal.',
+          allergies: 'Oui, allergique à l\'arachide, il a un PAI.', stylo_adrenaline: 'Oui, son stylo est dans la trousse du PAI, je l\'ai dans la main.',
+          antecedents: 'Allergie à l\'arachide et un peu d\'asthme, c\'est dans son PAI.', traitement: 'Rien tous les jours, juste la trousse du PAI.',
+          respire: 'Oui, mais il siffle.', respire_normal: 'Non, il siffle et il tire.', gonflement: 'Les lèvres et les paupières.',
+          plaques: 'Oui, plein de plaques rouges sur le cou.', conscient: 'Oui, il est conscient, il a peur.',
+        },
+        consignes: { traitement: 'J\'ai fait le stylo dans la cuisse, comme c\'est écrit dans le PAI… voilà, c\'est fait.' },
+      }),
+      v('convulsion-pai', 'Élève épileptique (PAI) : crise qui dure', 'NEUR02', 'P1', {
+        pitch: 'Allô, collège des Garrigues, infirmière scolaire. Une élève épileptique convulse depuis six minutes, j\'ai son PAI avec le Buccolam.',
+        bilan: 'Fille de 12 ans épileptique connue (PAI), crise tonico-clonique généralisée de plus de 5 minutes, midazolam buccal administré par l\'infirmière scolaire selon le PAI à 6 minutes, arrêt de la crise à 9 minutes, phase post-critique. SMUR, transport aux urgences pédiatriques.',
+        flash: 'Crise convulsive prolongée chez une enfant de 12 ans, midazolam fait. Demande SMUR.',
+        lieux: [lieu('COLLEGE_GARRIGUES')],
+        r: {
+          sexe: 'C\'est une fille.', age: 'Elle a 12 ans.', nom_patient: 'Inès Ferrand.', nom_appelant: 'Sandrine Morel.',
+          qualite: 'Je suis l\'infirmière scolaire du collège.', responsable: 'Le principal adjoint est prévenu, il arrive.',
+          quoi: 'Elle convulse depuis six minutes, ça ne s\'arrête pas, elle est épileptique, elle a un PAI.',
+          convulsions: 'Oui, elle tremble de partout, depuis six minutes.', conscient: 'Non, elle ne répond pas pendant la crise.',
+          respire: 'Elle respire mal, elle bave.', antecedents: 'Épilepsie, suivie au CHU, elle a un PAI.',
+          traitement: 'Dépakine matin et soir, et du Buccolam en cas de crise de plus de cinq minutes.',
+        },
+        consignes: { pls: 'Je l\'ai mise sur le côté, j\'ai donné le Buccolam dans la joue comme dit le PAI.' },
+      }),
+      v('chute-preau', 'Chute de la structure de jeu, choc à la tête', 'TRAU04', 'P2', {
+        pitch: 'Bonjour, directrice de l\'école. Un élève est tombé de la structure de jeu à la récréation, il s\'est cogné la tête, il a vomi.',
+        bilan: 'Garçon de 8 ans, chute d\'environ 2 m de la structure de jeu, traumatisme crânien avec perte de connaissance brève, un vomissement, Glasgow 15, pas de déficit. VSAV, transport aux urgences pédiatriques pour surveillance et scanner. Parents prévenus.',
+        lieux: [lieu('ECOLE_PLATANES')],
+        r: {
+          quoi: 'Il est tombé du haut de la structure, sur la tête, il est resté quelques secondes sans bouger, puis il a vomi.',
+          chute: 'Oui, du haut de la structure de jeu, deux mètres environ.', hauteur: 'Deux mètres à peu près.',
+          tete: 'Oui, il a une grosse bosse sur le côté.', pc: 'Quelques secondes, oui.', vomissements: 'Oui, une fois.',
+          conscient: 'Oui, il me répond, il pleure.', oriente: 'Oui, il sait où il est.',
+        },
+      }),
+      v('meningite-renseignement', 'Cas de méningite dans la classe : renseignement', 'DIV01', 'P3', {
+        pitch: 'Bonjour, je suis la directrice d\'une école. Une maman m\'a dit que son fils avait une méningite. Les autres parents m\'appellent, ils paniquent. Qu\'est-ce que je dois faire ?',
+        bilan: 'Demande de renseignement d\'une directrice d\'école après un cas de méningite chez un élève : aucun symptôme chez les autres enfants. Conseil : l\'ARS confirme le diagnostic et organise si besoin le traitement préventif des contacts proches ; surveiller la fièvre et les taches, rappeler le 15 en cas de signe. Pas de moyen engagé.',
+        orientations: ['conseil'],
+        lieux: [lieu('ECOLE_PLATANES')],
+        r: {
+          quoi: 'Un élève est hospitalisé pour une méningite, les parents m\'appellent, ils veulent savoir s\'il faut des médicaments pour tous les enfants.',
+          conscient: 'Oui, tout le monde va bien ici, c\'est pour un renseignement.', respire: 'Oui, tout le monde va bien.',
+          douleur: 'Non, personne n\'est malade ici.', fievre: 'Non, aucun enfant n\'a de fièvre.', taches: 'Non, rien.',
+          aupres: 'Je suis dans mon bureau, aucun enfant n\'est malade.',
+        },
+      }),
+      v('hypoglycemie-pai', 'Collégien diabétique (PAI) : hypoglycémie', 'META01', 'P2', {
+        pitch: 'Bonjour, infirmière du collège des Garrigues. Un élève diabétique de type 1 a fait une hypoglycémie à 0,45 en sport, je l\'ai resucré selon son PAI, mais il reste un peu bizarre.',
+        bilan: 'Garçon de 14 ans diabétique de type 1 (PAI), hypoglycémie à 0,45 g/L pendant le cours de sport, resucrage oral par l\'infirmière scolaire selon le PAI, glycémie de contrôle à 0,95 g/L à 15 minutes, conscient, légèrement ralenti. Conseil : collation, surveillance à l\'infirmerie, glycémie toutes les 15 minutes, parents prévenus pour le récupérer. Rappeler si aggravation. Pas de moyen engagé.',
+        orientations: ['conseil'],
+        lieux: [lieu('COLLEGE_GARRIGUES')],
+        r: {
+          age: 'Il a 14 ans.', nom_patient: 'Hugo Martinez.', nom_appelant: 'Sandrine Morel.', qualite: 'Je suis l\'infirmière scolaire du collège.',
+          quoi: 'Il a fait une hypoglycémie à 0,45 pendant le sport, je l\'ai resucré comme c\'est écrit dans son PAI, il est remonté à 0,95, mais il est encore un peu lent.',
+          diabete: 'Oui, diabète de type 1, il a un PAI.', glycemie_mesuree: 'Oui, 0,45 au début, 0,95 au contrôle.',
+          traitement: 'Une pompe à insuline.', antecedents: 'Diabète de type 1 depuis l\'âge de 6 ans.',
+          conscient: 'Oui, il me répond bien, un peu ralenti.', sueurs: 'Il était en sueurs, là ça va mieux.',
+          mange_boit: 'Il a bu le jus de fruit et mangé un biscuit.', oriente: 'Oui.',
+        },
+        consignes: { resucrer: 'C\'est déjà fait : trois morceaux de sucre et un jus de fruit, comme dans le PAI.' },
+      }),
+    ],
+  }),
+
+  // ==== Décès et deuil : mort inattendue du nourrisson, décès attendu, famille qui rappelle ====
+  scenario({
+    id: 'deces-deuil',
+    titre: 'Décès, deuil',
+    pitch: 'Allô… c\'est… il est mort… je crois qu\'il est mort…',
+    appelant: { nom: 'Monique Durand.', qualite: 'C\'est pour moi… mon mari est décédé hier.', aupres: true },
+    patient: { sexe: 'F', age: 'J\'ai 74 ans.', nom: 'Monique Durand.' },
+    lieu: { type: 'appartement' },
+    reponses: { allergies: 'Non.', danger: 'Non.' },
+    variantes: [
+      v('recent', 'Nourrisson en arrêt, découvert il y a une minute', 'ACR03', 'P0', {
+        pitch: 'Allô !! Mon bébé ne respire plus ! Je viens de le trouver sur le ventre dans son lit, il est mou, il est gris !',
+        bilan: 'Nourrisson de 3 mois retrouvé en arrêt cardio-respiratoire dans son lit, en position ventrale, couché il y a 40 minutes. Réanimation cardio-pulmonaire guidée au téléphone par l\'ARM, parents gardés en ligne jusqu\'à l\'arrivée du SMUR pédiatrique.',
+        flash: 'Arrêt cardiaque d\'un nourrisson de 3 mois, massage par les parents. Demande SMUR pédiatrique.',
+        reflexe: true,
+        r: {
+          nom_appelant: 'Julie Mercier.', qualite: 'Je suis sa maman.', sexe: 'C\'est un garçon.', nom_patient: 'Noah Mercier.',
+          antecedents: 'Rien, il est né à terme, il allait bien.', traitement: 'Rien.', entourage: 'Mon conjoint est là, il crie.',
+          aupres: 'Oui, il est dans mes bras.',
+          age: 'Il a 3 mois.', quoi: 'Je l\'ai couché il y a 40 minutes, je viens d\'aller le voir, il était sur le ventre, il ne bouge plus !',
+          conscient: 'Non ! Il ne bouge pas du tout !', respire: 'Non, je crois pas, rien !', respire_normal: 'Non, il ne respire pas !',
+          couleur: 'Il est tout gris, les lèvres bleues !', position: 'Je l\'ai trouvé sur le ventre dans son lit.',
+          froid: 'Non, il est encore chaud.', bouge: 'Non, il est tout mou.', vu_normal: 'Quand je l\'ai couché, il y a 40 minutes.',
+        },
+        consignes: { rcp: 'Avec deux doigts… au milieu de la poitrine… d\'accord… un, deux, trois… mon bébé…' },
+      }),
+      v('signes-mort', 'Nourrisson décédé depuis plusieurs heures', 'ACR03', 'P0', {
+        pitch: 'Allô… mon bébé… il est froid… il est tout raide… il a des taches violettes… je l\'ai trouvé ce matin…',
+        bilan: 'Nourrisson de 4 mois retrouvé décédé au réveil des parents, froid, rigide, lividités : mort inattendue du nourrisson, décès de plusieurs heures. Pas de réanimation. Parents gardés en ligne et soutenus jusqu\'à l\'arrivée du SMUR pédiatrique ; police prévenue (procédure de mort inattendue), transport du corps vers le centre de référence.',
+        prevenir: ['FDO'],
+        reflexe: true,
+        r: {
+          nom_appelant: 'Julie Mercier.', qualite: 'Je suis sa maman.', sexe: 'C\'est un garçon.', nom_patient: 'Noah Mercier.',
+          antecedents: 'Rien, il est né à terme, il allait bien.', traitement: 'Rien.', entourage: 'Mon conjoint est là, il crie.',
+          aupres: 'Oui, il est dans mes bras.',
+          age: 'Il a 4 mois.', quoi: 'Je l\'ai trouvé ce matin dans son lit, il est froid, il est raide, il a des taches violettes…',
+          conscient: 'Non… il ne bouge plus… il est mort, hein ?', respire: 'Non… rien…', respire_normal: 'Non, il ne respire plus.',
+          couleur: 'Il est tout blanc, avec des taches violettes en dessous.', froid: 'Oui… il est glacé…', bouge: 'Non, il est tout raide…',
+          position: 'Il était sur le ventre, dans son lit.', vu_normal: 'À la tétée de 2 heures du matin, il allait bien.',
+        },
+        consignes: { rcp: 'Masser ?… il est tout raide… il est froid… je peux pas… (sanglots)' },
+      }),
+      v('veuve-nuit', 'Veuve seule la nuit après le décès de son mari', 'DIV01', 'P3', {
+        bilan: 'Appel d\'une femme de 74 ans, seule la nuit suivant le décès de son mari (arrêt cardiaque non récupéré la veille, SMUR sur place). Pas de plainte somatique, pas d\'idées suicidaires. Écoute, réponses aux questions (démarches, pompes funèbres, certificat déjà établi), soutien. Orientée vers son médecin traitant et une ligne d\'écoute ; sa fille prévenue. Pas de moyen engagé.',
+        pitch: 'Allô… bonsoir… vous étiez venus hier pour mon mari… il est décédé… je ne sais pas pourquoi j\'appelle…',
+        orientations: ['ecoute', 'conseil', 'medecin_traitant'],
+        r: {
+          conscient: 'Oui, oui, c\'est moi qui vous parle.', respire: 'Oui.', douleur: 'Non… enfin, pas dans le corps.',
+          antecedents: 'De la tension.', traitement: 'Un comprimé pour la tension.',
+          idees_noires: 'Non… non, je ne ferais pas de bêtise, mais c\'est dur.',
+          quoi: 'Il est mort hier soir, les pompiers et le médecin sont venus, ils ont essayé… Je suis toute seule, je n\'arrive pas à dormir, je ne sais pas ce que je dois faire maintenant.',
+          entourage: 'Non, je suis toute seule. Ma fille habite Lyon, elle arrive demain.', vit_seul: 'Maintenant oui…',
+        },
+      }),
+      v('fils-questions', 'Le fils veut savoir si tout a été fait', 'DIV01', 'P3', {
+        pitch: 'Allô, bonsoir. Mon père est mort cet après-midi, vous avez envoyé le SMUR. Je voudrais juste savoir… est-ce qu\'il a souffert ? Est-ce qu\'on aurait pu faire quelque chose ?',
+        bilan: 'Appel du fils d\'un homme de 79 ans décédé dans l\'après-midi (arrêt cardiaque, réanimation par le SMUR sans reprise). Questions sur la souffrance et la prise en charge : passé au médecin régulateur, explications données avec tact, proposition d\'en reparler avec le médecin traitant. Pas de moyen engagé.',
+        orientations: ['conseil', 'medecin_traitant'],
+        r: {
+          nom_appelant: 'Thomas Durand.', qualite: 'C\'est pour moi : mon père est décédé cet après-midi.', age: 'J\'ai 48 ans.', nom_patient: 'Thomas Durand.',
+          sexe: 'Je suis un homme.', conscient: 'Oui, moi ça va… enfin, physiquement.', respire: 'Oui.', douleur: 'Non.',
+          antecedents: 'Rien.', traitement: 'Rien.', idees_noires: 'Non, non. J\'ai juste besoin de comprendre.',
+          quoi: 'Mon père est mort cet après-midi, j\'étais au travail, je n\'étais pas là. Je voudrais savoir s\'il a souffert, si on a tout fait.',
+          entourage: 'Ma femme est avec moi.',
+        },
+      }),
+      v('deces-attendu-domicile', 'Décès attendu à domicile (soins palliatifs)', 'ACR05', 'P3', {
+        pitch: 'Allô… mon mari est en soins palliatifs à la maison… je crois qu\'il vient de partir… il ne respire plus… qu\'est-ce que je dois faire ?',
+        bilan: 'Homme de 81 ans en soins palliatifs à domicile (cancer du poumon, hospitalisation à domicile, décision de ne pas réanimer notée dans le dossier), décès attendu constaté par l\'épouse. Pas de réanimation. Médecin de garde pour le certificat de décès, HAD prévenue, soutien de l\'épouse. Pas de moyen de secours engagé.',
+        orientations: ['pdsa', 'conseil'],
+        r: {
+          nom_appelant: 'Odile Ferrand.', qualite: 'Je suis sa femme.', sexe: 'C\'est mon mari.', age: 'Il avait 81 ans.', nom_patient: 'Monsieur Jean Ferrand.',
+          quoi: 'Il est en fin de vie à la maison, l\'hospitalisation à domicile passe tous les jours. Il ne respire plus depuis dix minutes, il est parti tout doucement.',
+          conscient: 'Non… il est parti.', respire: 'Non, plus du tout, depuis dix minutes.', respire_normal: 'Non, il ne respire plus.',
+          bouge: 'Non.', couleur: 'Il est tout pâle.', pc: 'Il dormait, il s\'est éteint.',
+          antecedents: 'Un cancer du poumon, il est en soins palliatifs, c\'est écrit qu\'on ne le réanime pas.',
+          traitement: 'De la morphine en pompe, l\'infirmière de l\'HAD s\'en occupe.', entourage: 'Je suis avec lui, nos enfants arrivent.',
+          aupres: 'Oui, je suis à côté de lui.',
+        },
+        consignes: { rcp: 'Non… on avait décidé avec les médecins, pas de réanimation… il est parti tranquillement.' },
+      }),
+    ],
+  }),
+
+  // ==== Violences faites aux femmes ====
+  scenario({
+    id: 'violences-femmes',
+    titre: 'Violences conjugales, maltraitance',
+    pitch: 'Allô… bonjour… je me suis fait mal… je suis tombée…',
+    appelant: { nom: 'Sonia Benhamou.', qualite: 'C\'est pour moi.', seul: false },
+    patient: { sexe: 'F', age: 'J\'ai 36 ans.', nom: 'Sonia Benhamou.' },
+    lieu: { type: 'appartement' },
+    reponses: {
+      antecedents: 'Non, rien.', traitement: 'Non.', allergies: 'Non.',
+    },
+    variantes: [
+      v('chute-escalier', '« Je suis tombée dans l\'escalier » : conjoint présent', 'VIOL02', 'P2', {
+        pitch: 'Allô… bonjour… je… je suis tombée dans l\'escalier… j\'ai mal au bras… (une voix d\'homme au loin : « Dépêche-toi ! »)',
+        bilan: 'Femme de 36 ans, contusions multiples et suspicion de fracture de l\'avant-bras gauche, récit de chute incohérent avec les lésions, conjoint présent et menaçant : violences conjugales probables. Questions fermées, police prévenue discrètement, VSAV, transport aux urgences (unité médico-judiciaire proposée).',
+        prevenir: ['FDO'],
+        r: {
+          quoi: 'Je suis tombée… dans l\'escalier… (un silence) …oui, c\'est ça, l\'escalier.', chute: 'Oui… enfin… oui.',
+          douleur: 'Oui, le bras, et les côtes.', douleur_ou: 'Le bras gauche… et les côtes.', deformation: 'Le bras est bizarre, oui.',
+          danger: '… (silence) … je peux pas trop parler.', entourage: 'Oui… mon mari est là.', aupres: 'C\'est pour moi.',
+          agresseur: '… (chuchoté) oui… il est dans la cuisine.', enfants_presents: 'Oui… les deux petits sont dans leur chambre.',
+          tete: 'Un peu, oui, la joue.', conscient: 'Oui.', ouvrir: 'Je sais pas s\'il va vous ouvrir…',
+          alcool: '… lui, oui, il a bu.', arme: 'Je… je sais pas… il y a des couteaux dans la cuisine.',
+        },
+      }),
+      v('strangulation', 'Serrée au cou par son conjoint, il est parti', 'VIOL02', 'P1', {
+        pitch: 'Allô… il m\'a serré le cou… j\'ai cru que j\'allais mourir… il est parti… j\'ai mal pour avaler…',
+        bilan: 'Femme de 36 ans, strangulation manuelle par son conjoint avec perte de connaissance brève, voix rauque, douleur à la déglutition, pétéchies du visage. Agresseur parti. Risque de lésion des vaisseaux du cou et d\'œdème laryngé : SMUR, police prévenue, transport aux urgences.',
+        flash: 'Strangulation avec perte de connaissance, voix rauque. Demande SMUR.',
+        prevenir: ['FDO'],
+        r: {
+          quoi: 'Il m\'a serré le cou avec ses mains, je suis tombée par terre, je ne sais pas combien de temps… il est parti.',
+          pc: 'Oui… je crois… je me suis réveillée par terre.', parole: 'J\'ai la voix bizarre, toute cassée.',
+          douleur: 'Oui, la gorge, quand j\'avale.', douleur_ou: 'Le cou, la gorge.', respire: 'Oui… mais ça gratte.',
+          respire_normal: 'Ça va… un peu de mal.', agresseur: 'Il est parti, en voiture.', danger: 'Il peut revenir… j\'ai peur.',
+          entourage: 'Non, je suis toute seule.', enfants_presents: 'Non, ils sont chez ma mère.', conscient: 'Oui.',
+        },
+      }),
+      v('aux-urgences-plus-tard', 'Faits de la veille, sans blessure grave', 'VIOL02', 'P3', {
+        pitch: 'Bonjour… hier soir, mon compagnon m\'a frappée… j\'ai un bleu sur le bras… je voudrais savoir ce que je dois faire… pour porter plainte…',
+        bilan: 'Femme de 36 ans, violences conjugales la veille, ecchymose du bras, pas de signe de gravité, agresseur absent, en sécurité chez une amie. Écoute sans minimiser ; conseil : consultation pour certificat de coups et blessures (unité médico-judiciaire ou médecin traitant), plainte au commissariat, numéro 3919. Rappeler le 15 ou le 17 en cas de danger.',
+        orientations: ['conseil', 'medecin_traitant'],
+        r: {
+          quoi: 'Hier soir il m\'a frappée, j\'ai un gros bleu au bras. Je suis chez une amie. Je voudrais porter plainte, mais je ne sais pas comment.',
+          douleur: 'Un peu, le bras.', douleur_ou: 'Le bras droit.', danger: 'Là non, je suis chez une amie, il ne sait pas où je suis.',
+          agresseur: 'Il est chez nous, moi je suis partie.', entourage: 'Mon amie est avec moi.', conscient: 'Oui.',
+        },
+      }),
+      v('bebe-secoue', 'Maltraitance : nourrisson de 2 mois « tombé du canapé »', 'TRAU04', 'P1', {
+        pitch: 'Allô, mon bébé est tombé du canapé, il pleure beaucoup, il a vomi.',
+        bilan: 'Nourrisson de 2 mois, chute alléguée du canapé (un nourrisson de cet âge ne se retourne pas seul), vomissements, somnolence, irritabilité, fontanelle bombée, ecchymoses du thorax d\'âges différents. Suspicion de syndrome du bébé secoué. SMUR pédiatrique, hospitalisation, signalement au procureur de la République.',
+        flash: 'Nourrisson de 2 mois somnolent, fontanelle bombée, récit incohérent. Demande SMUR pédiatrique.',
+        r: {
+          nom_appelant: 'Kevin Rousset.', qualite: 'Je suis son père.', sexe: 'C\'est un garçon.', age: 'Il a 2 mois.', nom_patient: 'Enzo Rousset.',
+          aupres: 'Oui, il est dans son transat, à côté de moi.',
+          quoi: 'Il est tombé du canapé… enfin il a roulé… je l\'avais posé deux secondes.', chute: 'Du canapé, oui… il a roulé tout seul.',
+          hauteur: 'Le canapé, quarante centimètres.', conscient: 'Il dort beaucoup… il est bizarre, il ouvre à peine les yeux.',
+          vomissements: 'Oui, trois fois depuis ce matin.', tete: 'Je… je sais pas… il a pas de bosse.', geint: 'Oui, il geint.',
+          consolable: 'Non, rien ne le calme, puis il s\'endort d\'un coup.', depuis: 'C\'est arrivé… hier soir… ou ce matin.',
+          tonus: 'Il est un peu mou.', entourage: 'Je suis tout seul avec lui, sa mère travaille.',
+        },
+      }),
+      v('brulures-anciennes', 'Maltraitance : brûlures d\'âges différents chez un enfant de 4 ans', 'CIRC02', 'P2', {
+        pitch: 'Bonjour, je suis la voisine… le petit d\'à côté est venu chez moi, il a des brûlures rondes sur les bras, il dit qu\'il s\'est fait mal tout seul…',
+        bilan: 'Garçon de 4 ans présentant des brûlures circulaires de 8 mm d\'âges différents sur les avant-bras (aspect de brûlures de cigarette), enfant craintif, parents absents. VSAV, transport aux urgences pédiatriques, hospitalisation de protection, signalement au procureur de la République, police prévenue.',
+        prevenir: ['FDO'],
+        r: {
+          nom_appelant: 'Madame Garnier, la voisine.', qualite: 'Je suis la voisine.', sexe: 'C\'est un petit garçon.', age: 'Il a 4 ans.', nom_patient: 'Théo.',
+          aupres: 'Oui, il est chez moi, avec moi.',
+          quoi: 'Il a des petites brûlures rondes sur les bras, des nouvelles et des anciennes, il dit qu\'il est tombé.',
+          douleur: 'Il dit que ça pique.', douleur_ou: 'Les deux avant-bras.', conscient: 'Oui, il est avec moi, il ne dit rien, il a peur.',
+          entourage: 'Ses parents ne sont pas là, il était seul à la maison.', danger: 'Je ne sais pas… je n\'ose pas le ramener chez lui.',
+        },
+      }),
+    ],
+  }),
+
+  // ==== Soins psychiatriques sans consentement ====
+  scenario({
+    id: 'psy-sans-consentement',
+    titre: 'Frère délirant : l\'appelant n\'est pas sur place',
+    pitch: 'Bonjour, j\'appelle pour mon frère, il ne va pas bien du tout dans sa tête, il ne veut pas se soigner.',
+    appelant: { nom: 'Mathieu Lambert.', qualite: 'Je suis son frère.', aupres: false },
+    patient: { sexe: 'H', age: 'Il a 32 ans.', nom: 'Julien Lambert.' },
+    lieu: { type: 'appartement' },
+    reponses: {
+      antecedents: 'Il est schizophrène, il a déjà été hospitalisé deux fois.', traitement: 'Il avait un traitement, il l\'a arrêté.',
+      aupres: 'Non, je suis chez moi, il m\'a appelé, lui il est dans son appartement.', suivi_psy: 'Il était suivi au CMP, il n\'y va plus.',
+      allergies: 'Je ne sais pas.',
+    },
+    variantes: [
+      v('rupture-traitement', 'Rupture de traitement, délire, refus de soins', 'PSY05', 'P2', {
+        bilan: 'Homme de 32 ans schizophrène, rupture thérapeutique depuis 2 mois, délire de persécution, insomnie, refus de soins, pas d\'arme, pas de passage à l\'acte. Appelant (frère) pas sur place. Médecin de garde pour évaluation et certificat, police en appui, hospitalisation en soins psychiatriques à la demande d\'un tiers (le frère).',
+        prevenir: ['FDO'],
+        r: {
+          quoi: 'Il a arrêté son traitement il y a deux mois, il ne dort plus, il dit que les voisins le surveillent avec des caméras. Il refuse de voir un médecin.',
+          conscient: 'Oui, il me parle au téléphone, mais il dit des choses bizarres.', idees_noires: 'Il n\'en parle pas.',
+          arme: 'Je ne crois pas.', danger: 'Il crie contre les voisins, mais il n\'a frappé personne.', drogue: 'Du cannabis, je crois.',
+        },
+      }),
+      v('menace-couteau', 'Il menace les voisins avec un couteau', 'PSY03', 'P1', {
+        pitch: 'Allô ! Mon frère vient de m\'appeler, il dit qu\'il va tuer les voisins, il a un couteau ! Il est schizophrène, il a arrêté ses médicaments !',
+        bilan: 'Homme de 32 ans schizophrène en rupture de traitement, délire de persécution, menace ses voisins avec un couteau. Appelant (frère) pas sur place. Police engagée en premier, SMUR en attente de la sécurisation, sédation, hospitalisation en soins psychiatriques sans consentement (péril imminent).',
+        flash: 'Patient agité armé d\'un couteau, sécurisé par la police. Demande SMUR pour sédation.',
+        prevenir: ['FDO'],
+        r: {
+          quoi: 'Il m\'a appelé en hurlant, il dit que les voisins veulent le tuer, qu\'il va les tuer avant, il a un couteau de cuisine.',
+          arme: 'Oui, un couteau de cuisine, il me l\'a dit.', danger: 'Oui ! Pour les voisins, et pour lui !',
+          conscient: 'Oui, il hurle.', idees_noires: 'Il a dit qu\'il préférait mourir que se faire attraper.',
+        },
+      }),
+      v('idees-suicidaires-tiers', 'Sa sœur envoie des messages d\'adieu, injoignable', 'PSY01', 'P1', {
+        pitch: 'Allô, ma sœur m\'a envoyé des messages d\'adieu, elle dit qu\'elle va prendre tous ses médicaments, elle ne répond plus au téléphone ! Je suis à Lyon, elle est à Montpellier.',
+        bilan: 'Femme de 29 ans, messages d\'adieu envoyés à son frère, menace d\'intoxication médicamenteuse volontaire, injoignable. Appelant (frère) à distance. Police pour ouverture de porte, VSAV : retrouvée somnolente, ingestion de 20 comprimés de zolpidem. Transport aux urgences, avis psychiatrique.',
+        prevenir: ['FDO'],
+        r: {
+          sexe: 'Une femme, c\'est ma sœur.', age: 'Elle a 29 ans.', nom_patient: 'Camille Lambert.',
+          quoi: 'Elle m\'a envoyé des messages : « pardon, je vous aime, c\'est fini », elle dit qu\'elle va avaler toutes ses boîtes. Elle ne répond plus.',
+          aupres: 'Non, je suis à Lyon, elle est seule chez elle à Montpellier.', conscient: 'Je ne sais pas, elle ne répond plus !',
+          respire: 'Je ne sais pas, je ne suis pas avec elle.', idees_noires: 'Oui, elle a déjà fait une tentative il y a deux ans.',
+          antecedents: 'Une dépression, une tentative de suicide il y a deux ans.', traitement: 'Des antidépresseurs et des somnifères.',
+          vit_seul: 'Oui, elle vit seule.', ouvrir: 'Personne ne peut vous ouvrir, sa gardienne a peut-être un double.',
+        },
+      }),
+      v('bouffee-delirante', 'Jeune homme délirant après du cannabis, accepte de venir', 'PSY05', 'P2', {
+        pitch: 'Bonjour, mon fils de 20 ans dit des choses bizarres depuis trois jours, il croit qu\'on lit dans ses pensées. Il fume beaucoup de cannabis. Il est calme, il veut bien voir quelqu\'un.',
+        bilan: 'Homme de 20 ans, premier épisode délirant (idées de persécution, sentiment de devinement de la pensée) depuis 3 jours dans un contexte de consommation de cannabis, calme, pas d\'idées suicidaires, accepte les soins. Transport aux urgences par ambulance accompagné de sa mère, avis psychiatrique, hospitalisation en soins libres.',
+        r: {
+          nom_appelant: 'Nathalie Lambert.', qualite: 'Je suis sa mère.', age: 'Il a 20 ans.', nom_patient: 'Théo Lambert.',
+          aupres: 'Oui, il est dans le salon avec moi.', quoi: 'Depuis trois jours il ne dort plus, il dit qu\'on lit dans ses pensées, que la télé lui parle.',
+          antecedents: 'Rien, c\'est la première fois.', traitement: 'Rien.', suivi_psy: 'Non, jamais.', drogue: 'Oui, beaucoup de cannabis, tous les jours.',
+          conscient: 'Oui, il est calme, mais il dit des choses bizarres.', idees_noires: 'Non, il dit que non.', arme: 'Non.',
+          danger: 'Non, il est calme.',
+        },
+      }),
+      v('agitation-rue', 'Police : homme agité sur la voie publique', 'PSY03', 'P2', {
+        pitch: 'Bonjour, police nationale, patrouille. On a un homme très agité en pleine rue, il parle tout seul, il a renversé des poubelles. Il n\'est pas blessé, mais il faut un avis médical.',
+        bilan: 'Homme d\'environ 40 ans, agitation sur la voie publique, propos délirants, pas de traumatisme, pas d\'intoxication évidente, maîtrisé par la police. Médecin de garde pour évaluation et certificat (soins psychiatriques sur décision du représentant de l\'État), VSAV, transport aux urgences avec escorte policière.',
+        prevenir: ['FDO'],
+        r: {
+          nom_appelant: 'Brigadier Morel.', qualite: 'Police nationale, je suis le chef de patrouille.', age: 'Une quarantaine d\'années.',
+          nom_patient: 'Il refuse de donner son nom.', aupres: 'Oui, on est à côté de lui, on le tient.', danger: 'Il est maîtrisé, mais il se débat.',
+          quoi: 'Il hurle, il parle tout seul, il dit que des gens le suivent, il a renversé des poubelles.',
+          conscient: 'Oui, très agité.', alcool: 'Il ne sent pas l\'alcool.', drogue: 'On ne sait pas.', arme: 'Non, on l\'a palpé.',
+          antecedents: 'On ne sait pas, il ne veut rien dire.', traitement: 'On ne sait pas.', entourage: 'Mon équipier et moi.',
+          suivi_psy: 'Il dit qu\'il est suivi « à l\'hôpital », on n\'en sait pas plus.',
+        },
+      }),
+    ],
+  }),
+
+  // ==== Anticoagulant, résultats de laboratoire ====
+  scenario({
+    id: 'avk-labo',
+    titre: 'Traitement, matériel médical, résultat de laboratoire',
+    pitch: 'Bonjour, j\'ai eu mon résultat de prise de sang, l\'INR est très haut, je n\'arrive pas à joindre mon médecin.',
+    appelant: { nom: 'Gérard Vidal.', qualite: 'C\'est pour moi.', seul: true },
+    patient: { sexe: 'H', age: 'J\'ai 76 ans.', nom: 'Gérard Vidal.' },
+    lieu: { type: 'domicile' },
+    reponses: {
+      antecedents: 'Une valve mécanique au cœur.', cardiaque: 'Oui, une valve mécanique.',
+      traitement: 'Previscan, trois quarts de comprimé le soir.', anticoagulants: 'Oui, du Previscan.',
+    },
+    variantes: [
+      v('inr-eleve', 'INR à 6, pas de saignement grave', 'DIV01', 'P3', {
+        bilan: 'Homme de 76 ans porteur d\'une valve mécanique sous fluindione, INR à 6 sans saignement (quelques saignements de gencives), médecin traitant injoignable un samedi. Conseil médical : sauter la prise du soir, contrôle de l\'INR sous 24 heures, voir son médecin traitant lundi ; urgences si saignement. Pas de moyen engagé.',
+        orientations: ['conseil', 'medecin_traitant'],
+        r: {
+          quoi: 'Le laboratoire m\'a dit que mon INR est à 6, d\'habitude il est à 3. Mon médecin ne répond pas, on est samedi.',
+          saigne_abondamment: 'Non, juste les gencives quand je me brosse les dents.', ou_saigne: 'Un peu les gencives.',
+          vomit_sang: 'Non.', selles: 'Non, normales.', douleur: 'Non.', tete: 'Non, je ne me suis pas cogné.',
+        },
+      }),
+      v('labo-kaliemie', 'Laboratoire : potassium très élevé, patient injoignable', 'META06', 'P2', {
+        pitch: 'Bonjour, laboratoire de biologie médicale. J\'ai un résultat critique, une kaliémie à 7,1 chez un patient insuffisant rénal, et je n\'arrive à joindre ni le patient ni son médecin.',
+        bilan: 'Laboratoire signalant une kaliémie à 7,1 mmol/L chez un homme de 76 ans insuffisant rénal, injoignable, médecin prescripteur injoignable. Contre-appels infructueux : VSAV au domicile pour évaluation, ECG transmis, transport aux urgences.',
+        r: {
+          nom_appelant: 'Docteur Fanny Lebrun, biologiste.', qualite: 'Je suis la biologiste du laboratoire.',
+          age: 'Il a 76 ans.', aupres: 'Non, je suis au laboratoire, le patient est chez lui.', nom_patient: 'Monsieur Gérard Vidal.',
+          quoi: 'Une kaliémie à 7,1 sur le prélèvement de ce matin, il est insuffisant rénal. Il ne répond pas au téléphone, son médecin non plus.',
+          adresse: 'D\'après l\'ordonnance, il habite {adresse}.', commune: 'À {commune}.',
+          conscient: 'Je ne sais pas, il ne répond pas au téléphone.', respire: 'Je ne sais pas, je ne suis pas avec lui.',
+          antecedents: 'Insuffisance rénale chronique et une valve mécanique, d\'après l\'ordonnance.',
+          traitement: 'Previscan, ramipril, spironolactone, d\'après l\'ordonnance.', anticoagulants: 'Oui, du Previscan, d\'après l\'ordonnance.',
+          rappel: 'Le numéro du laboratoire, c\'est celui qui s\'affiche.',
+        },
+      }),
+      v('aes-infirmiere', 'Infirmière piquée par une aiguille souillée', 'DIV01', 'P3', {
+        pitch: 'Bonjour, je suis infirmière libérale, je viens de me piquer avec l\'aiguille après une injection chez un patient séropositif. Qu\'est-ce que je dois faire ?',
+        bilan: 'Infirmière libérale de 31 ans, piqûre profonde avec une aiguille creuse souillée après une injection chez un patient séropositif pour le VIH. Accident d\'exposition au sang : lavage et antisepsie faits ; conseil : se rendre aux urgences par ses propres moyens dans les 4 heures pour l\'évaluation du risque et un traitement préventif, déclaration d\'accident du travail. Pas de moyen engagé.',
+        orientations: ['urgences_moyens', 'conseil'],
+        r: {
+          qualite: 'C\'est pour moi, je suis infirmière.', nom_appelant: 'Laura Simon.', nom_patient: 'Laura Simon.', age: 'J\'ai 31 ans.',
+          sexe: 'Je suis une femme.', antecedents: 'Rien.', cardiaque: 'Non.', traitement: 'Rien.', anticoagulants: 'Non.', quoi: 'Je me suis piquée avec l\'aiguille juste après une injection, le patient est séropositif. Ça a saigné un peu.',
+          depuis: 'Il y a dix minutes.', saigne_abondamment: 'Non, une goutte.', ou_saigne: 'Le bout du doigt.',
+          douleur: 'Non, à peine.', conscient: 'Oui, moi ça va, je suis juste inquiète.',
+        },
+      }),
+      v('assistance-ventriculaire', 'Porteur d\'une assistance ventriculaire : alarme et malaise', 'CARD07', 'P1', {
+        pitch: 'Allô ! Mon mari a une pompe dans le cœur, une assistance, l\'alarme sonne et il a fait un malaise ! On ne sent pas son pouls, mais c\'est normal avec la pompe !',
+        bilan: 'Homme de 58 ans porteur d\'une assistance ventriculaire gauche (pas de pouls palpable, ce qui est normal), alarme de la console, malaise avec vertiges, conscient. Batterie déchargée remplacée par l\'épouse guidée au téléphone, l\'alarme cesse. SMUR, contact du centre implanteur, transport en cardiologie du CHU.',
+        flash: 'Porteur d\'assistance ventriculaire, alarme et malaise. Demande SMUR, centre implanteur prévenu.',
+        r: {
+          sexe: 'C\'est un homme.', age: 'Il a 58 ans.', nom_patient: 'Monsieur Pascal Simon.', qualite: 'Je suis sa femme.', nom_appelant: 'Laura Simon.', aupres: 'Oui, je suis à côté de lui.',
+          quoi: 'Il a une assistance ventriculaire depuis six mois, la console sonne, il a eu la tête qui tourne et il s\'est assis par terre.',
+          conscient: 'Oui, il me répond, il est fatigué.', respire: 'Oui, il respire.', couleur: 'Il est pâle.',
+          antecedents: 'Une grosse insuffisance cardiaque, il attend une greffe, il a une pompe dans le cœur.',
+          cardiaque: 'Oui, il a une assistance ventriculaire.', traitement: 'Coumadine, et plein d\'autres choses.', anticoagulants: 'Oui, de la Coumadine.',
+          palpitations: 'On ne peut pas, il n\'a pas de pouls avec la pompe, c\'est normal.',
+          entourage: 'Je suis avec lui.', vit_seul: 'Non, on vit ensemble.',
+        },
+      }),
+      v('pompe-insuline', 'Pompe à insuline en alarme, glycémie haute', 'DIV04', 'P3', {
+        pitch: 'Bonsoir, je suis diabétique, ma pompe à insuline sonne « occlusion », ma glycémie est à 2,80. Je ne sais pas si je dois aller aux urgences.',
+        bilan: 'Femme de 26 ans diabétique de type 1 sous pompe à insuline, alarme d\'occlusion du cathéter, glycémie à 2,80 g/L, cétonémie à 0,3 mmol/L, pas de vomissement ni de douleur abdominale. Conseil médical : changer le cathéter et le réservoir, correction au stylo d\'insuline, contrôle de la glycémie et des cétones dans deux heures, rappeler le 15 si vomissements ou cétones au-dessus de 1,5. Pas de moyen engagé.',
+        orientations: ['conseil'],
+        r: {
+          nom_appelant: 'Emma Rossi.', nom_patient: 'Emma Rossi.', qualite: 'C\'est pour moi.', sexe: 'Je suis une femme.', age: 'J\'ai 26 ans.',
+          quoi: 'Ma pompe sonne « occlusion » depuis une heure, ma glycémie est montée à 2,80.',
+          antecedents: 'Diabète de type 1 depuis l\'enfance.', cardiaque: 'Non.', diabete: 'Oui, type 1, sous pompe.',
+          traitement: 'Une pompe à insuline, et j\'ai des stylos de secours.', anticoagulants: 'Non.',
+          glycemie_mesuree: 'Oui, 2,80. Les cétones sont à 0,3.', vomissements: 'Non.', douleur: 'Non, rien.', ventre: 'Non.',
+          conscient: 'Oui, c\'est moi qui vous parle, ça va.', mange_boit: 'Oui, je bois beaucoup d\'eau.',
+        },
+      }),
+    ],
+  }),
+
+  // ==== Accident de plongée ====
+  scenario({
+    id: 'plongee',
+    titre: 'Accident de plongée',
+    pitch: 'Allô, je suis moniteur de plongée, un de mes plongeurs a des symptômes après la plongée.',
+    appelant: { nom: 'Stéphane Garcia.', qualite: 'Je suis son moniteur de plongée.', aupres: true },
+    patient: { sexe: 'F', age: 'Elle a 45 ans.', nom: 'Hélène Boyer.' },
+    lieu: { type: 'public', acces: 'Au club de plongée, sur le port.' },
+    moment: 'jour',
+    reponses: {
+      antecedents: 'Rien de particulier.', traitement: 'Rien.', allergies: 'Non.',
+      oxygene: 'Oui, je lui ai mis l\'oxygène du club, au masque, à 15 litres.',
+      entourage: 'Il y a toute la palanquée avec moi.', danger: 'Non.',
+    },
+    variantes: [
+      v('paresthesies', 'Fourmillements et faiblesse après la remontée', 'CIRC09', 'P1', {
+        pitch: 'Allô, moniteur de plongée au Cap d\'Agde. Une plongeuse a des fourmillements dans les jambes et elle n\'arrive plus à marcher depuis qu\'on est remontés !',
+        bilan: 'Femme de 45 ans, plongée à 32 m avec remontée rapide, paresthésies et faiblesse des deux membres inférieurs 20 minutes après la sortie de l\'eau : accident de décompression médullaire. Oxygène à 15 L/min, hydratation. SMUR, avis du médecin hyperbare, transport vers le caisson hyperbare.',
+        flash: 'Accident de décompression neurologique, déficit des membres inférieurs. Demande SMUR, caisson.',
+        filiere: 'CAISSON',
+        lieux: [L('Club de plongée, port Richelieu, Cap d\'Agde', 'Agde', 43.2797, 3.5126)],
+        r: {
+          quoi: 'On a fait une plongée à 32 mètres, elle est remontée un peu vite, et vingt minutes après elle a des fourmis dans les jambes et elle ne tient plus debout.',
+          bouge: 'Elle bouge les bras, mais les jambes sont faibles.', se_lever: 'Non, elle n\'arrive plus à marcher.',
+          douleur: 'Un peu dans le dos.', douleur_ou: 'Le bas du dos.', conscient: 'Oui, elle est consciente.',
+          depuis: 'Vingt minutes après la sortie de l\'eau.', activite: 'Une plongée à 32 mètres, 40 minutes.',
+        },
+      }),
+      v('retour-route', 'Douleur articulaire trois heures après la plongée', 'CIRC09', 'P2', {
+        pitch: 'Bonjour, j\'ai plongé ce matin, et depuis une heure j\'ai très mal à l\'épaule, et des plaques sur la peau. C\'est grave ?',
+        bilan: 'Femme de 45 ans, plongée à 28 m le matin, douleur de l\'épaule droite et marbrures cutanées apparues 3 heures après la sortie de l\'eau : accident de décompression (« bends » et atteinte cutanée). Tout symptôme dans les 24 heures est un accident de plongée. Oxygène, avis du médecin hyperbare, transport vers le caisson hyperbare.',
+        filiere: 'CAISSON',
+        r: {
+          nom_appelant: 'Hélène Boyer.', qualite: 'C\'est pour moi.', aupres: 'C\'est moi la patiente.', age: 'J\'ai 45 ans.', sexe: 'Je suis une femme.',
+          quoi: 'J\'ai plongé ce matin à 28 mètres, et depuis une heure j\'ai très mal à l\'épaule droite, et des plaques violettes sur le ventre.',
+          douleur: 'Oui, très mal à l\'épaule.', douleur_ou: 'L\'épaule droite.', plaques: 'Oui, des marbrures violettes sur le ventre.',
+          depuis: 'Depuis une heure, j\'ai fini de plonger il y a trois heures.', oxygene: 'Non, je suis chez moi, je n\'ai pas d\'oxygène.',
+          entourage: 'Mon mari est avec moi.',
+        },
+      }),
+      v('apnee-syncope', 'Apnéiste : perte de connaissance à la remontée', 'CIRC04', 'P1', {
+        pitch: 'Allô, mon copain fait de l\'apnée, il s\'est évanoui juste en arrivant à la surface, on l\'a sorti de l\'eau, il respire mais il est dans les vapes !',
+        bilan: 'Homme de 32 ans, apnéiste, syncope hypoxique à la remontée (« rendez-vous des 7 mètres »), sorti de l\'eau par son binôme après 20 secondes, respire, Glasgow 13 puis 15, toux, SpO2 92 %. Oxygène. SMUR, transport aux urgences pour surveillance (risque d\'œdème pulmonaire).',
+        flash: 'Syncope d\'apnéiste, inhalation possible, SpO2 92 %. Demande SMUR.',
+        lieux: [L('Plage du Lido, poste de secours des Trois-Digues', 'Sète', 43.3708, 3.6482)],
+        r: {
+          nom_appelant: 'Romain Blanc.', qualite: 'Je suis son binôme d\'apnée.', sexe: 'Un homme.', age: 'Il a 32 ans.', nom_patient: 'Julien Pons.',
+          quoi: 'Il est descendu à 18 mètres en apnée, il s\'est évanoui juste en arrivant à la surface, je l\'ai sorti de l\'eau.',
+          conscient: 'Il se réveille, il me regarde, il est un peu perdu.', respire: 'Oui, il respire, il tousse.', toux: 'Oui, il tousse beaucoup.',
+          pc: 'Oui, une vingtaine de secondes.', couleur: 'Il était bleu, là il reprend des couleurs.', oxygene: 'Non, on n\'a pas d\'oxygène.',
+          activite: 'De l\'apnée en mer, à 18 mètres.', entourage: 'On est deux, et il y a des gens sur la plage.',
+        },
+      }),
+      v('vertiges-oreille', 'Vertiges et oreille bouchée après la plongée', 'NEUR06', 'P2', {
+        pitch: 'Bonjour, moniteur de plongée. Une plongeuse a des vertiges et n\'entend plus d\'une oreille depuis la sortie de l\'eau, elle vomit.',
+        bilan: 'Femme de 45 ans, plongée à 25 m, vertiges rotatoires, vomissements et surdité de l\'oreille droite depuis la sortie de l\'eau : accident de décompression de l\'oreille interne ou barotraumatisme. Oxygène à 15 L/min. Avis du médecin hyperbare, transport vers le caisson hyperbare.',
+        filiere: 'CAISSON',
+        lieux: [L('Club de plongée, port Richelieu, Cap d\'Agde', 'Agde', 43.2797, 3.5126)],
+        r: {
+          quoi: 'Depuis qu\'on est sortis de l\'eau, tout tourne pour elle, elle vomit, et elle n\'entend plus de l\'oreille droite.',
+          vertiges: 'Oui, tout tourne, elle ne peut pas ouvrir les yeux.', vomissements: 'Oui, trois fois.', nausees: 'Oui.',
+          conscient: 'Oui, elle est consciente.', se_lever: 'Non, dès qu\'elle bouge la tête, ça tourne.',
+          depuis: 'Depuis la sortie de l\'eau, il y a une demi-heure.', activite: 'Une plongée à 25 mètres.',
+        },
+      }),
+      v('apres-vol', 'Douleurs et fourmillements après l\'avion, plongée la veille', 'CIRC09', 'P2', {
+        pitch: 'Bonjour, j\'ai plongé hier en vacances, j\'ai pris l\'avion ce matin pour rentrer, et maintenant j\'ai des fourmis dans le bras et mal au coude.',
+        bilan: 'Homme de 52 ans, plongée à 30 m la veille, vol en avion le matin même (moins de 24 heures après), douleur du coude et paresthésies du membre supérieur gauche : accident de décompression favorisé par l\'avion. Oxygène, avis du médecin hyperbare, transport vers le caisson hyperbare.',
+        filiere: 'CAISSON',
+        r: {
+          nom_appelant: 'Philippe Garnier.', nom_patient: 'Philippe Garnier.', qualite: 'C\'est pour moi.', sexe: 'Je suis un homme.', age: 'J\'ai 52 ans.',
+          quoi: 'J\'ai fait deux plongées hier en Corse, à 30 mètres, j\'ai pris l\'avion ce matin, et depuis midi j\'ai mal au coude et des fourmis dans le bras gauche.',
+          aupres: 'C\'est pour moi.', douleur: 'Oui, au coude, ça lance.', douleur_ou: 'Le coude gauche.', bouge: 'Oui, je bouge tout, mais le bras fourmille.',
+          oxygene: 'Non, je suis chez moi.', depuis: 'Depuis midi.', entourage: 'Ma femme est avec moi.', conscient: 'Oui, c\'est moi qui vous parle.',
+        },
+      }),
+    ],
+  }),
+
+  // ==== Maladies rares : la carte du patient donne le protocole ====
+  scenario({
+    id: 'maladies-rares',
+    titre: 'Maladie rare ou appareil implanté : protocole du patient',
+    pitch: 'Allô, j\'ai une maladie rare, j\'ai ma carte avec le protocole, je fais une crise.',
+    appelant: { nom: 'Moussa Diallo.', qualite: 'C\'est pour moi.', seul: false },
+    patient: { sexe: 'H', age: 'J\'ai 24 ans.', nom: 'Moussa Diallo.' },
+    lieu: { type: 'appartement' },
+    reponses: { allergies: 'Non.', entourage: 'Mon colocataire est là.' },
+    variantes: [
+      v('drepanocytose', 'Drépanocytose : crise douloureuse avec fièvre', 'DOUL06', 'P1', {
+        pitch: 'Allô, je suis drépanocytaire, je fais une crise, j\'ai mal partout, dans le dos et la poitrine, et j\'ai de la fièvre. J\'ai ma carte de soins.',
+        bilan: 'Homme de 24 ans drépanocytaire (carte de soins et d\'urgence), crise vaso-occlusive hyperalgique avec douleur thoracique, fièvre à 38,7 °C et SpO2 93 % : suspicion de syndrome thoracique aigu. SMUR : antalgie par morphine selon le protocole de la carte, oxygène, transport aux urgences avec appel du centre de référence.',
+        flash: 'Drépanocytaire, crise douloureuse fébrile avec douleur thoracique. Demande SMUR.',
+        r: {
+          quoi: 'Je fais une crise, j\'ai mal dans le dos, les côtes et la poitrine, et j\'ai de la fièvre depuis ce matin.',
+          antecedents: 'Drépanocytose, j\'ai une carte de soins et d\'urgence, je suis suivi au centre de référence du CHU.',
+          traitement: 'Acide folique, Siklos, et du paracétamol avec du tramadol quand j\'ai mal, mais là ça ne fait rien.',
+          douleur: 'Oui, 9 sur 10.', douleur_ou: 'Le dos, les côtes, la poitrine.', intensite: '9 sur 10, je n\'en peux plus.',
+          fievre: 'Oui, 38,7.', temperature: '38,7.', respiration_douleur: 'Oui, ça fait mal quand je respire fort.',
+          respire_normal: 'Un peu essoufflé.',
+        },
+      }),
+      v('hemophile', 'Hémophile : chute avec choc à la tête', 'TRAU04', 'P1', {
+        pitch: 'Allô, mon fils est hémophile, il est tombé de vélo et il s\'est cogné la tête, il a vomi. J\'ai sa carte, on lui a fait son facteur.',
+        bilan: 'Garçon de 13 ans hémophile A sévère (carte de soins), chute de vélo avec traumatisme crânien, vomissement, céphalées. Injection de facteur VIII faite par la mère selon le protocole. Risque d\'hémorragie intracrânienne : SMUR, transport aux urgences pédiatriques avec scanner, centre de traitement de l\'hémophilie prévenu.',
+        flash: 'Hémophile sévère, traumatisme crânien avec vomissements, facteur VIII fait. Demande SMUR.',
+        r: {
+          nom_appelant: 'Awa Diallo.', qualite: 'Je suis sa mère.', age: 'Il a 13 ans.', nom_patient: 'Ibrahim Diallo.',
+          quoi: 'Il est tombé de vélo devant la maison, il s\'est cogné la tête sans casque, il a mal à la tête et il a vomi une fois.',
+          antecedents: 'Il est hémophile A sévère, il a une carte, il est suivi au CHU.',
+          traitement: 'Des injections de facteur VIII, je viens de lui faire une dose comme c\'est écrit sur la carte.',
+          anticoagulants: 'Non, mais il est hémophile.', tete: 'Oui, une grosse bosse sur le front.', vomissements: 'Oui, une fois.',
+          conscient: 'Oui, il me parle, il est un peu endormi.', cephalee: 'Oui, il a mal à la tête.', aupres: 'Oui, je suis avec lui.',
+        },
+      }),
+      v('angio-oedeme', 'Angio-œdème héréditaire : gonflement de la gorge', 'META05', 'P1', {
+        pitch: 'Allô, j\'ai un angio-œdème héréditaire, ma gorge gonfle, j\'ai ma carte. L\'adrénaline ça ne marche pas pour moi, il me faut mon Firazyr.',
+        bilan: 'Femme de 29 ans, angio-œdème héréditaire à bradykinine connu (carte de soins), œdème de la face et de la langue, gêne à la déglutition, voix modifiée, pas d\'urticaire. Inefficacité connue de l\'adrénaline et des corticoïdes : icatibant (Firazyr) injecté par la patiente selon sa carte. SMUR, surveillance des voies aériennes, transport aux urgences.',
+        flash: 'Angio-œdème héréditaire avec œdème lingual, icatibant fait. Demande SMUR.',
+        r: {
+          sexe: 'Je suis une femme.', nom_appelant: 'Camille Robin.', nom_patient: 'Camille Robin.', age: 'J\'ai 29 ans.',
+          quoi: 'Ma langue et mes lèvres gonflent depuis une heure, j\'ai du mal à avaler, ma voix change. C\'est mon angio-œdème, j\'ai ma carte.',
+          antecedents: 'Un angio-œdème héréditaire, suivi au centre de référence, j\'ai une carte de soins.',
+          traitement: 'J\'ai du Firazyr en cas de crise, je viens de me faire l\'injection. L\'adrénaline et les corticoïdes ne marchent pas pour moi.',
+          allergies: 'Non, ce n\'est pas une allergie, c\'est une maladie génétique.', stylo_adrenaline: 'Non, je n\'ai pas de stylo, ça ne marche pas sur moi.',
+          gonflement: 'La langue et les lèvres.', plaques: 'Non, pas de plaques.', respire: 'Oui, mais ça serre un peu.',
+          parole: 'Ma voix est bizarre.', phrases: 'Oui, mais c\'est difficile.', entourage: 'Mon compagnon est là.',
+        },
+        consignes: { traitement: 'J\'ai déjà fait mon Firazyr, c\'est le seul traitement qui marche pour moi.' },
+      }),
+      v('trois-chocs', 'Trois chocs, conscient', 'CARD02', 'P1', {
+        pitch: 'Allô, j\'ai un défibrillateur implanté, il m\'a envoyé trois chocs en vingt minutes, j\'ai l\'impression d\'avoir pris un coup de sabot dans la poitrine.',
+        bilan: 'Homme de 64 ans porteur d\'un défibrillateur automatique implantable, trois chocs en 20 minutes, conscient, palpitations, TA 110/70. Orage rythmique débutant. SMUR, scope, transport en cardiologie (interrogation du boîtier).',
+        flash: 'Porteur de DAI, trois chocs en 20 minutes, conscient. Demande SMUR.',
+        r: {
+          nom_appelant: 'Alain Roux.', nom_patient: 'Alain Roux.', age: 'J\'ai 64 ans.', entourage: 'Ma femme est là.',
+          antecedents: 'J\'ai fait un gros infarctus il y a cinq ans, on m\'a posé un défibrillateur l\'an dernier.',
+          cardiaque: 'Oui, infarctus et défibrillateur implanté.', traitement: 'Kardégic, bisoprolol, ramipril, une statine.',
+          anticoagulants: 'Non, juste du Kardégic.',
+          quoi: 'Mon défibrillateur m\'a envoyé trois chocs, un il y a vingt minutes, puis deux autres. J\'ai le cœur qui bat vite.',
+          conscient: 'Oui, c\'est moi qui vous parle.', palpitations: 'Oui, ça bat vite et fort.', malaise_debout: 'Un peu la tête qui tourne.',
+          douleur: 'Ça fait mal au moment du choc, après ça passe.', douleur_ou: 'La poitrine, à gauche.',
+        },
+      }),
+      v('chocs-en-serie', 'Chocs en série, il perd connaissance', 'CARD02', 'P0', {
+        pitch: 'Allô ! Mon mari a un défibrillateur dans le cœur, il n\'arrête pas de lui envoyer des chocs ! Là il est tombé, il répond à peine !',
+        bilan: 'Homme de 64 ans porteur d\'un défibrillateur automatique implantable, chocs en série (orage rythmique), perte de connaissance, tachycardie ventriculaire récidivante. SMUR : sédation, anti-arythmique, transport en cardiologie interventionnelle.',
+        flash: 'Orage rythmique sur DAI, chocs en série, troubles de conscience. Demande SMUR.',
+        r: {
+          nom_appelant: 'Martine Roux.', qualite: 'Je suis sa femme.', age: 'Il a 64 ans.',
+          quoi: 'Le défibrillateur lui envoie des chocs les uns après les autres, à chaque fois il sursaute, là il est tombé du fauteuil.',
+          conscient: 'Il répond à peine, il gémit.', respire: 'Oui, il respire vite.', couleur: 'Tout gris.', sueurs: 'Oui, trempé.',
+          pc: 'Oui, quelques secondes, puis il y a eu un choc et il a rouvert les yeux.', aupres: 'Oui, je suis à côté de lui.',
+          antecedents: 'Il a fait un gros infarctus il y a cinq ans, on lui a posé un défibrillateur l\'an dernier.',
+          traitement: 'Kardégic, bisoprolol, ramipril, une statine.', nom_patient: 'Alain Roux.',
+          cardiaque: 'Oui, infarctus et défibrillateur implanté.', anticoagulants: 'Non, juste du Kardégic.', entourage: 'Je suis avec lui.',
+        },
+      }),
+    ],
+  }),
+
+  // ==== Appelants en grande souffrance, qui parlent à peine ====
+  // Des voix faibles, des mots isolés : il ne faut surtout pas minimiser.
+  scenario({
+    id: 'souffrance',
+    titre: 'Appelant en grande souffrance, qui parle à peine',
+    pitch: '… allô… (une respiration difficile) … aidez-moi…',
+    appelant: { nom: '… (un souffle) …', qualite: '… c\'est… pour moi…', seul: true },
+    patient: { sexe: 'F', age: '… vingt-deux…', nom: '… (un souffle) …' },
+    lieu: { type: 'appartement' },
+    reponses: {
+      adresse: '… {adresse}… (la voix faiblit)', commune: '… {commune}…',
+      allergies: '… non…', danger: '… non…', entourage: '… non… seule…',
+    },
+    variantes: [
+      v('je-vais-mourir', '« J\'ai mal… je vais mourir… » : hémorragie interne', 'DIG01', 'P1', {
+        pitch: '… allô… j\'ai mal… très mal au ventre… je vais mourir… aidez-moi…',
+        bilan: 'Femme de 22 ans, douleur abdominale brutale, malaise, voix très faible, retard de règles : grossesse extra-utérine rompue, choc hémorragique (TA 70/40, FC 140). Appelante gardée en ligne malgré des réponses par mots isolés. SMUR, remplissage, admission directe au bloc opératoire après accord du chirurgien.',
+        flash: 'Femme de 22 ans en choc hémorragique, GEU rompue probable. Demande SMUR.',
+        filiere: 'BLOC',
+        autres: '… (elle gémit) … j\'ai… trop mal…',
+        r: {
+          quoi: '… mal… au ventre… d\'un coup… je vais mourir…', nom_appelant: '… Naïma… Naïma Haddad…', nom_patient: '… Naïma… Haddad…',
+          conscient: '… oui… mais… tout tourne…', respire: '… oui… vite…', douleur: '… oui… trop…', douleur_ou: '… le ventre… en bas…',
+          intensite: '… dix… plus que dix…', debut: '… d\'un coup… il y a une heure…', depuis: '… une heure…',
+          couleur: '… je sais pas… j\'ai froid…', froid: '… oui… j\'ai froid…', sueurs: '… oui…',
+          malaise_debout: '… je peux pas me lever… je suis tombée…', se_lever: '… non…', enceinte: '… je sais pas… j\'ai du retard…',
+          saignement_vaginal: '… un peu… oui…', age: '… vingt-deux…', sexe: '… une femme…',
+          antecedents: '… non… rien…', traitement: '… non…', vomissements: '… oui… une fois…',
+        },
+      }),
+      v('poitrine-souffle', '« Poitrine… peux pas… respirer… » : infarctus', 'CARD01', 'P1', {
+        pitch: '… allô… (souffle court) … poitrine… peux pas… respirer…',
+        bilan: 'Homme de 56 ans seul à domicile, douleur thoracique constrictive depuis 30 minutes, dyspnée, ne parle que par mots isolés. Sus-décalage du segment ST en inférieur. SMUR, alerte cathétérisme.',
+        flash: 'Infarctus inférieur, homme de 56 ans, dyspnée. Demande SMUR.',
+        autres: '… (respiration rapide) … peux pas… parler…',
+        r: {
+          sexe: '… un homme…', age: '… cinquante-six…', nom_appelant: '… Franck… Morel…', nom_patient: '… Franck… Morel…',
+          quoi: '… poitrine… ça serre… peux pas… respirer…', conscient: '… oui…', respire: '… mal… vite…',
+          douleur: '… oui… fort…', douleur_ou: '… poitrine… le bras…', douleur_type: '… ça serre…', sueurs: '… oui… trempé…',
+          depuis: '… trente… minutes…', antecedents: '… tension…', traitement: '… pour… la tension…', tabac: '… oui…',
+          phrases: '… non…',
+        },
+      }),
+      v('froid-confus', '« J\'ai froid… » : vieil homme seul, infection grave', 'META03', 'P1', {
+        pitch: '… allô… j\'ai froid… j\'ai très froid… je sais plus…',
+        bilan: 'Homme de 84 ans seul à domicile, fièvre, frissons, confusion, voix faible et propos décousus, marbrures des genoux : choc septique d\'origine urinaire probable (TA 80/45). Appelant gardé en ligne. SMUR, remplissage, antibiotiques, transport en réanimation.',
+        flash: 'Choc septique chez un homme de 84 ans seul. Demande SMUR.',
+        autres: '… je sais plus… j\'ai froid…',
+        r: {
+          sexe: '… un homme…', age: '… quatre-vingt… quatre…', nom_appelant: '… René… Fabre…', nom_patient: '… René… Fabre…',
+          quoi: '… j\'ai froid… je tremble… je sais plus…', conscient: '… oui… je crois…', oriente: '… je sais plus… quel jour…',
+          respire: '… oui… vite…', froid: '… oui… très froid…', fievre: '… je sais pas… je tremble…', brulures_urines: '… oui… ça brûle…',
+          vit_seul: '… oui… tout seul…', entourage: '… personne…', se_lever: '… non… je peux pas…', depuis: '… depuis hier…',
+          antecedents: '… la prostate…', traitement: '… je sais plus…', ouvrir: '… je peux pas… la clé… sous le pot…',
+        },
+      }),
+      v('acidocetose', '« Soif… mal au ventre… » : jeune diabétique', 'META02', 'P1', {
+        pitch: '… allô… j\'ai… mal au ventre… soif… je respire… bizarre…',
+        bilan: 'Homme de 19 ans diabétique de type 1, arrêt de l\'insuline depuis trois jours, polypnée, douleurs abdominales, vomissements, somnolence, voix faible : acidocétose diabétique sévère (glycémie « HI »). SMUR, remplissage, transport en réanimation.',
+        flash: 'Acidocétose diabétique sévère, homme de 19 ans. Demande SMUR.',
+        autres: '… (il respire fort et vite) … je sais pas…',
+        r: {
+          sexe: '… un homme…', age: '… dix-neuf…', nom_appelant: '… Lucas… Bernard…', nom_patient: '… Lucas… Bernard…',
+          quoi: '… mal au ventre… je vomis… j\'ai soif… je respire bizarre…', conscient: '… oui… j\'ai sommeil…',
+          respire: '… vite… fort…', diabete: '… oui… type un…', traitement: '… insuline… j\'en ai plus… depuis trois jours…',
+          glycemie_mesuree: '… le lecteur… il met HI…', vomissements: '… oui… plein de fois…', douleur: '… oui… le ventre…',
+          douleur_ou: '… le ventre…', mange_boit: '… je bois… tout le temps…', depuis: '… trois jours…',
+          antecedents: '… diabète…',
+        },
+      }),
+      v('asthme-mots', '« Peux… plus… respirer… » : asthme aigu grave', 'RESP03', 'P1', {
+        pitch: '… allô… (sifflement) … peux… plus… respirer… ventoline… marche pas…',
+        bilan: 'Femme de 24 ans asthmatique, crise d\'asthme aiguë grave, ne parle que par mots isolés, Ventoline inefficace, SpO2 86 %, épuisement. Appelante gardée en ligne. SMUR : aérosols, corticoïdes, sulfate de magnésium, transport aux urgences.',
+        flash: 'Asthme aigu grave, parole impossible, SpO2 86 %. Demande SMUR.',
+        autres: '… (sifflement) … peux… pas…',
+        r: {
+          age: '… vingt… quatre…', nom_appelant: '… Inès… Garcia…', nom_patient: '… Inès… Garcia…',
+          quoi: '… asthme… respire… plus…', conscient: '… oui…', respire: '… non… presque…', respire_normal: '… non…',
+          phrases: '… non…', bruit: '… oui… ça siffle…', ventoline: '… dix… bouffées… rien…', levres_bleues: '… je sais… pas…',
+          antecedents: '… asthme…', traitement: '… ventoline… et… seretide…', assis_respirer: '… oui… penchée…',
+          depuis: '… une heure…',
+        },
+      }),
+    ],
+  }),
+];
+
+// EHPAD sans infirmière de nuit : établissements remarquables (fiche dans le logiciel).
+for (const v of module.exports.find((s) => s.id === 'ehpad-astreinte').variantes) {
+  v.lieux = v.lieux || [lieu('EHPAD_GARRIGUE'), lieu('EHPAD_EMBRUNS')];
+}

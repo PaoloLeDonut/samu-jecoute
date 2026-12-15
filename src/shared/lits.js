@@ -48,6 +48,19 @@ const FILIERES = {
       ],
     },
   },
+  BLOC: {
+    service: 'BLOC',
+    alerte: 'Admission directe au bloc opératoire',
+    criteres: 'Plaie pénétrante du thorax ou de l\'abdomen avec choc, plaie du cœur, dissection ou rupture de l\'aorte : directement au bloc opératoire, sans passer par les urgences ni le scanner. Le bloc doit être prévenu avant l\'arrivée.',
+    specialiste: 'chirurgien de garde (bloc opératoire)',
+    question: {
+      texte: 'Il est stable ? On le monte directement au bloc ?',
+      options: [
+        { id: 'instable', texte: 'Non, instable malgré le remplissage : choc hémorragique, il faut ouvrir tout de suite.' },
+        { id: 'stable', texte: 'Oui, stabilisé : il peut passer par le scanner.' },
+      ],
+    },
+  },
   REA: {
     service: 'REA',
     specialiste: 'réanimateur de garde',
@@ -190,7 +203,7 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
   if (age !== null && age !== undefined && age < 15 && !/^OBS/.test(code)) return 'SAU_PED';
   // Dissection aortique : chirurgie vasculaire en urgence (déchocage) ;
   // hémorragie méningée : neurochirurgie ; arrêt cardiaque non récupéré : réanimation.
-  if (/dissection/.test(b)) return 'DECHOC';
+  if (/dissection (aortique|de l'aorte|type)|aorte|rupture (d'(un )?)?anevrisme|anevrisme rompu|plaie (du coeur|cardiaque)/.test(b)) return 'BLOC';
   if (/hemorragie (sous-arachnoidienne|meningee)|\bhsa\b/.test(b)) return 'NEUROCHIR';
   if (/^CARD0/.test(code) && /\bacr\b|arret cardio/.test(b) && !/reprise d'activite|racs/.test(b)) return 'REA';
   // USIC : sus-décalage ST ou trouble du rythme / de la conduction grave.
@@ -219,6 +232,9 @@ function filiere({ motif, priorite, grave, age, force = null, bilan = '' }) {
     const stable = /glasgow 1[45]\b|pas de deficit|\bconscient/.test(b)
       && !/choc|ta [4-9]\d\/|instable|detresse|hemorragi|polytraum|haute cinetique|haute vitesse|\bbassin|tonneau|incarcer|ejecte|plaie (thoracique|abdominale|thoraco|par balle)|arme|inconscient|detresse respi|ecrasement thoracique|\bfc 1[2-9]\d|amputation (de (la |du )?(jambe|bras|cuisse|main))|tetraplegi|paraplegi|deficit moteur|glasgow ([3-9]|1[0-3])\b/.test(b);
     if (stable) return null;
+    // Plaie pénétrante du tronc en état de choc : directement au bloc.
+    if (/plaie (thoracique|abdominale|thoraco|par balle|du coeur|cardiaque)|arme (blanche|a feu)|couteau|balle/.test(b)
+      && /choc|ta [4-8]\d\/|instable|exsangu/.test(b) && !/^TRAU04/.test(code)) return 'BLOC';
     return 'DECHOC';
   }
   // Réanimation : seulement avec une défaillance vitale (intubé, coma, choc,
@@ -276,6 +292,8 @@ function verite(f, { bilan, heureDebut, depuis, grave }) {
       return /choc|instable|ta 8\d?\/|ta 7\d?\/|ta 6\d?\/|hemorragi|detresse|glasgow [3-8]\b/.test(b) || grave ? 'instable' : 'stable';
     case 'REA':
       return defaillanceVitale(b) || grave ? 'defaillance' : 'stable';
+    case 'BLOC':
+      return /choc|instable|ta [4-8]\d?\/|hemorragi|exsangu|dissection|rupture/.test(b) || grave ? 'instable' : 'stable';
     case 'SAU_PED':
       // Réanimation pédiatrique : seulement en détresse vitale, pas pour tout enfant « grave ».
       return defaillanceVitale(b) || (grave && !b)
@@ -318,6 +336,10 @@ function decision(f, reponse) {
         : 'Je le prends au déchocage pour le bilan lésionnel.';
     case 'REA':
       return 'D\'accord, j\'ai un lit, admission directe en réanimation.';
+    case 'BLOC':
+      return reponse === 'instable'
+        ? 'On ouvre la salle : montez-le directement au bloc, sans passer par les urgences. Je fais préparer du sang O négatif.'
+        : 'D\'accord : scanner d\'abord à l\'arrivée, je reste au bloc, appelez-moi dès qu\'il est passé.';
     case 'SAU_PED':
       return reponse === 'grave'
         ? 'On l\'attend en réanimation pédiatrique, je préviens l\'équipe.'
@@ -359,6 +381,7 @@ function decision(f, reponse) {
 function litsMax(h, service) {
   const base = { CHU: 8, CH: 5, Clinique: 4 }[h.type] || 4;
   // Services d'accueil (ophtalmo, main, psychiatrie) : plus de places.
+  if (service === 'BLOC') return 2; // salles d'urgence
   return ['PSY', 'OPHTALMO', 'MAIN'].includes(service) ? base + 2 : base;
 }
 
@@ -377,7 +400,7 @@ function litsInitiaux(hopitaux, random, aleatoire = true) {
   return lits;
 }
 
-const LOURDS = ['DECHOC', 'REA', 'USIC', 'UNV', 'NEUROCHIR', 'BRULES'];
+const LOURDS = ['DECHOC', 'BLOC', 'REA', 'USIC', 'UNV', 'NEUROCHIR', 'BRULES'];
 const LEGERS = ['MAIN', 'OPHTALMO', 'PSY', 'CAISSON', 'MATER'];
 const URGENCES = ['SAU', 'SAU_PED'];
 
@@ -405,7 +428,12 @@ function compatibilite({ requis, service, age = null, arret = false, grave = fal
   if (LEGERS.includes(service)) return grave || LOURDS.includes(requis) ? 'absurde' : URGENCES.includes(requis) || !requis ? 'pas_pour_nous' : 'absurde';
   // Réanimation, déchocage : un patient des urgences y est mal orienté, mais pris.
   if (['REA', 'DECHOC'].includes(service)) {
-    if (['REA', 'DECHOC', 'NEUROCHIR', 'BRULES', 'USIC', 'UNV'].includes(requis)) return 'discutable';
+    if (['REA', 'DECHOC', 'BLOC', 'NEUROCHIR', 'BRULES', 'USIC', 'UNV'].includes(requis)) return 'discutable';
+    return grave ? 'discutable' : 'pas_pour_nous';
+  }
+  // Bloc : les urgences chirurgicales vitales (déchocage, dissection).
+  if (service === 'BLOC') {
+    if (['DECHOC', 'NEUROCHIR'].includes(requis)) return 'discutable';
     return grave ? 'discutable' : 'pas_pour_nous';
   }
   // USIC, UNV, neurochirurgie, brûlés : leur spécialité seulement.

@@ -3,7 +3,7 @@
 // MR consulte), et la DÉCISION MÉDICALE (transport, renfort, laisser sur
 // place, appeler le service). Partagé par la fenêtre d'appel et la fenêtre
 // « dossier ».
-/* global window, document, REF, htmlNovi, echapper, vecteurAttendu, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
+/* global window, document, REF, htmlNovi, echapper, vecteurAttendu, formatHeure, estMR, mrDecideur, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
    gererClicBilan, accueilSousFenetres, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
 
 // Fiche BILAN, par sections, dans l'ordre où le chef d'agrès dicte son bilan.
@@ -95,7 +95,7 @@ function niveauFiche(fiche, d, etat, vid) {
 
 /** Un médecin régulateur est-il connecté ? */
 function mrConnecte(etat) {
-  return Object.values(etat.operateurs).some((o) => o.connecte && o.fonction === 'MR');
+  return mrDecideur(etat);
 }
 
 /** Peut-on prendre la décision médicale depuis ce poste ? */

@@ -292,6 +292,71 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.4.0
+
+- **Collègues simulés** (partie seule) : dans *Session hôte › Collègues
+  simulés*, on peut ajouter jusqu'à 3 ARM et 2 médecins régulateurs
+  « bots ». Les ARM bots décrochent les appels quand personne ne le fait
+  (plus vite si vous êtes déjà occupé), remplissent le dossier puis le
+  passent au médecin. Les MR bots régulent les appels qui attendent et
+  engagent le moyen le plus proche. Une case (décochée par défaut) leur
+  confie aussi les **bilans et contre-appels des secours** ; sinon ces
+  appels restent pour vous.
+- **Résumé ARM en style télégraphique** : quand l'ARM bot prend l'appel, le
+  résumé ressemble à ce qu'écrit un vrai ARM :
+  `H 58 ANS // DOULEUR THORACIQUE EN ETAU // EVA 7/10 // ATCD STENT //`.
+- **Abréviations** (Réglages › Affichage) : DLR, THO, TTT, ATCD, INCS,
+  AVP… Le bouton « Glossaire » ouvre une petite fenêtre qu'on peut déplacer,
+  laisser ouverte ou caler sur le bord droit (📌).
+- **ASSU toujours visibles** dans « Engageables seulement », même
+  occupées, puisqu'on peut les mettre en file d'attente (aussi depuis la
+  liste du dossier, rubrique « ASSU occupées : file d'attente »).
+- **Le micro choisi dans les Réglages sert aussi aux appels** entre
+  joueurs (interphone).
+- **Nouveaux menus Réglages et Session hôte**, au même style que l'écran
+  d'accueil : grande fenêtre centrée, rubriques claires, interrupteurs ;
+  fermeture par ✕, clic à côté ou Échap.
+- **Départs réflexes** (d'après le Guide de régulation médicale) : pour
+  un arrêt cardiaque, une pendaison, une défenestration, une noyade, une
+  plaie par arme… classés P0, l'ARM engage le SMUR **avant** de passer le
+  médecin. Le libellé P0 le rappelle en rouge. Le MR reçoit une « info
+  prioritaire ». Si aucun SMUR n'est parti 3 minutes après le décroché,
+  une alerte apparaît et le retard reste noté dans la main courante du
+  dossier.
+- **Admission directe au bloc opératoire** : la plaie du cœur, la
+  dissection aortique et l'anévrisme rompu vont au bloc, après accord du
+  chirurgien de garde (nouveau service « Bloc opératoire »).
+- **Fiches d'établissement** : les EHPAD et les écoles connus du logiciel
+  ont une fiche (🏠/🏫) : personnel de jour et de nuit, infirmière
+  d'astreinte, médecin coordonnateur, chariot d'urgence, défibrillateur,
+  PAI des élèves. Elle s'ouvre depuis la ligne du lieu et apparaît dans le
+  dossier.
+- **Le dossier reste à l'écran après le raccroché**, que ce soit vous ou
+  l'appelant qui raccroche. On peut encore engager des moyens, prévenir
+  les partenaires, compléter le dossier. Le bouton **Fermer dossier**, à
+  côté de « Raccrocher », remet la prise d'appel à blanc. Tant qu'il n'est
+  pas fermé, « Appel suivant » est bloqué (« Fermez le dossier actuel
+  avant de prendre un autre appel. »). Si l'appel est classé P0 ou P1 et
+  qu'aucun moyen n'a été engagé, une confirmation est demandée avant la
+  fermeture.
+- **Navire en mer** : au-delà de la bande des 300 m, nouvelle consigne
+  « Transférer au CROSS (196) ». Attention aux pièges : un bateau à quai
+  ou un kitesurfeur sur la plage se gèrent comme des appels normaux.
+- **50 nouveaux appels** inspirés du guide :
+  - EHPAD la nuit sans infirmière ;
+  - navires ;
+  - écoles et PAI ;
+  - mort inattendue du nourrisson, décès ancien et deuil ;
+  - violences faites aux femmes, maltraitance d'enfant ;
+  - soins psychiatriques sans consentement ;
+  - défibrillateur implanté qui choque en série, assistance ventriculaire
+    (pas de pouls, et c'est normal) ;
+  - surdosage d'anticoagulant, laboratoire qui signale un résultat grave ;
+  - piqûre d'aiguille d'une infirmière ;
+  - accidents de plongée (caisson hyperbare) ;
+  - drépanocytose, hémophilie, angio-œdème héréditaire ;
+  - appelants en grande souffrance qui n'arrivent presque plus à parler.
+
 ### Nouveautés de la version 1.3.3
 
 - **Dictée au micro en continu** : le bouton « 🎤 Dicter » s'allume et

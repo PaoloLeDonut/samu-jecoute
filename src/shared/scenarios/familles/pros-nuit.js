@@ -31,7 +31,7 @@ module.exports = [
       antecedents: 'Démence type Alzheimer, insuffisance cardiaque, fibrillation atriale.',
       traitement: 'Apixaban, furosémide, bisoprolol, donépézil.',
       anticoagulants: 'Oui, apixaban.',
-      adresse: 'EHPAD Les Oliviers, {adresse}.',
+      adresse: '{adresse}.',
     },
     variantes: [
       v('dyspnee', 'Détresse respiratoire, OAP probable', 'RESP01', 'P1', {
@@ -184,3 +184,7 @@ module.exports = [
     ],
   }),
 ];
+
+// L'EHPAD Les Oliviers est un établissement remarquable (fiche dans le logiciel).
+const { lieu } = require('../../etablissements');
+for (const v of module.exports.find((s) => s.id === 'ehpad-nuit').variantes) v.lieux = v.lieux || [lieu('EHPAD_OLIVIERS')];

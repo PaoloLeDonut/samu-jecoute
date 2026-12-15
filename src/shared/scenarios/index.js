@@ -41,6 +41,7 @@ const SCENARIOS = [
   ...require('./familles/insolites'),
   ...require('./familles/insolites-2'),
   ...require('./familles/nouveaux'),
+  ...require('./familles/guide'),
 ];
 
 // Réponses aux questions ciblées, ajoutées aux scénarios et variantes.

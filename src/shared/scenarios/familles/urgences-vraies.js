@@ -417,7 +417,7 @@ module.exports = [
     },
     variantes: [
       v('thorax', 'Coup de couteau au thorax', 'TRAU10', 'P0', {
-        bilan: "Homme de 24 ans, plaie thoracique gauche par arme blanche lors d'une rixe, dyspnée, pâleur, FC 130. SMUR, FDO.",
+        bilan: "Homme de 24 ans, plaie thoracique gauche par arme blanche lors d'une rixe, dyspnée, pâleur, FC 130, TA 80/50 malgré le remplissage : suspicion de plaie du cœur. SMUR, FDO. Admission directe au bloc opératoire après accord du chirurgien.",
         flash: 'Plaie thoracique par arme blanche, détresse respiratoire, choc. SMUR, FDO.',
         clinique: evolution('compression', 120, {
           reponse: "J'appuie avec mon t-shirt sur la plaie…",

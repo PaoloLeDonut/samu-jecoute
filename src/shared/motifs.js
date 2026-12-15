@@ -212,6 +212,7 @@ const CONSIGNES = [
   o('reorienter_prive', 'Pas du ressort des secours', 'Ça ne relève pas des secours : il faut contacter un professionnel (désinsectiseur, vétérinaire, association…). Si quelqu\'un est blessé, rappelez le 15.'),
   o('info_admin', 'Démarche administrative', 'Le 15 est réservé aux urgences. Pour cette démarche, adressez-vous à votre médecin traitant, ou faites une demande écrite au service concerné.'),
   o('transport_prive', 'Transport non urgent', 'Pour un transport programmé, appelez une société d\'ambulances ou un taxi conventionné, avec la prescription de votre médecin.'),
+  o('transfert_cross', 'Transférer au CROSS (196)', 'Vous êtes en mer, au-delà de la bande des 300 mètres : c\'est le CROSS, le centre de sauvetage en mer, qui organise les secours. Je vous transfère au 196, ne raccrochez pas : un médecin du centre de consultations médicales maritimes sera en ligne avec vous.'),
   o('rappel_cadre', 'Rappel du cadre du 15', 'Le 15 est un numéro d\'urgence, réservé aux personnes en danger. Votre appel est enregistré et votre numéro s\'affiche. Je vais raccrocher.'),
 ];
 

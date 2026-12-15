@@ -164,3 +164,7 @@ module.exports = [
     ],
   }),
 ];
+
+// Appels d'EHPAD : établissements remarquables (fiche dans le logiciel).
+const { lieu } = require('../../etablissements');
+for (const v of module.exports.find((s) => s.id === 'ehpad').variantes) v.lieux = v.lieux || [lieu('EHPAD_TILLEULS'), lieu('EHPAD_OLIVIERS')];

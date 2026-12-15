@@ -101,8 +101,13 @@ const REGLAGES_DEFAUT = {
   volumeAmbiance: 40, // fond sonore de la salle de régulation
   bugs: true, // petits « bugs » du vieux progiciel (bouton qui colle, erreur de clé…)
   micro: '', // micro de la dictée ('' = micro par défaut de Windows)
+  abreviations: false, // résumés de l'ARM abrégés (DLR THO, ATCD, TTT…)
   masquerIp: false, // ne pas afficher l'adresse IP dans la barre du haut (stream, capture d'écran)
 };
+/** Abréviations médicales (DLR, THO, ATCD, TTT…) si le réglage du poste est coché. */
+function abregerSiDemande(texte) {
+  return REGLAGES.abreviations && window.RESUME_ARM ? window.RESUME_ARM.abreger(texte) : texte;
+}
 function lireReglages() {
   try {
     return { ...REGLAGES_DEFAUT, ...JSON.parse(localStorage.getItem('regul15.reglages') || '{}') };
@@ -235,6 +240,10 @@ function abonner(rendu) {
     majSessionHote(etat);
     if (REF) rendu(etat, evenement || null);
   };
+  // Réglage d'affichage changé (abréviations…) : on redessine tout de suite.
+  const redessiner = () => { if (dernier && REF) rendu(dernier, null); };
+  window.addEventListener('regul15-reglages', redessiner);
+  window.addEventListener('storage', (e) => { if (e.key === 'regul15.reglages') setTimeout(redessiner, 0); });
   window.samu.getReferentiel().then((ref) => {
     REF = ref;
     if (dernier) rendu(dernier, null);
@@ -690,12 +699,21 @@ function svgEcg(trace, graine = 'ecg') {
     <rect width="${L}" height="${H}" fill="#fff8f8"/><rect width="${L}" height="${H}" fill="url(#${id}-g)" class="ecg-fond"/>${lignes}</svg>`;
 }
 
+/**
+ * Un médecin régulateur décide (orientations, ECG) : un joueur MR, ou un
+ * médecin simulé à qui l'hôte a confié les bilans.
+ */
+function mrDecideur(etat) {
+  const bilansAuBot = !!(etat && etat.reglages && etat.reglages.bots && etat.reglages.bots.mrBilans);
+  return Object.values((etat && etat.operateurs) || {}).some((o) => o.connecte && o.fonction === 'MR' && (!o.bot || bilansAuBot));
+}
+
 /** ECG joint à un bilan : tracé, et lecture par le médecin régulateur. */
 function htmlEcg(d, b, etat = null) {
   const e = b.ecg;
   const LIB = { normal: 'ECG sans anomalie aiguë', st: 'Sus-décalage ST', rythme: 'Trouble du rythme / de la conduction' };
   // ARM avec un médecin régulateur connecté : c'est le MR qui lit l'ECG.
-  const pourLeMR = etat && !estMR(etat) && Object.values(etat.operateurs || {}).some((o) => o.connecte && o.fonction === 'MR');
+  const pourLeMR = etat && !estMR(etat) && mrDecideur(etat);
   const lecture = e.lecture
     ? `<div class="ecg-lecture ${e.juste ? 'juste' : 'fausse'}">Lu par ${echapper(e.luPar || '')} : <b>${LIB[e.lecture]}</b></div>`
     : pourLeMR ? '<div class="ecg-boutons"><i>À interpréter par le médecin régulateur : transférez-lui le bilan.</i></div>'
@@ -1182,6 +1200,103 @@ const RYTHMES = [
 ];
 
 /** Ajoute « Session hôte » au menu, pour la partie hébergée sur ce PC. */
+/** Fenêtre de réglages (hors simulation) : fermeture par ✕, clic à côté ou Échap. */
+function fermetureModaleHrp(panneau) {
+  panneau.hidden = true;
+  panneau.addEventListener('click', (e) => {
+    if (e.target === panneau || e.target.closest('[data-fermer-hrp]')) panneau.hidden = true;
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panneau.hidden) panneau.hidden = true; });
+}
+
+/**
+ * Glossaire des abréviations : petite fenêtre qu'on déplace où l'on veut,
+ * ou qu'on « cale » sur le bord droit de l'écran pour la garder ouverte.
+ */
+function ouvrirGlossaire() {
+  let g = document.querySelector('.glossaire');
+  const memo = (() => { try { return JSON.parse(localStorage.getItem('regul15.glossaire') || '{}'); } catch { return {}; } })();
+  const ecrire = (m) => { try { localStorage.setItem('regul15.glossaire', JSON.stringify({ ...memo, ...m })); Object.assign(memo, m); } catch { /* stockage indisponible */ } };
+  if (!g) {
+    const liste = (window.RESUME_ARM && window.RESUME_ARM.GLOSSAIRE) || [];
+    g = document.createElement('div');
+    g.className = 'glossaire';
+    g.innerHTML = `<div class="entete-glossaire"><b>📖 Abréviations</b>
+        <input type="search" placeholder="Chercher…" data-filtre-glossaire>
+        <button type="button" data-caler-glossaire title="Caler sur le bord droit / détacher">📌</button>
+        <button type="button" data-fermer-glossaire title="Fermer">✕</button></div>
+      <table>${liste.slice().sort((a, b) => a[0].localeCompare(b[0])).map(([c, l]) => `<tr><th>${echapper(c)}</th><td>${echapper(l)}</td></tr>`).join('')}</table>`;
+    document.body.appendChild(g);
+    const placer = () => {
+      g.classList.toggle('cale', !!memo.cale);
+      if (memo.cale) { g.style.left = ''; g.style.top = ''; return; }
+      const x = Math.min(Math.max(0, memo.x ?? window.innerWidth - 300), window.innerWidth - 120);
+      const y = Math.min(Math.max(0, memo.y ?? 80), window.innerHeight - 60);
+      g.style.left = `${x}px`; g.style.top = `${y}px`;
+    };
+    g._placer = placer;
+    g.querySelector('[data-fermer-glossaire]').addEventListener('click', () => { g.hidden = true; ecrire({ ouvert: false }); });
+    g.querySelector('[data-caler-glossaire]').addEventListener('click', () => { ecrire({ cale: !memo.cale }); placer(); });
+    g.querySelector('[data-filtre-glossaire]').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      g.querySelectorAll('tr').forEach((tr) => { tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q); });
+    });
+    // Glisser par l'en-tête (détache la fenêtre si elle était calée).
+    const entete = g.querySelector('.entete-glossaire');
+    entete.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, input')) return;
+      const r = g.getBoundingClientRect();
+      const dx = e.clientX - r.left; const dy = e.clientY - r.top;
+      if (memo.cale) ecrire({ cale: false });
+      g.classList.remove('cale');
+      const bouger = (m) => { g.style.left = `${m.clientX - dx}px`; g.style.top = `${m.clientY - dy}px`; };
+      const finir = () => {
+        document.removeEventListener('pointermove', bouger);
+        document.removeEventListener('pointerup', finir);
+        const p = g.getBoundingClientRect();
+        ecrire({ x: Math.round(p.left), y: Math.round(p.top) });
+      };
+      document.addEventListener('pointermove', bouger);
+      document.addEventListener('pointerup', finir);
+    });
+  }
+  g.hidden = false;
+  ecrire({ ouvert: true });
+  g._placer();
+}
+/** Fiche d'un établissement remarquable (EHPAD, école) : accès, personnel, astreinte, DAE… */
+function htmlFicheEtablissement(id) {
+  const e = window.ETABLISSEMENTS && window.ETABLISSEMENTS.ETABLISSEMENTS.find((x) => x.id === id);
+  if (!e) return '';
+  const ligne = (l, t) => (t ? `<tr><th>${l}</th><td>${echapper(t)}</td></tr>` : '');
+  const ehpad = e.type === 'EHPAD';
+  return `<div class="fiche-etab"><div class="titre-fiche-etab">${ehpad ? '🏠' : '🏫'} Établissement remarquable — ${echapper(e.nom)}</div>
+    <table>${ligne('Adresse', `${e.adresse}, ${e.commune}`)}${ligne('Capacité', e.capacite)}${ligne('Accès', e.acces)}
+      ${ligne('Personnel (jour)', e.jour)}${ligne(ehpad ? 'Personnel (nuit)' : 'Hors temps scolaire', e.nuit)}
+      ${ligne(ehpad ? 'Astreinte' : 'Référent', e.astreinte)}${ligne(ehpad ? 'Médecin coordonnateur' : 'Santé scolaire', e.medecin)}
+      ${ligne(ehpad ? 'Chariot d\'urgence' : 'Pharmacie', e.chariot)}${ligne('Défibrillateur', e.dae)}${ligne(ehpad ? 'Protocoles' : 'PAI', e.protocoles)}</table></div>`;
+}
+
+/** Ouvre ou ferme la fiche d'établissement flottante. */
+function basculerFicheEtablissement(id) {
+  let f = document.querySelector('.fiche-etab-flottante');
+  if (f && f.dataset.id === id && !f.hidden) { f.hidden = true; return; }
+  if (!f) {
+    f = document.createElement('div');
+    f.className = 'fiche-etab-flottante';
+    f.addEventListener('click', (e) => { if (e.target.closest('[data-fermer-fiche]')) f.hidden = true; });
+    document.body.appendChild(f);
+  }
+  f.dataset.id = id;
+  f.innerHTML = `<button type="button" class="fermer-fiche" data-fermer-fiche title="Fermer">✕</button>${htmlFicheEtablissement(id)}`;
+  f.hidden = false;
+}
+
+// Le glossaire laissé ouvert se rouvre avec la fenêtre.
+window.addEventListener('DOMContentLoaded', () => {
+  try { if (JSON.parse(localStorage.getItem('regul15.glossaire') || '{}').ouvert && document.querySelector('.barre-menu')) ouvrirGlossaire(); } catch { /* rien */ }
+});
+
 function initSessionHote() {
   if (!INFOS || !['solo', 'heberger'].includes(INFOS.mode)) return;
   const menu = document.querySelector('.barre-menu');
@@ -1192,41 +1307,68 @@ function initSessionHote() {
   entree.title = 'Réglages de la partie (hôte)';
   menu.appendChild(entree);
   const panneau = document.createElement('div');
-  panneau.className = 'panneau-hote panneau-session';
-  panneau.hidden = true;
-  panneau.innerHTML = `<b>Session hôte</b>
-    <label>Arrivée des appels
-      <select data-rythme>${RYTHMES.map(([r, l]) => `<option value="${r}">${l} (×${r})</option>`).join('')}</select></label>
-    <label><input type="checkbox" data-pause> Mettre les appels en pause</label>
-    <label title="Part des appels qui sont des arrêts cardio-respiratoires">Arrêts cardiaques (% des appels)
-      <span class="ligne-heure">Jour <input type="number" data-acr-jour min="0" max="50" step="0.5" class="champ-pourcent"> %
-      Nuit <input type="number" data-acr-nuit min="0" max="50" step="0.5" class="champ-pourcent"> %</span></label>
-    <label>Date et heure de jeu (pour tous les joueurs)
-      <span class="ligne-heure"><input type="date" data-date-jeu><input type="time" data-heure-jeu>
-      <button type="button" class="btn btn-petit" data-appliquer-heure>Appliquer</button></span></label>
-    <span class="ligne-heure">${[8, 12, 20, 23, 3].map((h) => `<button type="button" class="btn btn-petit" data-heure-rapide="${h}"
-      title="Passer à ${pad2(h)} h 00">${pad2(h)} h</button>`).join('')}
-      <button type="button" class="btn btn-petit" data-heure-reelle title="Revenir à l'heure de l'ordinateur">Réelle</button></span>
-    <label>Météo
-      <select data-meteo><option value="">— inchangée —</option><option value="clair">Temps clair</option>
-      <option value="orage">Orages (hélicos au sol)</option><option value="brouillard">Brouillard (hélicos au sol)</option>
-      <option value="vent">Vent violent (hélicos au sol)</option></select></label>
-    <button type="button" class="btn btn-petit" data-appel-immediat>Faire sonner un appel maintenant</button>
-    <button type="button" class="btn btn-petit" data-novi-immediat title="Accident de car, incendie d'immeuble, intoxication collective…">Déclencher un afflux de victimes (NOVI)</button>
-    <label>Cas pièges (entraînement : le danger est caché)
-      <span class="ligne-heure"><select data-piege></select>
-      <button type="button" class="btn btn-petit" data-lancer-piege>Lancer</button></span></label>
-    <label>Sauvegarder la partie
-      <span class="sauvegarde-hote">${[1, 2, 3].map((n) => `<button type="button" class="btn btn-petit" data-sauvegarder="${n}">Emplacement ${n}</button>`).join('')}</span></label>
-    <div class="info-sauvegarde" data-info-sauvegarde></div>
-    <div class="info-hote"></div>`;
+  panneau.className = 'modale-hrp panneau-session';
+  const solo = INFOS.mode === 'solo';
+  panneau.innerHTML = `<div class="carte-hrp" role="dialog" aria-label="Session hôte">
+    <div class="entete-hrp"><h2>Session hôte</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">✕</button></div>
+    <div class="corps-hrp">
+      <section class="section-hrp"><h3>Appels</h3>
+        <label class="champ-hrp">Arrivée des appels
+          <select data-rythme>${RYTHMES.map(([r, l]) => `<option value="${r}">${l} (×${r})</option>`).join('')}</select></label>
+        <label class="interrupteur-hrp"><input type="checkbox" data-pause><span></span> Mettre les appels en pause</label>
+        <div class="champ-hrp" title="Part des appels qui sont des arrêts cardio-respiratoires">Arrêts cardiaques (% des appels)
+          <span class="ligne-hrp gauche">Jour <input type="number" data-acr-jour min="0" max="50" step="0.5" class="champ-pourcent"> %
+          <span class="espace-hrp"></span>Nuit <input type="number" data-acr-nuit min="0" max="50" step="0.5" class="champ-pourcent"> %</span></div>
+      </section>
+      ${solo ? `<section class="section-hrp"><h3>Collègues simulés</h3>
+        <p class="aide-hrp">Ils décrochent les appels que vous laissez sonner, transfèrent au médecin et appliquent la conduite à tenir.</p>
+        <div class="grille-hrp">
+          <label class="champ-hrp">ARM simulés
+            <select data-bots-arm>${[0, 1, 2, 3].map((n) => `<option value="${n}">${n ? `${n} ARM` : 'Aucun'}</option>`).join('')}</select></label>
+          <label class="champ-hrp">Médecins régulateurs simulés
+            <select data-bots-mr>${[0, 1, 2].map((n) => `<option value="${n}">${n ? `${n} médecin${n > 1 ? 's' : ''}` : 'Aucun'}</option>`).join('')}</select></label>
+        </div>
+        <label class="interrupteur-hrp"><input type="checkbox" data-bots-mrbilans><span></span> Le médecin simulé prend aussi les bilans et les appels des secours</label>
+        <p class="aide-hrp">Décoché : c'est vous qui traitez les bilans (renfort, orientation) et les appels des pompiers.</p>
+      </section>` : ''}
+      <section class="section-hrp"><h3>Heure et météo</h3>
+        <div class="champ-hrp">Date et heure de jeu (pour tous les joueurs)
+          <span class="ligne-hrp gauche"><input type="date" data-date-jeu><input type="time" data-heure-jeu>
+          <button type="button" class="bouton-hrp petit" data-appliquer-heure>Appliquer</button></span></div>
+        <div class="boutons-hrp">${[8, 12, 20, 23, 3].map((h) => `<button type="button" class="bouton-hrp petit" data-heure-rapide="${h}"
+          title="Passer à ${pad2(h)} h 00">${pad2(h)} h</button>`).join('')}
+          <button type="button" class="bouton-hrp petit" data-heure-reelle title="Revenir à l'heure de l'ordinateur">Heure réelle</button></div>
+        <label class="champ-hrp">Météo
+          <select data-meteo><option value="">— inchangée —</option><option value="clair">Temps clair</option>
+          <option value="orage">Orages (hélicos au sol)</option><option value="brouillard">Brouillard (hélicos au sol)</option>
+          <option value="vent">Vent violent (hélicos au sol)</option></select></label>
+      </section>
+      <section class="section-hrp"><h3>Entraînement</h3>
+        <div class="boutons-hrp">
+          <button type="button" class="bouton-hrp petit" data-appel-immediat>Faire sonner un appel</button>
+          <button type="button" class="bouton-hrp petit" data-novi-immediat title="Accident de car, incendie d'immeuble, intoxication collective…">Afflux de victimes (NOVI)</button>
+        </div>
+        <label class="champ-hrp">Cas pièges (le danger est caché)
+          <span class="ligne-hrp"><select data-piege></select>
+          <button type="button" class="bouton-hrp petit" data-lancer-piege>Lancer</button></span></label>
+      </section>
+      <section class="section-hrp"><h3>Sauvegarde</h3>
+        <div class="boutons-hrp sauvegarde-hote">${[1, 2, 3].map((n) => `<button type="button" class="bouton-hrp petit" data-sauvegarder="${n}">Emplacement ${n}</button>`).join('')}</div>
+        <div class="aide-hrp" data-info-sauvegarde></div>
+      </section>
+    </div>
+    <div class="pied-hrp info-hote"></div>
+  </div>`;
   document.body.appendChild(panneau);
-  entree.addEventListener('click', () => {
-    panneau.hidden = !panneau.hidden;
-    const r = entree.getBoundingClientRect();
-    panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 262))}px`;
-    panneau.style.top = `${r.bottom + 2}px`;
-  });
+  entree.addEventListener('click', () => { panneau.hidden = !panneau.hidden; });
+  fermetureModaleHrp(panneau);
+  const choixBots = (sel, cle) => {
+    const el = panneau.querySelector(sel);
+    if (el) el.addEventListener('change', (e) => window.samu.dispatch({ type: 'REGLER_SESSION', [cle]: e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value) }));
+  };
+  choixBots('[data-bots-arm]', 'botsArm');
+  choixBots('[data-bots-mr]', 'botsMr');
+  choixBots('[data-bots-mrbilans]', 'botsMrBilans');
   panneau.querySelector('[data-rythme]').addEventListener('change', (e) => {
     window.samu.dispatch({ type: 'REGLER_SESSION', rythmeAppels: Number(e.target.value) });
   });
@@ -1301,9 +1443,7 @@ function initSessionHote() {
     window.samu.dispatch({ type: 'REGLER_SESSION', meteo: e.target.value });
     e.target.value = '';
   });
-  document.addEventListener('pointerdown', (e) => {
-    if (!panneau.hidden && !e.target.closest('.panneau-session') && !e.target.closest('.menu-hote')) panneau.hidden = true;
-  });
+
 }
 
 /**
@@ -1320,23 +1460,38 @@ function initReglages() {
   const hote = menu.querySelector('.menu-hote');
   if (hote) menu.insertBefore(entree, hote); else menu.appendChild(entree);
   const panneau = document.createElement('div');
-  panneau.className = 'panneau-hote panneau-reglages';
+  panneau.className = 'modale-hrp panneau-reglages';
   panneau.hidden = true;
-  const curseur = (cle, libelle) => `<label>${libelle} <output data-sortie="${cle}"></output>
+  const curseur = (cle, libelle) => `<label class="champ-hrp"><span class="ligne-hrp">${libelle} <output data-sortie="${cle}"></output></span>
     <input type="range" min="0" max="200" step="5" data-reglage="${cle}"></label>`;
-  panneau.innerHTML = `<b>Réglages du poste</b>
-    ${curseur('volumeClavier', 'Volume des touches')}
-    ${curseur('volumeNotifs', 'Volume des sonneries et notifications')}
-    ${curseur('volumeAmbiance', 'Ambiance de la salle (téléphones, pas, voix au loin)')}
-    <label class="case-reglage"><input type="checkbox" data-reglage-case="voix"> Voix des appelants (synthèse vocale)</label>
-    ${curseur('volumeVoix', 'Volume des voix')}
-    <label class="case-reglage"><input type="checkbox" data-reglage-case="bugs"> Petits bugs du logiciel (réalisme)</label>
-    <label class="case-reglage"><input type="checkbox" data-reglage-case="masquerIp"> Masquer l'adresse IP en haut</label>
-    <label>Micro de la dictée vocale
-      <select data-reglage-micro><option value="">Micro par défaut (Windows)</option></select></label>
-    <button type="button" class="btn btn-petit" data-essai>Essayer le son des touches</button>
-    <div class="fonction-reglage"><span data-fonction-actuelle>Fonction : —</span>
-      <button type="button" class="btn btn-petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>`;
+  const interrupteur = (cle, libelle) => `<label class="interrupteur-hrp"><input type="checkbox" data-reglage-case="${cle}"><span></span> ${libelle}</label>`;
+  panneau.innerHTML = `<div class="carte-hrp" role="dialog" aria-label="Réglages">
+    <div class="entete-hrp"><h2>Réglages</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">✕</button></div>
+    <div class="corps-hrp">
+      <section class="section-hrp"><h3>Son</h3>
+        ${curseur('volumeClavier', 'Volume des touches')}
+        ${curseur('volumeNotifs', 'Sonneries et notifications')}
+        ${curseur('volumeAmbiance', 'Ambiance de la salle (téléphones, pas, voix au loin)')}
+        <div><button type="button" class="bouton-hrp petit" data-essai>Essayer le son des touches</button></div>
+      </section>
+      <section class="section-hrp"><h3>Voix et micro</h3>
+        ${interrupteur('voix', 'Voix des appelants (synthèse vocale)')}
+        ${curseur('volumeVoix', 'Volume des voix')}
+        <label class="champ-hrp">Micro (dictée vocale et interphone)
+          <select data-reglage-micro><option value="">Micro par défaut (Windows)</option></select></label>
+      </section>
+      <section class="section-hrp"><h3>Affichage</h3>
+        ${interrupteur('abreviations', 'Abréviations médicales dans les résumés de l\'ARM (DLR THO, ATCD, TTT…)')}
+        <div><button type="button" class="bouton-hrp petit" data-ouvrir-glossaire>📖 Glossaire des abréviations</button></div>
+        ${interrupteur('bugs', 'Petits bugs du logiciel (réalisme)')}
+        ${interrupteur('masquerIp', 'Masquer l\'adresse IP en haut de l\'écran')}
+      </section>
+      <section class="section-hrp"><h3>Fonction</h3>
+        <div class="ligne-hrp"><span data-fonction-actuelle>Fonction : —</span>
+          <button type="button" class="bouton-hrp petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>
+      </section>
+    </div>
+  </div>`;
   document.body.appendChild(panneau);
   const afficher = () => {
     for (const input of panneau.querySelectorAll('[data-reglage]')) {
@@ -1375,15 +1530,15 @@ function initReglages() {
     panneau.hidden = !panneau.hidden;
     afficher();
     if (!panneau.hidden) listerMicros();
-    const r = entree.getBoundingClientRect();
-    panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 282))}px`;
-    panneau.style.top = `${r.bottom + 2}px`;
   });
+  fermetureModaleHrp(panneau);
+  panneau.querySelector('[data-ouvrir-glossaire]').addEventListener('click', () => { panneau.hidden = true; ouvrirGlossaire(); });
   panneau.addEventListener('change', (e) => {
     const cle = e.target.dataset && e.target.dataset.reglageCase;
     if (cle) ecrireReglages({ [cle]: !!e.target.checked });
     if (e.target.matches('[data-reglage-micro]')) ecrireReglages({ micro: e.target.value });
     if (cle === 'masquerIp' && typeof etat !== 'undefined' && etat) majBarreTitre(etat);
+    if (cle === 'abreviations') window.dispatchEvent(new Event('regul15-reglages'));
   });
   panneau.addEventListener('input', (e) => {
     const cle = e.target.dataset && e.target.dataset.reglage;
@@ -1402,9 +1557,7 @@ function initReglages() {
     'REGUL 15'.split('').forEach((c, i) => setTimeout(() => sonTouche(c), i * 110));
   });
   window.addEventListener('storage', (e) => { if (e.key === 'regul15.reglages') afficher(); });
-  document.addEventListener('pointerdown', (e) => {
-    if (!panneau.hidden && !e.target.closest('.panneau-reglages') && !e.target.closest('.menu-reglages')) panneau.hidden = true;
-  });
+
 }
 
 function majSessionHote(etat) {
@@ -1423,8 +1576,17 @@ function majSessionHote(etat) {
     const champ = panneau.querySelector(sel);
     if (champ && document.activeElement !== champ && r[cle] !== undefined) champ.value = String(r[cle]);
   }
+  const b = r.bots || { arm: 0, mr: 0, mrBilans: false };
+  for (const [sel, val] of [['[data-bots-arm]', b.arm], ['[data-bots-mr]', b.mr]]) {
+    const el = panneau.querySelector(sel);
+    if (el && document.activeElement !== el) el.value = String(val || 0);
+  }
+  const caseBilans = panneau.querySelector('[data-bots-mrbilans]');
+  if (caseBilans) { caseBilans.checked = !!b.mrBilans; caseBilans.disabled = !b.mr; }
   const connectes = Object.values(etat.operateurs).filter((o) => o.connecte);
-  panneau.querySelector('.info-hote').textContent = `${connectes.length} joueur(s) connecté(s) : ${connectes.map((o) => o.poste).join(', ')}`;
+  const humains = connectes.filter((o) => !o.bot);
+  const bots = connectes.filter((o) => o.bot);
+  panneau.querySelector('.info-hote').textContent = `${humains.length} joueur(s) connecté(s) : ${humains.map((o) => o.poste).join(', ')}${bots.length ? ` — simulés : ${bots.map((o) => o.poste).join(', ')}` : ''}`;
 }
 
 // ---- Fenêtres modales déplaçables (glisser par la barre de titre) ----

@@ -1,7 +1,7 @@
 // Poste de prise d'appel : raccourcis clavier, transmission ARM → MR,
 // voix des appelants (synthèse vocale), ambiance sonore de la salle,
 // question libre (tapée ou dictée).
-/* global window, document, REF, REGLAGES, etat, appelEnCours, envoyer, ui, $, estMR,
+/* global window, document, REF, REGLAGES, etat, appelEnCours, dossierEcran, envoyer, ui, $, estMR,
    STATUTS_ENGAGEABLES, delaiArriveeMs, AudioContext */
 
 // ---- Raccourcis clavier --------------------------------------------------------
@@ -28,13 +28,12 @@ function afficherMessageLocal() {
 }
 
 function dossierEnCours() {
-  const appel = appelEnCours();
-  return appel && etat ? etat.dossiers.find((d) => d.id === appel.dossierId) : null;
+  return etat ? dossierEcran() : null;
 }
 
 function engagerPlusProche() {
   const dossier = dossierEnCours();
-  if (!dossier) return messagePoste('F5 : aucun appel en cours.');
+  if (!dossier) return messagePoste('F5 : aucun dossier ouvert.');
   const lieu = dossier.localisation;
   if (!lieu) return messagePoste('F5 : localisez d\'abord l\'intervention (adresse ou commune).');
   const now = Date.now();
@@ -58,7 +57,7 @@ document.addEventListener('keydown', (e) => {
   if (prio) {
     e.preventDefault();
     const dossier = dossierEnCours();
-    if (!dossier) return messagePoste(`${e.key} : aucun appel en cours.`);
+    if (!dossier) return messagePoste(`${e.key} : aucun dossier ouvert.`);
     envoyer({ type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.priorite', valeur: prio });
     return messagePoste(`Priorité ${prio} (${e.key}).`);
   }

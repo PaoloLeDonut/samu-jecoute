@@ -5,7 +5,7 @@
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    htmlBilans, majHTMLOrientation, gererClicBilan, htmlDecisions, estMR, libelleStatutAppel, delaiArriveeMs, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL,
-   htmlPartenaires, gererClicPartenaires */
+   htmlPartenaires, gererClicPartenaires, htmlFicheEtablissement */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -83,7 +83,8 @@ $('partenaires').addEventListener('pointerdown', (e) => {
 });
 $('btn-engager').addEventListener('click', () => {
   const vehiculeId = $('choix-moyen').value;
-  if (vehiculeId) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId, dossierId });
+  if (vehiculeId.startsWith('file:')) envoyer({ type: 'METTRE_EN_FILE', vehiculeId: vehiculeId.slice(5), dossierId });
+  else if (vehiculeId) envoyer({ type: 'ENGAGER_MOYEN', vehiculeId, dossierId });
 });
 
 function initialiser() {
@@ -195,6 +196,7 @@ function renduSuivi(dossier) {
     : '<tr><td colspan="6" class="vide">Aucun moyen engagé.</td></tr>');
   const t = dossier.transmission;
   const blocs = [
+    dossier.etablissement ? htmlFicheEtablissement(dossier.etablissement) : '',
     t ? `<div class="bloc-transmission"><b>Transmission ARM → MR</b> (${echapper(t.par)}, ${formatHeure(t.a, true)})
       <div>« ${echapper(t.texte)} »</div></div>` : '',
   ].join('');
@@ -220,6 +222,14 @@ function renduEngagement(dossier) {
     .slice(0, 40)
     // Arrondi à la minute : la liste ne change pas à chaque seconde.
     .map(({ v, delai }) => `<option value="${v.id}">${echapper(v.nom)} (${v.type}) — ${Math.round(delai / 60000)} min — ${echapper(v.base)}</option>`);
+  // ASSU occupées : mise en file d'attente (elles partent dès la fin de leur mission).
+  const enFile = etat.vehicules
+    .filter((v) => v.type === 'ASSU' && !STATUTS_ENGAGEABLES.includes(v.statut) && !['indisponible', 'hors_garde'].includes(v.statut)
+      && v.dossierId !== dossier.id && !(v.file || []).some((x) => x.dossierId === dossier.id))
+    .sort((a, b) => (a.file || []).length - (b.file || []).length)
+    .slice(0, 20)
+    .map((v) => `<option value="file:${v.id}">⏳ ${echapper(v.nom)} (ASSU occupée) — ${(v.file || []).length} en attente — mettre en file</option>`);
+  if (enFile.length) options.push(`<optgroup label="ASSU occupées : file d'attente">${enFile.join('')}</optgroup>`);
   const choix = select.value;
   majHTML(select, options.join(''));
   if (choix && [...select.options].some((o) => o.value === choix)) select.value = choix;
