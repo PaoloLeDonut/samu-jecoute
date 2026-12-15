@@ -97,7 +97,7 @@ test('mise en attente, reprise puis raccrocher', () => {
   assert.strictEqual(engine.appelActif('local'), null);
   engine.dispatch('local', { type: 'REPRENDRE_APPEL', appelId: a.id });
   assert.strictEqual(a.statut, 'prise_en_charge');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(a.statut, 'termine');
   assert.strictEqual(engine.appelActif('local'), null);
 });
@@ -163,7 +163,7 @@ test('raccrocher sans moyen engagé : dossier terminé', () => {
   const { engine } = creer();
   const { appel, dossier } = decrocher(engine);
   assert.strictEqual(dossier.statut, 'actif');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(appel.statut, 'termine');
   assert.strictEqual(dossier.statut, 'termine');
   assert.strictEqual(dossier.fin, 'Sans moyen engagé');
@@ -181,7 +181,7 @@ test('raccrocher avec un moyen engagé : le dossier reste actif', () => {
   const v = engine.trouverVehicule('VLM_LUNEL');
   assert.strictEqual(v.statut, 'alerte');
   assert.strictEqual(v.dossierId, dossier.id);
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'actif');
   // un moyen déjà engagé ne peut pas l'être une seconde fois
   const autre = decrocher(engine).dossier;
@@ -204,7 +204,7 @@ test('clôturer un dossier libère ses moyens', () => {
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
   assert.strictEqual(dossier.statut, 'actif', 'refusé tant que l\'appel est en ligne');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
   assert.strictEqual(dossier.statut, 'termine');
   // pas encore parti : de nouveau disponible tout de suite
@@ -270,7 +270,7 @@ test('contre-appel : nouvel appel en ligne rattaché au dossier', () => {
   const { dossier } = decrocher(engine);
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.dispatch('local', { type: 'CONTRE_APPEL', dossierId: dossier.id });
   const ca = engine.appelActif('local');
   assert.strictEqual(ca.type, 'contre_appel');
@@ -291,7 +291,7 @@ test('réouvrir un dossier terminé', () => {
   const appel = engine.state.appels.find((a) => a.dossierId === dossier.id);
   engine.state.operateurs.mr1 = { ...engine.operateur('mr1'), fonction: 'MR' };
   engine.prendreRegulation('mr1', appel.id);
-  engine.dispatch('mr1', { type: 'RACCROCHER' });
+  engine.dispatch('mr1', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'termine');
   assert.notStrictEqual(dossier.classe, 'autres');
   engine.dispatch('local', { type: 'CONTRE_APPEL', dossierId: dossier.id });
@@ -363,7 +363,7 @@ test('fausse route : la désobstruction à temps sauve le patient', () => {
 test('aggravation hors ligne : l\'appelant rappelle sur le même dossier', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const { dossier } = decrocher(engine, 'detresse-respiratoire', 'fausse-route');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.dispatch('local', { type: 'REOUVRIR_DOSSIER', dossierId: dossier.id });
   avancer(46000);
   const rappel = engine.state.appels.find((a) => a.type === 'rappel');
@@ -393,7 +393,7 @@ test('bilan flash puis bilan complet, orientation, retour et clôture automatiqu
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' }); // CIS Lunel
   const v = engine.trouverVehicule('VSAV_200');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(v.mission.arriveeA - engine.now() + 1000);
   assert.strictEqual(v.statut, 'sur_place');
   avancer(75000);
@@ -482,7 +482,7 @@ test('VSAV seul sur place : il passe le bilan quand le SMUR est libéré', () =>
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   const vsav = engine.trouverVehicule('VSAV_200');
   avancer(vsav.mission.arriveeA - engine.now() + 1000);
   // Le VLM est libéré avant d'arriver : le VSAV ne doit pas attendre indéfiniment.
@@ -497,7 +497,7 @@ test('laisser sur place : le moyen rentre, le dossier se clôt', () => {
   const { dossier } = decrocher(engine, 'douleur-thoracique', 'parietale');
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(400000);
   const v = engine.trouverVehicule('VSAV_200');
   assert.strictEqual(v.statut, 'bilan');
@@ -671,7 +671,7 @@ test('médecin régulateur : reçoit des appels transférés et choisit lequel p
   engine.dispatch('local', { type: 'TRANSFERER_RM' });
   assert.strictEqual(engine.appelActif('local'), appel);
   // conseil sans moyen : le dossier se termine
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'termine');
   assert.match(dossier.fin, /Conseil médical/);
 });
@@ -731,7 +731,7 @@ test('orientation : l\'équipe SMUR peut faire retour base, le VSAV transporte',
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(400000);
   const vlm = engine.trouverVehicule('VLM_LUNEL');
   assert.match(dossier.bilans[0].texte, /BILAN MÉDICAL/);
@@ -746,7 +746,7 @@ test('transport médicalisé : la VLM roule derrière le VSAV, à sa vitesse', (
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(400000);
   engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', smurTransporte: true });
   const vsav = engine.trouverVehicule('VSAV_200');
@@ -769,7 +769,7 @@ test('clôture automatique quand tous les moyens sont rentrés ou libérés', ()
   engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: 'VSAV_200' });
   avancer(2000);
   assert.strictEqual(dossier.statut, 'actif', 'appel encore en ligne');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(2000);
   assert.strictEqual(dossier.statut, 'termine');
 });
@@ -823,7 +823,7 @@ test('prévenir PN/GN et SP : unité selon la commune, accusé de réception', (
   assert.ok(dossier.prevenus.FDO.repondu && dossier.prevenus.SP.repondu);
   assert.ok(engine.state.notifications.some((n) => n.type === 'partenaire' && /patrouille/.test(n.texte)));
   // Hors zone police : gendarmerie.
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   const autre = decrocher(engine).dossier;
   engine.dispatch('local', { type: 'LOCALISER', dossierId: autre.id, commune: 'Ganges', lat: 43.934, lon: 3.708, precision: 'commune' });
   engine.dispatch('local', { type: 'PREVENIR', dossierId: autre.id, service: 'FDO' });
@@ -1009,7 +1009,7 @@ test('conseil médical : le MR règle sans moyen ; un patient grave rappelle', (
   assert.ok(dossier.suivi, 'patient grave : rappel programmé');
   avancer(2000);
   assert.match(appel.dialogue[appel.dialogue.length - 1].texte, /grave/);
-  engine.dispatch('mr', { type: 'RACCROCHER' });
+  engine.dispatch('mr', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'termine');
   assert.match(dossier.fin, /Conseil médical/);
   avancer(151000);
@@ -1055,7 +1055,7 @@ test('procédure mort apparente : pas de RCP, médecin traitant, pompes funèbre
   assert.ok(dossier.mortApparente.justifiee);
   assert.ok(!dossier.suivi);
   assert.match(engine.state.operateurs.mr.message.texte, /forces de l'ordre/);
-  engine.dispatch('mr', { type: 'RACCROCHER' });
+  engine.dispatch('mr', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'termine');
   assert.match(dossier.fin, /mort apparente/i);
   // Sur un patient vivant : alerte et rappel.
@@ -1085,7 +1085,7 @@ test('effecteurs : horaires (médecin de garde le soir), visite de SOS Médecins
   assert.ok(!dossier.effecteur);
   avancer(6000);
   assert.strictEqual(dossier.effecteur.statut, 'en_route');
-  engine.dispatch('mr', { type: 'RACCROCHER' });
+  engine.dispatch('mr', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'actif', 'visite en cours : dossier ouvert');
   avancer(250000);
   assert.ok(dossier.bilans.some((b) => b.type === 'effecteur'));
@@ -1380,7 +1380,7 @@ test('urgence : l\'appelant donne des détails de lui-même', () => {
 test('appel raccroché sans secours ni transfert : liste « Autres », motif DIV08, contre-appel possible', () => {
   const { engine } = creer();
   const { dossier } = decrocher(engine);
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'termine');
   assert.strictEqual(dossier.classe, 'autres');
   assert.match(dossier.regulation.motif, /^DIV08/);
@@ -1391,7 +1391,7 @@ test('appel raccroché sans secours ni transfert : liste « Autres », motif DIV
   assert.strictEqual(dossier.classe, null);
   // Le motif saisi par l'ARM est conservé.
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.motif', valeur: 'DIV07 - Erreur, appel malveillant' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.classe, 'autres');
   assert.match(dossier.regulation.motif, /^DIV07/);
 });
@@ -1403,7 +1403,7 @@ test('dossier « Autres » d\'une victime grave : l\'appelant rappelle sur le m�
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
   const dossier = engine.trouverDossier(engine.appelActif('local').dossierId);
   dossier.scenarioId = 'douleur-thoracique'; dossier.varianteId = 'infarctus';
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.classe, 'autres');
   assert.ok(dossier.suivi && dossier.suivi.grave);
   avancer(330000);
@@ -1602,7 +1602,7 @@ test('radio : décès constaté sur place, il faut prévenir les forces de l\'or
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   const v = engine.trouverVehicule('VSAV_200');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(v.mission.arriveeA - engine.now() + 400000);
   for (const b of dossier.bilans.filter((x) => x.type === 'flash')) engine.dispatch('local', { type: 'REFUSER_SMUR', dossierId: dossier.id, bilanId: b.id });
   avancer(60000);
@@ -1621,7 +1621,7 @@ test('radio : porte fermée, l\'équipe attend les sapeurs-pompiers pour entrer'
   localiser(engine, dossier, { ...LUNEL, precision: 'adresse', adresse: '1 rue de la Libération' });
   const v = engine.state.vehicules.find((x) => x.type === 'ASSU' && x.statut === 'disponible');
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.aleas = true;
   v.mission.incidentTire = true; // pas d'adresse introuvable ici
   avancer(v.mission.arriveeA - engine.now() + 1000);
@@ -1648,7 +1648,7 @@ test('cas pièges : lancés à la demande, sans débriefing ni score', () => {
   assert.match(appel.dialogue.at(-1).texte, /sueur/);
   const dossier = engine.trouverDossier(appel.dossierId);
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.priorite', valeur: 'P3' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'termine');
   assert.strictEqual(dossier.debrief, undefined);
   assert.ok(!engine.getState().notifications.some((n) => /Cas piège/.test(n.texte)));
@@ -1665,7 +1665,7 @@ test('plusieurs victimes (AVP) : les moyens se répartissent, un bilan et une or
   const vlsm = libres('VLSM')[0];
   const vlm = libres('VLM')[0];
   for (const v of [vsav1, vsav2, vlsm, vlm]) engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.victimes.length, 2);
   // Un VSAV par victime ; le médecin pour la victime grave, la VLSM pour l'autre.
   assert.notStrictEqual(vsav1.mission.victimeId, vsav2.mission.victimeId);
@@ -1693,7 +1693,7 @@ test('plusieurs victimes : un seul VSAV sur place demande un renfort', () => {
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   const v = engine.trouverVehicule('VSAV_200');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(v.mission.arriveeA - engine.now() + 1000);
   assert.ok(engine.state.radio.some((r) => /2 victimes sur place pour 1 moyen de transport, demande 1 VSAV supplémentaire/.test(r.texte)));
 });
@@ -1739,7 +1739,7 @@ test('médecin de garde : refuse, ou ne passe que dans 2 h (délai accepté), ra
   assert.strictEqual(dossier.effecteur.statut, 'differe');
   assert.match(dossier.decision.label, /dans/);
   assert.ok(appel.dialogue.some((l) => l.qui === 'MR' && /pas avant/.test(l.texte)));
-  engine.dispatch('mr', { type: 'RACCROCHER' });
+  engine.dispatch('mr', { type: 'FERMER_DOSSIER' });
   assert.strictEqual(dossier.statut, 'termine', 'visite différée : dossier clos');
   assert.ok(dossier.suivi, 'P2 : l\'appelant rappellera');
   avancer(dossier.suivi.rappelA - engine.now() + 1000);
@@ -1748,7 +1748,7 @@ test('médecin de garde : refuse, ou ne passe que dans 2 h (délai accepté), ra
 
   // Autre dossier : refus du médecin, bouton grisé ensuite.
   const appel2 = engine.genererAppelRegulation(tirage);
-  engine.dispatch('mr', { type: 'RACCROCHER' });
+  engine.dispatch('mr', { type: 'FERMER_DOSSIER' });
   engine.dispatch('mr', { type: 'PRENDRE_REGULATION', appelId: appel2.id });
   const d2 = engine.trouverDossier(appel2.dossierId);
   engine.random = () => 0.95;
@@ -1817,7 +1817,7 @@ test('réglages : passer d\'ARM à médecin régulateur pendant la partie (pas p
   engine.dispatch('local', { type: 'CHANGER_FONCTION', fonction: 'MR' });
   assert.strictEqual(engine.state.operateurs.local.fonction, 'ARM', 'appel en cours : refusé');
   assert.match(engine.state.operateurs.local.message.texte, /Terminez l'appel/);
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.dispatch('local', { type: 'CHANGER_FONCTION', fonction: 'MR' });
   const op = engine.state.operateurs.local;
   assert.strictEqual(op.fonction, 'MR');
@@ -1835,7 +1835,7 @@ test('urgences saturées : le VSAV attend un brancard 10 à 20 min avant de repa
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   const v = engine.trouverVehicule('VSAV_200');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(v.mission.arriveeA - engine.now() + 76000);
   const flash = dossier.bilans.find((b) => b.type === 'flash');
   engine.dispatch('local', { type: 'REFUSER_SMUR', dossierId: dossier.id, bilanId: flash.id });
@@ -1885,7 +1885,7 @@ test('garde ambulancière de nuit : moins d\'ASSU, carence notée ou signalée �
   let { dossier } = decrocher(engine, scenario.id, variante.id);
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
   assert.ok(dossier.journal.some((j) => /⚠.*carence ambulancière non notée/.test(j.texte)));
   // Carence notée dans le dossier.
@@ -1894,7 +1894,7 @@ test('garde ambulancière de nuit : moins d\'ASSU, carence notée ou signalée �
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'MAJ_DOSSIER', dossierId: dossier.id, champ: 'regulation.carence', valeur: 'Oui — VSAV en carence' });
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
   assert.ok(dossier.journal.some((j) => /Carence ambulancière notée/.test(j.texte)));
   assert.ok(!dossier.journal.some((j) => /⚠/.test(j.texte)));
@@ -1907,7 +1907,7 @@ test('relance : l\'appelant rappelle quand les secours tardent ; l\'ARM donne le
   const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_228' }); // Agde, loin de Lunel
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.ok(dossier.relance);
   avancer(dossier.relance.a - engine.now() + 1000);
   const rappel = engine.state.appels.find((a) => a.relance);
@@ -1929,7 +1929,7 @@ test('relance : l\'appelant raccroche quand les secours arrivent pendant le rapp
   const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_228' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(dossier.relance.a - engine.now() + 1000);
   const rappel = engine.state.appels.find((a) => a.relance);
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
@@ -1969,7 +1969,7 @@ test('ECG télétransmis : le VSAV envoie le tracé, le régulateur le lit (aler
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   const v = engine.trouverVehicule('VSAV_200');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(v.mission.arriveeA - engine.now() + 76000);
   const b = dossier.bilans.find((x) => x.ecg);
   assert.ok(b, 'ECG joint au premier bilan');
@@ -1993,7 +1993,7 @@ test('ECG : une mauvaise lecture est relevée ; pas d\'ECG quand un SMUR est eng
   localiser(engine, dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
   const v = engine.trouverVehicule('VSAV_200');
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(v.mission.arriveeA - engine.now() + 76000);
   const b = dossier.bilans.find((x) => x.ecg);
   engine.dispatch('mr', { type: 'LIRE_ECG', dossierId: dossier.id, bilanId: b.id, lecture: 'normal' });
@@ -2003,7 +2003,7 @@ test('ECG : une mauvaise lecture est relevée ; pas d\'ECG quand un SMUR est eng
   localiser(engine, r2.dossier);
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_203' });
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   avancer(600000);
   assert.ok(r2.dossier.bilans.length);
   // Le SMUR fait son propre ECG : joint à son bilan, déjà lu par son médecin.
@@ -2084,9 +2084,9 @@ test('conférence à trois : les pompiers engagent leurs moyens ; oubli relevé 
   assert.ok(dossier.prevenus && dossier.prevenus.SP, 'SP prévenus par la conférence');
   avancer(10000);
   assert.ok(dossier.prevenus.SP.repondu);
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   ({ dossier } = decrocherTirage(engine, 'intox-cap', 'champignons'));
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   engine.dispatch('local', { type: 'CLOTURER_DOSSIER', dossierId: dossier.id });
   assert.ok(dossier.journal.some((j) => /⚠.*conférence à trois avec le centre antipoison/.test(j.texte)));
 });
@@ -2096,7 +2096,7 @@ test('grands événements : le lieu de la variante est imposé (Feria, Mosson)',
   const { appel } = decrocherTirage(engine, 'dps-bilan', 'mosson-douleur-thoracique');
   assert.strictEqual(appel.lieu.commune, 'Montpellier');
   assert.match(appel.lieu.adresse, /Mosson/);
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   const r = decrocherTirage(engine, 'feria-public', 'ami-ivre');
   assert.strictEqual(r.appel.lieu.commune, 'Béziers');
 });
@@ -2447,7 +2447,7 @@ function jusquAuBilan(engine, avancer, dossier) {
   const v = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible')
     .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id, dossierId: dossier.id });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   for (let i = 0; i < 400 && !(v.statut === 'bilan' && dossier.bilans.some((b) => b.type === 'complet')); i++) {
     avancer(5000);
     const flash = dossier.bilans.find((b) => b.type === 'flash' && !b.traite);
@@ -2560,7 +2560,7 @@ test('VLM seule sur place : l\'orientation est notée, le transport part à l\'a
   const vlm = engine.state.vehicules.filter((x) => x.type === 'VLM' && x.statut === 'disponible')
     .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlm.id, dossierId: dossier.id });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   for (let i = 0; i < 400 && !(vlm.statut === 'bilan' && dossier.bilans.some((b) => b.type === 'complet')); i++) avancer(5000);
   assert.strictEqual(vlm.statut, 'bilan');
   // Orientation sans vecteur de transport : notée, la VLM reste sur place.
@@ -2590,7 +2590,7 @@ test('Évacuer par autre moyen : l\'hélico choisi est engagé, prend le patient
   const vsav = proche('VSAV');
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlm.id, dossierId: dossier.id });
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id, dossierId: dossier.id });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   for (let i = 0; i < 400 && !(vlm.statut === 'bilan' && vsav.statut !== 'en_route' && vsav.statut !== 'alerte'
     && dossier.bilans.some((b) => b.type === 'complet' && /VLM/.test(b.vehicule))); i++) avancer(5000);
   const heli = proche('HELI');
@@ -2618,7 +2618,7 @@ test('Bilan d\'une VLSM repris par un SMUR engagé ensuite : marqué en suspens,
     .sort((a, b) => engine.dureeTrajetMs(a, a.position, LUNEL) - engine.dureeTrajetMs(b, b.position, LUNEL))[0];
   const vlsm = proche('VLSM');
   engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vlsm.id, dossierId: dossier.id });
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   for (let i = 0; i < 400 && !dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlsm.id); i++) avancer(5000);
   const bilan = dossier.bilans.find((b) => b.type === 'complet' && b.vehiculeId === vlsm.id);
   assert.ok(bilan && !bilan.traite);
@@ -2770,18 +2770,43 @@ test('départ réflexe : sans SMUR après 3 min, alerte ; engagé par l\'ARM, le
   assert.ok(e2.state.notifications.some((n) => /départ réflexe/.test(n.texte) && n.pour === 'MR'));
 });
 
-test('rester en ligne : mettre en attente les parents d\'un nourrisson est signalé', () => {
+test('raccrocher laisse le dossier à l\'écran : moyens engageables, appel suivant bloqué jusqu\'à « Fermer dossier »', () => {
   const { engine } = creer();
-  const { dossier } = decrocher(engine, 'deces-deuil', 'recent');
-  assert.strictEqual(dossier.resterEnLigne, 'nourrisson');
-  engine.dispatch('local', { type: 'METTRE_EN_ATTENTE' });
-  assert.ok(dossier.journal.some((j) => /mis en attente/.test(j.texte) && /⚠/.test(j.texte)));
+  const { appel, dossier } = decrocher(engine);
+  localiser(engine, dossier);
+  engine.genererAppel();
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.strictEqual(appel.statut, 'termine');
+  assert.strictEqual(dossier.statut, 'actif');
+  assert.strictEqual(engine.state.operateurs.local.dossierOuvertId, dossier.id);
+  // Appel suivant refusé
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  assert.strictEqual(engine.appelActif('local'), null);
+  assert.match(engine.state.operateurs.local.message.texte, /Fermez le dossier actuel/);
+  // Engagement encore possible après le raccroché
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  assert.strictEqual(dossier.moyens.length, 1);
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  assert.strictEqual(engine.state.operateurs.local.dossierOuvertId, null);
+  assert.strictEqual(dossier.statut, 'actif');
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  assert.ok(engine.appelActif('local'));
+});
+
+test('fermer un dossier sans moyen le termine', () => {
+  const { engine } = creer();
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.strictEqual(dossier.statut, 'actif');
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  assert.strictEqual(dossier.statut, 'termine');
+  assert.strictEqual(dossier.fin, 'Sans moyen engagé');
 });
 
 test('pas de départ réflexe pour un décès ancien ni pour un navire à quai', () => {
   const { engine } = creer();
   assert.ok(!decrocher(engine, 'ehpad-astreinte', 'deces-ancien').dossier.reflexeSmur);
-  engine.dispatch('local', { type: 'RACCROCHER' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
   assert.ok(!decrocher(engine, 'navire', 'a-quai').dossier.reflexeSmur);
 });
 

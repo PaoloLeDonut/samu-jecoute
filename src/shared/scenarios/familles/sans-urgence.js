@@ -469,7 +469,6 @@ module.exports = [
         prevenir: ['FDO'],
         contreAppel: "… (on décroche… silence… une respiration… puis on raccroche) …",
         autres: "… (silence… une respiration retenue) …",
-        resterEnLigne: 'danger',
         // Elle ne peut que tapoter (1 coup : oui, 2 coups : non), une fois le code donné.
         tapote: {
           conscient: 'oui', respire: 'oui', respire_normal: 'oui', danger: 'oui', arme: 'oui', douleur: 'oui',

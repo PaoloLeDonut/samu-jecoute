@@ -69,7 +69,6 @@ function scenario(d) {
     // Partenaire à mettre en conférence avec l'appelant (CAP, SP, FDO).
     ...(d.conference ? { conference: d.conference } : {}),
     // Appelant à garder en ligne jusqu'aux secours ('enfant', 'nourrisson', 'detresse', 'danger').
-    ...(d.resterEnLigne ? { resterEnLigne: d.resterEnLigne } : {}),
   };
 }
 
@@ -242,7 +241,6 @@ function variante(id, titre, code, priorite, o = {}) {
     // Réponses logiques imposées (renseignement ARM, décision MR) au lieu de les déduire du bilan.
     ...(o.orientations ? { orientations: o.orientations } : {}),
     // Appelant à garder en ligne jusqu'aux secours (voir scenario).
-    ...(o.resterEnLigne ? { resterEnLigne: o.resterEnLigne } : {}),
     // Départ réflexe SMUR imposé (true) ou exclu (false), sinon déduit (departs-reflexes.js).
     ...(o.reflexe !== undefined ? { reflexe: o.reflexe } : {}),
     reponses: o.r || {},

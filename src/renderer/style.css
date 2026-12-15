@@ -1321,3 +1321,12 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
   background: #c0c0c0; border: 2px outset #fff; padding: 18px 4px 4px; box-shadow: 2px 2px 6px rgba(0,0,0,.4); }
 .fiche-etab-flottante .fermer-fiche { position: absolute; top: 1px; right: 2px; font-size: 11px; padding: 0 5px; }
 .btn-etab { margin-left: 6px; }
+
+/* Fermer dossier : le dossier reste à l'écran après le raccroché. */
+.btn-fermer { font-weight: bold; padding: 5px 14px; margin-left: 4px; }
+.btn-vert.bloque { background: #9aa39a; color: #e8e8e8; cursor: not-allowed; }
+.modale-confirmation { min-width: 380px; max-width: 460px; }
+.modale-confirmation .corps-modale { display: flex; gap: 12px; align-items: center; }
+.modale-confirmation .corps-modale p { margin: 0; }
+.modale-confirmation .icone-avertissement { font-size: 28px; color: #c48a00; }
+.modale-confirmation .boutons-modale .btn { min-width: 80px; }

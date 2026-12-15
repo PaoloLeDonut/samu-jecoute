@@ -4,6 +4,7 @@
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
    POSTE, apresRendu, htmlBilans, majHTMLOrientation, gererClicBilan, basculerFicheEtablissement */
+/* exported dossierEcran */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@ const ui = {
   attente: $('btn-attente'),
   rm: $('btn-rm'),
   raccrocher: $('btn-raccrocher'),
+  fermer: $('btn-fermer'),
   compteur: $('compteur'),
   infoAppel: $('info-appel'),
   dialogue: $('dialogue'),
@@ -44,6 +46,40 @@ ui.attente.addEventListener('click', () => envoyer({ type: 'METTRE_EN_ATTENTE' }
 // Transfert au médecin régulateur : l'ARM rédige d'abord sa transmission (poste.js).
 ui.rm.addEventListener('click', () => (typeof POSTE !== 'undefined' ? POSTE.ouvrirTransmission() : envoyer({ type: 'TRANSFERER_RM' })));
 ui.raccrocher.addEventListener('click', () => envoyer({ type: 'RACCROCHER' }));
+ui.fermer.addEventListener('click', () => {
+  const d = dossierEcran();
+  if (!d) return;
+  // Appel grave sans aucun moyen engagé : on demande confirmation.
+  const p = d.regulation && d.regulation.priorite;
+  if (['P0', 'P1'].includes(p) && !d.moyens.length && d.statut !== 'termine') confirmerFermeture(p);
+  else envoyer({ type: 'FERMER_DOSSIER' });
+});
+
+// Confirmation de fermeture (P0/P1 sans moyen engagé).
+const modaleFermer = document.createElement('div');
+modaleFermer.className = 'modale-fond';
+modaleFermer.hidden = true;
+modaleFermer.innerHTML = `<div class="modale fenetre-xp modale-confirmation">
+  <div class="titre-modale">PARS 15</div>
+  <div class="corps-modale"><span class="icone-avertissement">⚠</span><p></p></div>
+  <div class="boutons-modale">
+    <button type="button" class="btn" data-fermer-dossier="oui">Oui</button>
+    <button type="button" class="btn" data-fermer-dossier="non">Non</button>
+  </div>
+</div>`;
+document.body.appendChild(modaleFermer);
+function confirmerFermeture(priorite) {
+  modaleFermer.querySelector('p').textContent = `Appel classé ${priorite}. Aucun moyen engagé. Souhaitez-vous vraiment fermer le dossier ?`;
+  modaleFermer.hidden = false;
+  setTimeout(() => modaleFermer.querySelector('[data-fermer-dossier="non"]').focus(), 0);
+}
+modaleFermer.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fermer-dossier]');
+  if (!b) return;
+  modaleFermer.hidden = true;
+  if (b.dataset.fermerDossier === 'oui') envoyer({ type: 'FERMER_DOSSIER' });
+});
+modaleFermer.addEventListener('keydown', (e) => { if (e.key === 'Escape') modaleFermer.hidden = true; });
 $('partenaires').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button:not(:disabled)');
   if (b) gererClicPartenaires(b);
@@ -138,25 +174,36 @@ function appelEnCours() {
   return op ? etat.appels.find((a) => a.id === op.appelActifId) : null;
 }
 
+/**
+ * Dossier à l'écran : celui de l'appel en cours, sinon celui resté ouvert
+ * après le raccroché (jusqu'à « Fermer dossier »).
+ */
+function dossierEcran() {
+  const appel = appelEnCours();
+  const op = etat && etat.operateurs[api.operateurId];
+  const id = (appel && appel.dossierId) || (op && op.dossierOuvertId);
+  return id ? etat.dossiers.find((d) => d.id === id) || null : null;
+}
+
 function rendu(nouvelEtat, evenement) {
   etat = nouvelEtat;
   if (!formulaire) initialiser();
   const appel = appelEnCours();
-  const dossier = appel && etat.dossiers.find((d) => d.id === appel.dossierId);
+  const dossier = dossierEcran();
   // L'appelant crie une aggravation : alarme.
   if (evenement && evenement.type === 'INTERRUPTION' && appel && evenement.appelId === appel.id) alarme();
 
-  renduBarre(appel);
-  majHTML($('partenaires'), htmlPartenaires(dossier || null, !!appel, appel || null));
+  renduBarre(appel, dossier);
+  majHTML($('partenaires'), htmlPartenaires(dossier || null, !!dossier, appel || null));
   $('decisions').hidden = !estMR(etat);
-  majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!appel));
+  majHTML($('decisions'), htmlDecisions(dossier || null, etat, !!dossier));
   // Bilans en attente sur l'appel en cours, sauf ceux dictés au téléphone :
   // ceux-là se lisent uniquement dans le dialogue (et la fiche BILAN).
   const bilansAppel = dossier && (dossier.bilans.some((b) => !b.traite && !b.masque) || etat.vehicules.some((v) => v.dossierId === dossier.id && v.mission && v.mission.refus))
     ? htmlBilans([dossier], etat, { compact: true }) : '';
   $('bilans-appel').hidden = !bilansAppel;
   majHTMLOrientation($('bilans-appel'), bilansAppel);
-  renduDialogue(appel);
+  renduDialogue(appel, dossier);
   renduFormulaire(dossier);
   ongletPatient.maj(dossier || null, etat);
   majFichePatient(etat);
@@ -170,7 +217,8 @@ function rendu(nouvelEtat, evenement) {
   ui.etatMessage.classList.toggle('alerte', !!message);
   ui.etatMessage.textContent = message ? message.texte : appel
     ? `Communication en cours — ${appel.telephone} — Dossier ${dossier ? dossier.numero : '?'}`
-    : 'Prêt';
+    : dossier ? `Appel terminé — Dossier ${dossier.numero} ouvert (« Fermer dossier » pour passer à l'appel suivant)`
+      : 'Prêt';
   if (message && message.a > dernierMessage) {
     dernierMessage = message.a;
     bipBilan();
@@ -218,7 +266,7 @@ function renduCarte(dossier) {
   }
 }
 
-function renduBarre(appel) {
+function renduBarre(appel, dossier) {
   // Le médecin régulateur ne décroche pas les appels entrants : sa file,
   // ce sont les appels transférés en régulation.
   const mr = estMR(etat);
@@ -233,11 +281,16 @@ function renduBarre(appel) {
     : `${n} APPEL${n > 1 ? 'S' : ''} EN ATTENTE`) + (lignes.length ? ` — LIGNE ${lignes.join(' + ')}` : '');
   ui.compteur.classList.toggle('sonne', n > 0);
   ui.compteur.classList.toggle('ligne-partenaire', lignes.length > 0);
+  // Dossier resté ouvert après le raccroché : il faut le fermer avant de décrocher.
+  const bloque = !appel && !!dossier;
   ui.suivant.disabled = n === 0;
-  ui.suivant.title = appel && n ? 'Mettre l\'appel en cours en attente et décrocher le suivant' : '';
+  ui.suivant.classList.toggle('bloque', bloque);
+  ui.suivant.title = bloque ? 'Fermez le dossier actuel avant de prendre un autre appel.'
+    : appel && n ? 'Mettre l\'appel en cours en attente et décrocher le suivant' : '';
   ui.attente.disabled = !appel;
   ui.rm.disabled = !appel;
   ui.raccrocher.disabled = !appel;
+  ui.fermer.disabled = !dossier;
 
   const recent = entrants.reduce((m, a) => ((a.transfereRmA || a.recuA) > ((m && (m.transfereRmA || m.recuA)) || 0) ? a : m), null);
   const plusRecent = recent ? recent.transfereRmA || recent.recuA : 0;
@@ -276,7 +329,20 @@ ui.dialogue.addEventListener('pointerdown', (e) => {
   if (b) envoyer({ type: 'PRENDRE_REGULATION', appelId: b.dataset.prendre });
 });
 
-function renduDialogue(appel) {
+function renduDialogue(appel, dossier) {
+  // Appel raccroché, dossier encore ouvert : on garde le dialogue sous les yeux.
+  const dernier = !appel && dossier && etat.appels.filter((a) => a.dossierId === dossier.id && a.dialogue.length)
+    .sort((a, b) => (b.decrocheA || b.recuA || 0) - (a.decrocheA || a.recuA || 0))[0];
+  if (dernier) {
+    ui.infoAppel.textContent = `— ${dernier.telephone} — appel terminé`;
+    if (dernier.dialogue.length === nbLignesDialogue && ui.dialogue.dataset.appel === dernier.id) return;
+    ui.dialogue.dataset.appel = dernier.id;
+    nbLignesDialogue = dernier.dialogue.length;
+    ui.dialogue.innerHTML = htmlDialogue(dernier.dialogue);
+    ui.dialogue._html = null;
+    ui.dialogue.scrollTop = ui.dialogue.scrollHeight;
+    return;
+  }
   if (!appel) {
     ui.infoAppel.textContent = '';
     nbLignesDialogue = -1;

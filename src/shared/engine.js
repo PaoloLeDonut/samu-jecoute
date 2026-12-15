@@ -799,6 +799,7 @@ class GameEngine extends EventEmitter {
       METTRE_EN_ATTENTE: () => this.mettreEnAttente(operateurId),
       REPRENDRE_APPEL: () => this.reprendreAppel(operateurId, action.appelId),
       RACCROCHER: () => this.raccrocher(operateurId),
+      FERMER_DOSSIER: () => this.fermerDossier(operateurId),
       TRANSFERER_RM: () => this.transfererRM(operateurId, action.transmission),
       CONTRE_APPEL: () => this.contreAppel(operateurId, action.dossierId),
       POSER_QUESTION: () => this.poserQuestion(operateurId, action.questionId),
@@ -848,7 +849,7 @@ class GameEngine extends EventEmitter {
   operateur(id) {
     if (!this.state.operateurs[id]) {
       this.state.operateurs[id] = {
-        id, nom: '', prenom: '', fonction: FONCTIONS.ARM, connecte: false, appelActifId: null, message: null,
+        id, nom: '', prenom: '', fonction: FONCTIONS.ARM, connecte: false, appelActifId: null, dossierOuvertId: null, message: null,
       };
     }
     return this.state.operateurs[id];
@@ -918,6 +919,9 @@ class GameEngine extends EventEmitter {
       }
     }
     op.appelActifId = null;
+    // Le dossier suit l'appel remis en file ; sinon il est fermé.
+    if (appel) op.dossierOuvertId = null;
+    else if (op.dossierOuvertId) this.fermerDossier(operateurId);
     op.connecte = false;
     op.reseau = null;
     this.mainCourante(`${this.nomOperateur(operateurId)} déconnecté(e)`);
@@ -1707,6 +1711,7 @@ class GameEngine extends EventEmitter {
     if (!this.estMR(operateurId)) return;
     const appel = this.trouverAppel(appelId);
     if (!appel || appel.statut !== STATUT_APPEL.REGULATION) return;
+    if (this.dossierEncoreOuvert(operateurId, appel.dossierId)) return;
     if (!this.libererLigne(operateurId)) return;
     this.prendreEnCharge(operateurId, appel);
     const dossier = this.trouverDossier(appel.dossierId);
@@ -1741,6 +1746,7 @@ class GameEngine extends EventEmitter {
 
   appelSuivant(operateurId, appelId = null) {
     if (this.estMR(operateurId)) return;
+    if (this.dossierEncoreOuvert(operateurId)) return;
     if (this.appelActif(operateurId)) {
       const existe = this.state.appels.some((a) => a.statut === STATUT_APPEL.ENTRANT && (!appelId || a.id === appelId));
       if (!existe || !this.libererLigne(operateurId)) return;
@@ -1756,6 +1762,7 @@ class GameEngine extends EventEmitter {
     this.prendreEnCharge(operateurId, appel);
     appel.decrocheA = this.now();
     if (!appel.dossierId) appel.dossierId = this.creerDossier(appel, operateurId).id;
+    if (!this.operateur(operateurId).bot) this.operateur(operateurId).dossierOuvertId = appel.dossierId;
     if (!appel.ecall) this.demarrerGeoloc(appel);
     this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
     if (appel.ecall && appel.type === TYPE_APPEL.INITIAL) this.ligne(appel, 'SYSTEME', this.texteEcall(appel));
@@ -1763,36 +1770,23 @@ class GameEngine extends EventEmitter {
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
 
-  /** Appelant à ne pas quitter (enfant, nourrisson, détresse) : avertissement. */
-  avertirLigne(dossier, quoi) {
-    const raison = {
-      enfant: 'un enfant seul ne doit jamais être mis en attente ni laissé seul avant l\'arrivée des secours',
-      nourrisson: 'les parents d\'un nourrisson en détresse restent en ligne jusqu\'à l\'arrivée des secours',
-      detresse: 'un appelant en grande détresse reste en ligne jusqu\'à l\'arrivée des secours',
-      danger: 'une victime en danger reste en ligne, téléphone ouvert, jusqu\'à l\'arrivée des secours',
-    }[dossier.resterEnLigne] || 'cet appelant doit rester en ligne jusqu\'à l\'arrivée des secours';
-    this.journal(dossier, `⚠ Appel ${quoi} : ${raison}`);
-    this.notifier('alerte', `Dossier ${dossier.numero} : appel ${quoi} — ${raison}.`, { dossierId: dossier.id });
-  }
-
   mettreEnAttente(operateurId) {
     const appel = this.appelActif(operateurId);
     if (!appel) return;
     this.ligne(appel, this.parleur(operateurId), 'Ne quittez pas, je vous mets en attente.');
     this.ligne(appel, 'SYSTEME', 'Appel mis en attente');
-    const dossier = this.trouverDossier(appel.dossierId);
-    if (dossier && dossier.resterEnLigne) this.avertirLigne(dossier, 'mis en attente');
     appel.statut = STATUT_APPEL.EN_ATTENTE;
     appel.operateurId = null;
     appel.attenteDepuisA = this.now();
     appel.patienceA = this.patience(appel, 'attente');
-    this.operateur(operateurId).appelActifId = null;
+    Object.assign(this.operateur(operateurId), { appelActifId: null, dossierOuvertId: null });
     this.changed();
   }
 
   reprendreAppel(operateurId, appelId) {
     const appel = this.trouverAppel(appelId);
     if (!appel || appel.statut !== STATUT_APPEL.EN_ATTENTE) return;
+    if (this.dossierEncoreOuvert(operateurId, appel.dossierId)) return;
     if (!this.libererLigne(operateurId)) return;
     this.prendreEnCharge(operateurId, appel);
     this.ligne(appel, 'SYSTEME', 'Appel repris');
@@ -1806,10 +1800,38 @@ class GameEngine extends EventEmitter {
     if (!appel) return;
     if (!parAppelant) this.ligne(appel, 'SYSTEME', 'Appel terminé');
     this.terminerAppel(appel);
-    // Sans moyen engagé, le dossier n'a plus de raison de rester ouvert.
     const dossier = this.trouverDossier(appel.dossierId);
-    if (!parAppelant && dossier && dossier.resterEnLigne && !dossier.secoursA && appel.type === TYPE_APPEL.INITIAL
-      && dossier.moyens.length) this.avertirLigne(dossier, 'raccroché avant l\'arrivée des secours');
+    // Joueur : le dossier reste ouvert à l'écran (on peut encore engager des
+    // moyens) jusqu'à ce qu'il le ferme. Opérateur simulé : fermé aussitôt.
+    const op = this.operateur(operateurId);
+    if (op.bot || op.dossierOuvertId !== (dossier && dossier.id)) this.classerSansSuite(operateurId, dossier);
+    this.changed();
+  }
+
+  /** « Appel suivant » refusé tant que le dossier de l'appel précédent est à l'écran. */
+  dossierEncoreOuvert(operateurId, dossierId = null) {
+    const op = this.operateur(operateurId);
+    if (!op.dossierOuvertId || this.appelActif(operateurId) || op.dossierOuvertId === dossierId) return false;
+    this.message(operateurId, 'Fermez le dossier actuel avant de prendre un autre appel.');
+    return true;
+  }
+
+  /** « Fermer dossier » : l'écran de prise d'appel redevient vierge (raccroche si besoin). */
+  fermerDossier(operateurId) {
+    const op = this.operateur(operateurId);
+    if (this.appelActif(operateurId)) this.raccrocher(operateurId);
+    const dossier = this.trouverDossier(op.dossierOuvertId);
+    op.dossierOuvertId = null;
+    op.message = null;
+    // Un autre appel du même dossier encore en ligne (contre-appel…) : rien à classer.
+    if (dossier && !this.state.appels.some((a) => a.dossierId === dossier.id && a.statut === STATUT_APPEL.PRISE_EN_CHARGE)) {
+      this.classerSansSuite(operateurId, dossier);
+    }
+    this.changed();
+  }
+
+  /** Dossier fermé sans moyen engagé : il n'a plus de raison de rester ouvert. */
+  classerSansSuite(operateurId, dossier) {
     const effecteurEnCours = dossier && ((dossier.effecteur && ['en_route', 'sur_place', 'demande'].includes(dossier.effecteur.statut))
       || dossier.contactEffecteur || dossier.propositionEffecteur);
     if (dossier && dossier.statut === STATUT_DOSSIER.ACTIF && this.moyensDuDossier(dossier.id).length === 0
@@ -1822,7 +1844,6 @@ class GameEngine extends EventEmitter {
       if (!regule && !dossier.moyens.length) this.classerAutres(dossier);
       this.cloturerDossier(dossier.id, fin);
     }
-    this.changed();
   }
 
   /**
@@ -1835,12 +1856,6 @@ class GameEngine extends EventEmitter {
     if (!dossier.regulation.motif) dossier.regulation.motif = require('./motifs').motif('DIV08');
     this.journal(dossier, 'Classé dans « Autres » (ni secours engagé, ni transfert au médecin régulateur)');
     const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
-    // Urgence vitale raccrochée sans avis médical : l'erreur que le guide
-    // de régulation veut éviter (« l'appelant, tu croiras »).
-    if (v && ['P0', 'P1'].includes(v.attendu.priorite) && !dossier.novi) {
-      this.journal(dossier, '⚠ Appel grave clos sans secours ni avis du médecin régulateur : l\'urgence a été sous-estimée');
-      this.notifier('alerte', `Urgence sous-estimée ? Dossier ${dossier.numero} clos sans secours ni régulation médicale (${v.titre}).`, { dossierId: dossier.id });
-    }
     if (!this.aleas || !v || dossier.suivi) return;
     const proba = { P0: 1, P1: 0.9, P2: 0.4, P3: 0.03 }[v.attendu.priorite] ?? 0;
     if (this.random() < proba) {
@@ -1866,7 +1881,7 @@ class GameEngine extends EventEmitter {
     appel.transfereRmA = this.now();
     appel.attenteDepuisA = this.now();
     appel.patienceA = this.patience(appel, 'regulation');
-    this.operateur(operateurId).appelActifId = null;
+    Object.assign(this.operateur(operateurId), { appelActifId: null, dossierOuvertId: null });
     const dossier = this.trouverDossier(appel.dossierId);
     this.devoilerBilans(dossier);
     if (dossier && dossier.statut !== STATUT_DOSSIER.TERMINE) {
@@ -1882,6 +1897,7 @@ class GameEngine extends EventEmitter {
   contreAppel(operateurId, dossierId) {
     const dossier = this.trouverDossier(dossierId);
     if (this.appelActif(operateurId) || !dossier) return;
+    if (this.dossierEncoreOuvert(operateurId, dossier.id)) return;
     // Un dossier « Autres » se rouvre pour le contre-appel.
     if (dossier.statut === STATUT_DOSSIER.TERMINE && dossier.classe === 'autres') {
       Object.assign(dossier, { statut: STATUT_DOSSIER.ACTIF, termineA: null, fin: null, classe: null });
@@ -2183,12 +2199,6 @@ class GameEngine extends EventEmitter {
       }
     }
     if (!modifies) return;
-    // Appel d'un enfant : jamais moins que P1 (Guide de régulation médicale).
-    if (dossier.trait && dossier.trait.type === 'enfant' && /^P[23]$/.test(dossier.regulation.priorite || '') && !dossier.alerteEnfantP1) {
-      dossier.alerteEnfantP1 = true;
-      this.journal(dossier, '⚠ Appel d\'un enfant : la priorité doit être au moins P1, quelle que soit la gravité estimée');
-      this.notifier('alerte', `Dossier ${dossier.numero} : un enfant qui appelle seul, c'est P1 au minimum.`, { dossierId: dossier.id });
-    }
     // Commune saisie à la main : si c'est une autre commune connue, on
     // localise à son centre. Une saisie partielle ne change rien.
     if (champs['circonstances.commune'] !== undefined) {
@@ -2252,7 +2262,7 @@ class GameEngine extends EventEmitter {
    */
   engagerMoyen(operateurId, vehiculeId, dossierId) {
     const appel = this.appelActif(operateurId);
-    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId));
+    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId) || this.operateur(operateurId).dossierOuvertId);
     const v = this.trouverVehicule(vehiculeId);
     if (!dossier || dossier.statut === STATUT_DOSSIER.TERMINE || !v) return;
     if (!moyens.STATUTS_ENGAGEABLES.includes(v.statut)) return;
@@ -2904,7 +2914,10 @@ class GameEngine extends EventEmitter {
     appel.patienceA = null;
     appel.statut = STATUT_APPEL.PRISE_EN_CHARGE;
     appel.operateurId = operateurId;
-    this.operateur(operateurId).appelActifId = appel.id;
+    const op = this.operateur(operateurId);
+    op.appelActifId = appel.id;
+    // Joueur : le dossier reste à l'écran après le raccroché, jusqu'à « Fermer dossier ».
+    if (!op.bot && appel.dossierId) op.dossierOuvertId = appel.dossierId;
   }
 
   creerDossier(appel, operateurId) {
@@ -2947,13 +2960,6 @@ class GameEngine extends EventEmitter {
     const cl = scenarios.clinique(appel.scenarioId, appel.varianteId);
     if (cl) dossier.clinique = { etat: cl.initial, depuisA: this.now(), historique: [{ a: this.now(), etat: cl.initial }] };
     if (appel.trait) dossier.trait = appel.trait;
-    // Appelant qu'on ne quitte pas : enfant seul, parent d'un nourrisson,
-    // personne en grande détresse (pas d'attente, en ligne jusqu'aux secours).
-    {
-      const vx = sc && scenarios.trouverVariante(sc, appel.varianteId);
-      const raison = appel.trait && appel.trait.type === 'enfant' ? 'enfant' : (vx && vx.resterEnLigne) || (sc && sc.resterEnLigne) || null;
-      if (raison) dossier.resterEnLigne = raison;
-    }
     this.state.dossiers.push(dossier);
     this.journal(dossier, 'Création du dossier');
     const v = scenarios.trouverVariante(sc, appel.varianteId);
@@ -3984,7 +3990,7 @@ class GameEngine extends EventEmitter {
   mettreEnFile(operateurId, vehiculeId, dossierId) {
     const v = this.trouverVehicule(vehiculeId);
     const appel = this.appelActif(operateurId);
-    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId));
+    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId) || this.operateur(operateurId).dossierOuvertId);
     if (!v || v.type !== 'ASSU' || !dossier || dossier.statut === STATUT_DOSSIER.TERMINE) return;
     if (v.dossierId === dossier.id) return;
     if (!dossier.localisation) {
@@ -4198,7 +4204,7 @@ class GameEngine extends EventEmitter {
   /** Localise le dossier sur la position de géolocalisation (approximative ou précise). */
   localiserGeoloc(operateurId, dossierId) {
     const appel = this.appelActif(operateurId);
-    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId));
+    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId) || this.operateur(operateurId).dossierOuvertId);
     const g = dossier && dossier.geoloc;
     if (!g) return;
     const commune = geo.COMMUNES.slice().sort((a, b) => geo.distanceKm(a, g) - geo.distanceKm(b, g))[0];
@@ -4389,7 +4395,7 @@ class GameEngine extends EventEmitter {
   /** Dossier visé par une action : celui donné, sinon celui de l'appel en cours. */
   dossierCible(operateurId, dossierId) {
     const appel = this.appelActif(operateurId);
-    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId));
+    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId) || this.operateur(operateurId).dossierOuvertId);
     return dossier && dossier.statut !== STATUT_DOSSIER.TERMINE ? dossier : null;
   }
 

@@ -289,7 +289,6 @@ module.exports = [
         bilan: 'Nourrisson de 3 mois retrouvé en arrêt cardio-respiratoire dans son lit, en position ventrale, couché il y a 40 minutes. Réanimation cardio-pulmonaire guidée au téléphone par l\'ARM, parents gardés en ligne jusqu\'à l\'arrivée du SMUR pédiatrique.',
         flash: 'Arrêt cardiaque d\'un nourrisson de 3 mois, massage par les parents. Demande SMUR pédiatrique.',
         reflexe: true,
-        resterEnLigne: 'nourrisson',
         r: {
           nom_appelant: 'Julie Mercier.', qualite: 'Je suis sa maman.', sexe: 'C\'est un garçon.', nom_patient: 'Noah Mercier.',
           antecedents: 'Rien, il est né à terme, il allait bien.', traitement: 'Rien.', entourage: 'Mon conjoint est là, il crie.',
@@ -306,7 +305,6 @@ module.exports = [
         bilan: 'Nourrisson de 4 mois retrouvé décédé au réveil des parents, froid, rigide, lividités : mort inattendue du nourrisson, décès de plusieurs heures. Pas de réanimation. Parents gardés en ligne et soutenus jusqu\'à l\'arrivée du SMUR pédiatrique ; police prévenue (procédure de mort inattendue), transport du corps vers le centre de référence.',
         prevenir: ['FDO'],
         reflexe: true,
-        resterEnLigne: 'nourrisson',
         r: {
           nom_appelant: 'Julie Mercier.', qualite: 'Je suis sa maman.', sexe: 'C\'est un garçon.', nom_patient: 'Noah Mercier.',
           antecedents: 'Rien, il est né à terme, il allait bien.', traitement: 'Rien.', entourage: 'Mon conjoint est là, il crie.',
@@ -376,7 +374,6 @@ module.exports = [
         pitch: 'Allô… bonjour… je… je suis tombée dans l\'escalier… j\'ai mal au bras… (une voix d\'homme au loin : « Dépêche-toi ! »)',
         bilan: 'Femme de 36 ans, contusions multiples et suspicion de fracture de l\'avant-bras gauche, récit de chute incohérent avec les lésions, conjoint présent et menaçant : violences conjugales probables. Questions fermées, police prévenue discrètement, VSAV, transport aux urgences (unité médico-judiciaire proposée).',
         prevenir: ['FDO'],
-        resterEnLigne: 'danger',
         r: {
           quoi: 'Je suis tombée… dans l\'escalier… (un silence) …oui, c\'est ça, l\'escalier.', chute: 'Oui… enfin… oui.',
           douleur: 'Oui, le bras, et les côtes.', douleur_ou: 'Le bras gauche… et les côtes.', deformation: 'Le bras est bizarre, oui.',
@@ -759,7 +756,6 @@ module.exports = [
     appelant: { nom: '… (un souffle) …', qualite: '… c\'est… pour moi…', seul: true },
     patient: { sexe: 'F', age: '… vingt-deux…', nom: '… (un souffle) …' },
     lieu: { type: 'appartement' },
-    resterEnLigne: 'detresse',
     reponses: {
       adresse: '… {adresse}… (la voix faiblit)', commune: '… {commune}…',
       allergies: '… non…', danger: '… non…', entourage: '… non… seule…',

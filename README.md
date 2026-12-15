@@ -331,13 +331,14 @@ votre **fonction** :
   d'astreinte, médecin coordonnateur, chariot d'urgence, défibrillateur,
   PAI des élèves. Elle s'ouvre depuis la ligne du lieu et apparaît dans le
   dossier.
-- **Rester en ligne** : un enfant qui appelle, les parents d'un nourrisson
-  en arrêt, une victime de violences ou un appelant en grande détresse ne
-  doivent jamais être mis en attente, ni laissés seuls avant l'arrivée des
-  secours. Le logiciel le signale. Si un enfant appelle et que la priorité
-  est P2 ou P3, un rappel « P1 obligatoire » s'affiche. Si un appel grave
-  est classé sans secours, une alerte « urgence sous-estimée ? »
-  s'affiche.
+- **Le dossier reste à l'écran après le raccroché**, que ce soit vous ou
+  l'appelant qui raccroche. On peut encore engager des moyens, prévenir
+  les partenaires, compléter le dossier. Le bouton **Fermer dossier**, à
+  côté de « Raccrocher », remet la prise d'appel à blanc. Tant qu'il n'est
+  pas fermé, « Appel suivant » est bloqué (« Fermez le dossier actuel
+  avant de prendre un autre appel. »). Si l'appel est classé P0 ou P1 et
+  qu'aucun moyen n'a été engagé, une confirmation est demandée avant la
+  fermeture.
 - **Navire en mer** : au-delà de la bande des 300 m, nouvelle consigne
   « Transférer au CROSS (196) ». Attention aux pièges : un bateau à quai
   ou un kitesurfeur sur la plage se gèrent comme des appels normaux.
