@@ -402,7 +402,159 @@ const QUESTIONS_FERMEES = new Set([
   'stylo_adrenaline', 'protection',
 ]);
 
+
+// Les mêmes questions quand c'est la victime elle-même qui appelle : on
+// s'adresse directement à elle (« Avez-vous mal ? » et non « A-t-elle mal ? »).
+const QUESTIONS_VOUS = {
+  conscient: 'Vous m\'entendez bien ? Vous arrivez à me parler normalement ?',
+  respire: 'Vous arrivez à respirer ?',
+  saigne_abondamment: 'Est-ce que vous saignez beaucoup ?',
+  sexe: 'Vous êtes un homme ou une femme ?',
+  age: 'Quel âge avez-vous ?',
+  activite: 'Que faisiez-vous quand c\'est arrivé ?',
+  yeux: 'Vous arrivez à garder les yeux ouverts ?',
+  parole: 'Vous arrivez à parler normalement, à trouver vos mots ?',
+  oriente: 'Vous savez où vous êtes, quel jour on est ?',
+  bouge: 'Vous arrivez à bouger les bras et les jambes, des deux côtés ?',
+  visage: 'Est-ce que votre visage vous semble déformé, la bouche de travers ?',
+  pc: 'Avez-vous perdu connaissance, même quelques secondes ?',
+  convulsions: 'Est-ce que vous avez eu des convulsions, des mouvements que vous ne contrôliez pas ?',
+  respire_normal: 'Vous respirez normalement, ou avec difficulté ?',
+  phrases: 'Vous arrivez à finir vos phrases sans reprendre votre souffle ?',
+  bruit: 'Est-ce que ça siffle quand vous respirez ?',
+  frequence: 'Vous avez l\'impression de respirer vite ?',
+  position: 'Vous êtes dans quelle position ? Assis, allongé ?',
+  toux: 'Vous toussez ? Vous crachez quelque chose ?',
+  levres_bleues: 'Est-ce que vos lèvres ou vos ongles sont bleus ?',
+  ventoline: 'Avez-vous un traitement de crise, de la Ventoline ? En avez-vous pris ?',
+  oxygene: 'Êtes-vous sous oxygène à la maison ?',
+  crachats: 'Vous crachez quelque chose ? De quelle couleur ? Du sang ?',
+  assis_respirer: 'Êtes-vous obligé de rester assis pour respirer, ou pouvez-vous vous allonger ?',
+  couleur: 'Vous vous voyez pâle ? De quelle couleur sont vos lèvres ?',
+  sueurs: 'Est-ce que vous transpirez, vous avez des sueurs ?',
+  froid: 'Avez-vous les mains froides ?',
+  palpitations: 'Sentez-vous votre cœur battre vite ou de façon irrégulière ?',
+  jambes: 'Avez-vous les jambes gonflées ou douloureuses ?',
+  douleur: 'Avez-vous mal quelque part ?',
+  douleur_ou: 'Où avez-vous mal, exactement ?',
+  douleur_type: 'Ça vous fait quel genre de douleur ? Ça serre, ça brûle, ça pique ?',
+  irradiation: 'Est-ce que la douleur va dans le bras, la mâchoire ou le dos ?',
+  intensite: 'Sur une échelle de 0 à 10, vous avez mal à combien ?',
+  respiration_douleur: 'Est-ce que ça fait plus mal quand vous respirez ou que vous bougez ?',
+  ventre: 'Avez-vous mal au ventre ?',
+  chute: 'Est-ce que vous êtes tombé ?',
+  hauteur: 'De quelle hauteur êtes-vous tombé ?',
+  tete: 'Vous êtes-vous cogné la tête ?',
+  deformation: 'Est-ce qu\'un de vos membres vous semble déformé ?',
+  se_lever: 'Pouvez-vous vous relever, marcher ?',
+  nuque: 'Avez-vous mal au cou ou au dos ?',
+  plaie: 'Avez-vous une plaie ? Grande, profonde, on voit l\'os ?',
+  objet_plante: 'Y a-t-il quelque chose de planté dans la plaie ? Surtout, ne le retirez pas.',
+  membre_froid: 'Le bras ou la jambe blessé est-il froid, blanc ou insensible ?',
+  ou_saigne: 'Où est-ce que vous saignez ?',
+  vomit_sang: 'Avez-vous vomi du sang ?',
+  antecedents: 'Avez-vous des problèmes de santé connus ?',
+  cardiaque: 'Avez-vous des problèmes de cœur ?',
+  traitement: 'Prenez-vous des médicaments ? Lesquels ?',
+  anticoagulants: 'Prenez-vous un traitement pour fluidifier le sang ?',
+  diabete: 'Êtes-vous diabétique ?',
+  allergies: 'Avez-vous des allergies connues ?',
+  operation: 'Avez-vous été opéré ou hospitalisé récemment ?',
+  tabac: 'Est-ce que vous fumez ?',
+  alcool: 'Avez-vous bu de l\'alcool ou pris quelque chose ?',
+  enceinte: 'Pourriez-vous être enceinte ?',
+  qualite: 'C\'est bien vous qui êtes malade ?',
+  nom_patient: 'Quel est votre nom et votre prénom ?',
+  naissance: 'Quelle est votre date de naissance ?',
+  medecin: 'Qui est votre médecin traitant ?',
+  aupres: 'Vous êtes seul ?',
+  ouvrir: 'Pourrez-vous ouvrir aux secours, ou quelqu\'un pourra-t-il le faire ?',
+  vit_seul: 'Vivez-vous seul ? Êtes-vous autonome d\'habitude ?',
+  douleur_effort: 'La douleur est-elle venue pendant un effort ?',
+  douleur_position: 'La douleur change-t-elle quand vous bougez, appuyez dessus ou respirez fort ?',
+  trinitrine: 'Avez-vous un spray sous la langue, de la trinitrine ? L\'avez-vous pris ?',
+  vu_normal: 'À quelle heure vous sentiez-vous encore parfaitement bien ?',
+  sourire: 'Vous pouvez sourire ? Vous sentez votre bouche bien symétrique ?',
+  bras_leves: 'Levez les deux bras devant vous : est-ce qu\'un bras retombe ?',
+  phrase_test: 'Répétez après moi : « il fait beau aujourd\'hui ».',
+  cephalee: 'Avez-vous mal à la tête ? Est-ce venu d\'un coup, comme un coup de tonnerre ?',
+  vision: 'Voyez-vous normalement ? Double, flou, d\'un seul œil ?',
+  vertiges: 'Avez-vous des vertiges, la tête qui tourne ?',
+  malaise_debout: 'Est-ce que ça vous prend quand vous vous levez ou restez debout ?',
+  nausees: 'Avez-vous des nausées, envie de vomir ?',
+  ventre_dur: 'Votre ventre est-il dur quand vous appuyez dessus, ou souple ?',
+  dernier_repas: 'Quand avez-vous mangé pour la dernière fois ?',
+  brulures_urines: 'Avez-vous des brûlures en urinant, ou du sang dans les urines ?',
+  terme: 'Vous êtes enceinte de combien de semaines, ou de mois ?',
+  contractions: 'Avez-vous des contractions ? Toutes les combien de minutes ?',
+  poche: 'Avez-vous perdu les eaux ? Le liquide était-il clair ?',
+  pousser: 'Avez-vous envie de pousser ?',
+  parite: 'Combien d\'enfants avez-vous déjà eus ? Les accouchements ont-ils été rapides ?',
+  suivi_grossesse: 'Où êtes-vous suivie pour la grossesse ? Y a-t-il des problèmes connus ?',
+  saignement_vaginal: 'Avez-vous un saignement vaginal ? Beaucoup ?',
+  bebe_bouge: 'Sentez-vous le bébé bouger comme d\'habitude ?',
+  produit: 'Qu\'avez-vous pris ou avalé exactement ?',
+  quantite_prise: 'Quelle quantité, combien de comprimés ?',
+  heure_prise: 'À quelle heure l\'avez-vous pris ?',
+  boites: 'Gardez les boîtes et les emballages pour les secours. Lesquels avez-vous ?',
+  vomissements: 'Avez-vous vomi ? Combien de fois ?',
+  volontaire: 'Est-ce que vous l\'avez fait volontairement, pour vous faire du mal ?',
+  lettre: 'Avez-vous laissé une lettre, un message à quelqu\'un ?',
+  alcool_associe: 'Avez-vous bu de l\'alcool en plus ?',
+  protection: 'Portiez-vous un casque, une ceinture de sécurité ?',
+  incarcere: 'Êtes-vous coincé, pouvez-vous sortir ?',
+  ejecte: 'Avez-vous été éjecté du véhicule ou projeté au loin ?',
+  idees_noires: 'Avez-vous des idées de mort, envie de vous faire du mal ?',
+  arme: 'Avez-vous une arme, un objet dangereux près de vous ?',
+  suivi_psy: 'Êtes-vous suivi par un psychiatre ? Avez-vous un traitement ?',
+  drogue: 'Avez-vous pris de la drogue, du cannabis, autre chose ?',
+  fievre: 'Avez-vous de la fièvre, des frissons ?',
+  voyage: 'Avez-vous voyagé récemment à l\'étranger ?',
+  stylo_adrenaline: 'Avez-vous un stylo d\'adrénaline, Anapen ou Epipen ?',
+  selles: 'Avez-vous eu des selles noires, du sang, de la diarrhée ?',
+  gonflement: 'Vos lèvres, votre langue ou votre visage gonflent-ils ? Votre voix change-t-elle ?',
+  plaques: 'Avez-vous des plaques rouges, des boutons qui démangent ?',
+  piqure: 'Avez-vous été piqué ou mordu par un animal, un insecte ?',
+};
+
+/** Conjugue à « vous » un verbe inversé (« a-t-il » → « avez-vous »). */
+function verbeVous(v) {
+  const l = v.toLowerCase();
+  const irr = { pleure: 'pleurez', crache: 'crachez', respire: 'respirez', mange: 'mangez', a: 'avez', est: 'êtes', peut: 'pouvez', sait: 'savez', prend: 'prenez', boit: 'buvez', fait: 'faites', dit: 'dites', va: 'allez', doit: 'devez', voit: 'voyez', sent: 'sentez' };
+  let r = irr[l] || (/ait$/.test(l) ? l.replace(/ait$/, 'iez') : null);
+  if (!r) return null;
+  return v[0] === v[0].toUpperCase() ? r[0].toUpperCase() + r.slice(1) : r;
+}
+
+/**
+ * Tourne une question écrite pour un témoin (« A-t-il pris quelque chose ? »)
+ * vers la victime qui appelle elle-même (« Avez-vous pris quelque chose ? »).
+ * Seules les inversions en début de phrase ou après un mot interrogatif
+ * sont tournées : « Y a-t-il », « Le choc a-t-il » restent tels quels.
+ */
+function versVous(texte) {
+  return String(texte)
+    .replace(/(^|[.?!:]\s+|\b(?:[Qq]uantité|[Qq]uand|[Oo]ù|[Cc]omment|[Cc]ombien|[Pp]ourquoi|quoi|heure|mètres|[Dd]epuis quand)\s+)([A-Za-zÀ-ÿ]+?)(?:-t)?-(il|elle)\b/g, (m, avant, verbe) => {
+      const vous = verbeVous(verbe);
+      return vous ? `${avant}${vous}-vous` : m;
+    })
+    .replace(/\bEst-ce qu'(il|elle) /g, 'Est-ce que vous ').replace(/\best-ce qu'(il|elle) /g, 'est-ce que vous ')
+    .replace(/s'est-(il|elle) /g, 'vous êtes-vous ').replace(/\bl'a (brûlé|mordu|piqué)/g, 'vous a $1')
+    .replace(/\bSon vaccin\b/g, 'Votre vaccin').replace(/\bde sa main\b/g, 'de votre main')
+    .replace(/Avez-vous trouvé un mot, une lettre \?/g, 'Avez-vous laissé un mot, une lettre ?');
+}
+
+/** Texte de la question, dit à la victime elle-même si c'est elle qui appelle. */
+function texteQuestion(question, victime, feminin = false) {
+  if (!victime) return question.texte;
+  const t = QUESTIONS_VOUS[question.id] || (String(question.id).startsWith('p:') ? versVous(question.texte) : question.texte);
+  return feminin ? t.replace(/\b(tombé|cogné|assis|opéré|seul|piqué|mordu|éjecté|coincé|suivi|blessé|obligé|allongé|hospitalisé)(?![a-zé])/g, '$1e') : t;
+}
+
 module.exports = {
+  QUESTIONS_VOUS,
+  versVous,
+  texteQuestion,
   PRIORITES,
   QUESTIONS_FERMEES,
   OUI_NON,

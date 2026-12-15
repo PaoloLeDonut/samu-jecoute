@@ -52,7 +52,7 @@ for (const s of SCENARIOS) {
 }
 const { QUESTIONS, CONSIGNES } = require('../catalog');
 const DEFAUTS = new Map(QUESTIONS.filter((q) => q.defaut).map((q) => [q.id, q.defaut]));
-const { COUCHE, profil, corriger, sans, classerRespiration } = require('./coherence');
+const { COUCHE, profil, corriger, sans, classerRespiration, estFemme } = require('./coherence');
 const parole = require('./parole');
 
 // Réponses ciblées selon le motif réel de chaque variante (reponses-motif.js),
@@ -113,13 +113,33 @@ const PART_ACR = { jour: 0.05, nuit: 0.045 };
  * appels de nuit sortent plus souvent. `partAcr` (0 à 1) : part
  * d'arrêts cardiaques visée parmi les appels.
  */
+// Fréquence relative d'une variante selon sa priorité : les urgences
+// vitales sont rares (environ un SMUR pour dix appels, arrêts compris).
+const POIDS_PRIORITE = { P0: 0.1, P1: 0.14, P2: 1, P3: 1.15 };
+const poidsVariante = (v) => POIDS_PRIORITE[v.attendu.priorite] ?? 1;
+/** Poids d'un scénario : son moment (jour, nuit) × la fréquence moyenne de ses variantes. */
+function poidsTirage(s, nuit) {
+  const p = poidsScenario(s, nuit);
+  if (!p || !s.variantes.length) return 0;
+  return p * (s.variantes.reduce((t, v) => t + poidsVariante(v), 0) / s.variantes.length);
+}
+function tirerVariante(scenario, random) {
+  const total = scenario.variantes.reduce((t, v) => t + poidsVariante(v), 0);
+  let r = random() * total;
+  return scenario.variantes.find((v) => (r -= poidsVariante(v)) < 0) || scenario.variantes[scenario.variantes.length - 1];
+}
+
 function tirerScenario(random = Math.random, recents = [], { nuit = false, partAcr = null } = {}) {
   const cible = Math.max(0, Math.min(1, partAcr ?? (nuit ? PART_ACR.nuit : PART_ACR.jour)));
-  const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsScenario(s, nuit) > 0);
+  const candidats = SCENARIOS.filter((s) => !recents.includes(s.id) && poidsTirage(s, nuit) > 0);
   const liste = candidats.length ? candidats : SCENARIOS.filter((s) => !s.rare);
-  const total = liste.reduce((t, s) => t + poidsScenario(s, nuit), 0);
+  const total = liste.reduce((t, s) => t + poidsTirage(s, nuit), 0);
   // Part d'ACR que donnerait le tirage normal.
-  const naturelle = total ? liste.reduce((t, s) => t + poidsScenario(s, nuit) * (s.variantes.filter(estAcr).length / s.variantes.length), 0) / total : 0;
+  const partAcrScenario = (s) => {
+    const tv = s.variantes.reduce((t, v) => t + poidsVariante(v), 0);
+    return tv ? s.variantes.filter(estAcr).reduce((t, v) => t + poidsVariante(v), 0) / tv : 0;
+  };
+  const naturelle = total ? liste.reduce((t, s) => t + poidsTirage(s, nuit) * partAcrScenario(s), 0) / total : 0;
   // Pas assez d'ACR : on en ajoute ; trop : on en écarte une partie.
   if (cible > naturelle && random() >= 1 - (cible - naturelle) / (1 - naturelle)) {
     const acr = liste.flatMap((scenario) => scenario.variantes.filter(estAcr).map((variante) => ({ scenario, variante })));
@@ -129,15 +149,15 @@ function tirerScenario(random = Math.random, recents = [], { nuit = false, partA
   let tirage = null;
   for (let essai = 0; essai < 30; essai++) {
     let r = random() * total;
-    const scenario = liste.find((s) => (r -= poidsScenario(s, nuit)) < 0) || liste[liste.length - 1];
-    const variante = scenario.variantes[Math.floor(random() * scenario.variantes.length)];
+    const scenario = liste.find((s) => (r -= poidsTirage(s, nuit)) < 0) || liste[liste.length - 1];
+    const variante = tirerVariante(scenario, random);
     tirage = { scenario, variante };
     if (!estAcr(variante) || garder >= 1 || random() < garder) return tirage;
   }
   return tirage;
 }
 
-const PRECISIONS = require('./precisions');
+const PRECISIONS = { ...require('./precisions'), ...require('./precisions-2') };
 /**
  * Questions de « situation précise » de l'appel : celles du scénario, puis
  * celles de la variante (qui peuvent changer une réponse).
@@ -233,9 +253,9 @@ function appelantEstVictime(s, v) {
 
 /** Sexe de la victime ('H' ou 'F') : la variante peut changer celui du scénario. */
 function sexeVictime(s, v) {
-  const t = sans((v && v.reponses.sexe) || s.reponses.sexe || '');
+  const t = (v && v.reponses.sexe) || s.reponses.sexe || '';
   if (!t) return s.sexe || 'H';
-  return /femme|fille|dame|\belle\b|mere|maman|mamie|\bamie\b|copine|soeur|compagne|epouse|tante|cousine|niece/.test(t) ? 'F' : 'H';
+  return estFemme(t, s.sexe) ? 'F' : 'H';
 }
 
 const PROFILS = new Map();
@@ -244,7 +264,7 @@ function profilVictime(s, v, etat) {
   const cle = `${s.id}/${v ? v.id : ''}/${etat || ''}`;
   if (!PROFILS.has(cle)) {
     const e = etatClinique(s.id, v && v.id, etat);
-    PROFILS.set(cle, profil((q) => reponseBrute(s, v, e, q), v));
+    PROFILS.set(cle, profil((q) => reponseBrute(s, v, e, q), v, s.sexe));
   }
   return PROFILS.get(cle);
 }
@@ -376,6 +396,20 @@ function deduire(s, v, e, questionId, brute, p) {
     return `Oui, ${p.g.il} est diabétique.`;
   }
   if (questionId === 'anticoagulants' && MOTS_ANTICOAG.test(connus)) return `Oui. ${trt.texte}`;
+  // Le bilan des secours dit ce que la réponse générique ignore (chute, diabète).
+  const bilanTexte = String(e.bilan || (v && v.bilan) || '');
+  const fem = p.g.il === 'elle';
+  if (questionId === 'chute' && /\b(chute|tomb[ée]e?s?)\b/i.test(bilanTexte)
+    && !/(sans|pas de|ni) chute|chute (de tension|de pression|d'(un )?arbre|de pierres|de neige)|arbre tombé|pas tomb/i.test(bilanTexte)) {
+    return `Oui, ${p.g.il} est tombé${fem ? 'e' : ''}.`;
+  }
+  const diabBilan = /diabétique|diabète/i.test(bilanTexte) && !/non diabétique|pas diabétique/i.test(bilanTexte);
+  const diab = R('diabete');
+  const diabOui = diab.couche <= COUCHE.SCENARIO && /^oui/i.test(sans(diab.texte));
+  if (questionId === 'diabete' && diabBilan) return `Oui, ${p.g.il} est diabétique.`;
+  if (questionId === 'antecedents' && (diabBilan || diabOui) && /rien|aucun|^non|pas de/i.test(sans(brute.texte))) {
+    return `${p.g.Il} est diabétique${diabOui ? `, ${diab.texte.replace(/^oui,?\s*/i, '').replace(/[.!]+$/, '')}` : ''}.`;
+  }
   if (questionId === 'naissance') {
     // Âge donné par la variante, date de naissance par le scénario : on ajuste l'année.
     const age = R('age');

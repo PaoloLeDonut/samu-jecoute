@@ -518,7 +518,7 @@ module.exports = [
       }),
       v('sourde', 'Personne sourde', 'DIV01', 'P2', {
         pitch: "(une voix forte et difficile à comprendre) Je suis sourde ! Mon mari… tombé ! Écrivez SMS !",
-        bilan: "Femme sourde, communication difficile, mari de 72 ans tombé, conscient, douleur de hanche. Bascule vers le 114 (SMS/visio), VSAV engagé.",
+        bilan: "Homme de 72 ans tombé à domicile, conscient, douleur de hanche, appel passé par son épouse sourde (communication difficile). Bascule vers le 114 (SMS/visio), VSAV engagé.",
         r: {
           quoi: '(voix forte) Mon mari… tombé ! Il a mal… la hanche ! Je n\'entends pas, je suis sourde !',
           qualite: '(voix forte) Sa femme ! Sourde !', sexe: '(voix forte) Mon mari !', age: '(voix forte) 72 !',

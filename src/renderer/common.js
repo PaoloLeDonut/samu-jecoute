@@ -100,6 +100,8 @@ const REGLAGES_DEFAUT = {
   volumeVoix: 100,
   volumeAmbiance: 40, // fond sonore de la salle de régulation
   bugs: true, // petits « bugs » du vieux progiciel (bouton qui colle, erreur de clé…)
+  micro: '', // micro de la dictée ('' = micro par défaut de Windows)
+  masquerIp: false, // ne pas afficher l'adresse IP dans la barre du haut (stream, capture d'écran)
 };
 function lireReglages() {
   try {
@@ -191,8 +193,9 @@ function majBarreTitre(etat) {
   const fonction = op.fonction === 'MR' ? 'Médecin régulateur' : 'ARM';
   const connectes = Object.values(etat.operateurs).filter((o) => o.connecte);
   let mode = '';
-  if (INFOS && INFOS.mode === 'heberger') mode = ` — Hôte de la partie (${(INFOS.adresses || []).map((a) => `${a}:${INFOS.port}`).join(', ')})`;
-  else if (INFOS && INFOS.mode === 'rejoindre') mode = ` — En réseau (${INFOS.adresse})`;
+  const ip = !REGLAGES.masquerIp;
+  if (INFOS && INFOS.mode === 'heberger') mode = ` — Hôte de la partie${ip ? ` (${(INFOS.adresses || []).map((a) => `${a}:${INFOS.port}`).join(', ')})` : ''}`;
+  else if (INFOS && INFOS.mode === 'rejoindre') mode = ` — En réseau${ip ? ` (${INFOS.adresse})` : ''}`;
   const texte = `${(op.nom || '').toUpperCase()} ${op.prenom || ''} - ${fonction}${mode}`;
   const nb = (f) => connectes.filter((o) => o.fonction === f).length;
   const textes = {
@@ -497,10 +500,13 @@ function htmlBilans(dossiers, etat, { avecDossier = false, tous = false, resume 
   const blocs = [];
   for (const d of dossiers) {
     if (d.novi && (tous || !d.novi.termineA)) {
+      const restantes = d.novi.victimes.filter((x) => x.connueA && x.statut === 'sur_place').length;
       blocs.push(resume ? `<div class="bilan bilan-resume novi" data-dossier="${d.id}" title="Ouvrir le dossier">
         <div class="entete-bilan"><span>PLAN NOVI en cours — ${d.novi.victimes.length} victime(s)</span>
         <a class="lien-dossier" data-dossier="${d.id}">Voir le dossier ${echapper(d.numero)}</a></div></div>`
-        : htmlNovi(d, etat, avecDossier));
+        : compact ? `<div class="bilan bilan-resume novi"><div class="entete-bilan"><span>PLAN NOVI en cours — ${restantes} victime(s) à prendre en charge :
+          triez-les et évacuez-les dans l'onglet <b>TRIAGE</b> du dossier.</span></div></div>`
+          : htmlNovi(d, etat, avecDossier));
     }
     if (d.effecteur && ['en_route', 'sur_place'].includes(d.effecteur.statut)) {
       const e = d.effecteur;
@@ -748,8 +754,9 @@ function gererClicBilan(b) {
     });
     return true;
   }
-  if (b.dataset.evacuer) {
+  if (b.dataset.evacuer && !b.dataset.dossierNovi) {
     const bloc = b.closest('[data-orientation]');
+    if (!bloc) return true;
     const choix = bloc.querySelector('select[data-evacuation]');
     if (!choix || !choix.value) return true;
     window.samu.dispatch({
@@ -763,13 +770,18 @@ function gererClicBilan(b) {
     });
     return true;
   }
-  if (b.dataset.laisser) {
+  if (b.dataset.laisser && !b.dataset.dossierNovi) {
     window.samu.dispatch({ type: 'ORIENTER', dossierId: b.dataset.laisser, victimeId: b.dataset.victime || null, hopitalId: null });
     return true;
   }
   if (b.dataset.appelerService) {
     const bloc = b.closest('[data-orientation]');
-    window.samu.dispatch({ type: 'APPELER_SERVICE', dossierId: b.dataset.appelerService, hopitalId: bloc.querySelector('select').value });
+    window.samu.dispatch({
+      type: 'APPELER_SERVICE',
+      dossierId: b.dataset.appelerService,
+      hopitalId: bloc.querySelector('select[data-hopital]').value,
+      service: (bloc.querySelector('select[data-service]') || {}).value || null,
+    });
     return true;
   }
   if (b.dataset.avisChoix) {
@@ -802,7 +814,7 @@ function gererClicBilan(b) {
   }
   if (b.dataset.evacuer || b.dataset.laisserVictime) {
     const ligne = b.closest('[data-ligne-victime]');
-    const val = (k) => { const x = ligne && ligne.querySelector(`[data-champ="${k}"]`); return x ? x.value : ''; };
+    const val = (k) => { const x = ligne && ligne.querySelector(`[data-novi-champ="${k}"]`); return x ? x.value : ''; };
     window.samu.dispatch({
       type: 'EVACUER_VICTIME',
       dossierId: b.dataset.dossierNovi,
@@ -858,9 +870,9 @@ function htmlNovi(d, etat, avecDossier) {
       data-trier="${c}" data-victime="${x.id}" data-dossier-novi="${d.id}" title="${TITRES_TRI[c]}" ${x.statut === 'sur_place' ? '' : 'disabled'}>${LIBELLES_TRI[c]}</button>`).join('');
     let action;
     if (x.statut === 'sur_place') {
-      action = `<select data-champ="vehicule" data-garder="${d.id}-${x.id}-v" ${optTransport ? '' : 'disabled'}>${optTransport || '<option value="">aucun moyen de transport sur place</option>'}</select>
-        <select data-champ="accompagnant" data-garder="${d.id}-${x.id}-a">${optAcc}</select>
-        <select data-champ="hopital" data-garder="${d.id}-${x.id}-h">${optHop}</select>
+      action = `<select data-novi-champ="vehicule" data-garder="${d.id}-${x.id}-v" ${optTransport ? '' : 'disabled'}>${optTransport || '<option value="">aucun moyen de transport sur place</option>'}</select>
+        <select data-novi-champ="accompagnant" data-garder="${d.id}-${x.id}-a">${optAcc}</select>
+        <select data-novi-champ="hopital" data-garder="${d.id}-${x.id}-h">${optHop}</select>
         <button type="button" class="btn btn-petit" data-evacuer="1" data-victime="${x.id}" data-dossier-novi="${d.id}" ${optTransport && x.tri ? '' : 'disabled'}>Évacuer</button>
         <button type="button" class="btn btn-petit" data-laisser-victime="1" data-victime="${x.id}" data-dossier-novi="${d.id}" ${x.tri ? '' : 'disabled'}
           title="Impliqué laissé sur place, ou décès constaté">${x.tri === 'DCD' ? 'Constater' : 'Laisser'}</button>`;
@@ -1319,6 +1331,9 @@ function initReglages() {
     <label class="case-reglage"><input type="checkbox" data-reglage-case="voix"> Voix des appelants (synthèse vocale)</label>
     ${curseur('volumeVoix', 'Volume des voix')}
     <label class="case-reglage"><input type="checkbox" data-reglage-case="bugs"> Petits bugs du logiciel (réalisme)</label>
+    <label class="case-reglage"><input type="checkbox" data-reglage-case="masquerIp"> Masquer l'adresse IP en haut</label>
+    <label>Micro de la dictée vocale
+      <select data-reglage-micro><option value="">Micro par défaut (Windows)</option></select></label>
     <button type="button" class="btn btn-petit" data-essai>Essayer le son des touches</button>
     <div class="fonction-reglage"><span data-fonction-actuelle>Fonction : —</span>
       <button type="button" class="btn btn-petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>`;
@@ -1330,11 +1345,36 @@ function initReglages() {
       panneau.querySelector(`[data-sortie="${cle}"]`).textContent = `${REGLAGES[cle]} %`;
     }
     for (const c of panneau.querySelectorAll('[data-reglage-case]')) c.checked = !!REGLAGES[c.dataset.reglageCase];
+    const choix = panneau.querySelector('[data-reglage-micro]');
+    if (document.activeElement !== choix) choix.value = [...choix.options].some((o) => o.value === REGLAGES.micro) ? REGLAGES.micro : '';
   };
+  // Micros branchés sur le PC (les noms ne sont donnés qu'une fois l'accès au micro permis).
+  const listerMicros = async () => {
+    const choix = panneau.querySelector('[data-reglage-micro]');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    let micros = [];
+    try {
+      micros = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+      if (micros.length && !micros.some((d) => d.label)) {
+        const f = await navigator.mediaDevices.getUserMedia({ audio: true });
+        f.getTracks().forEach((t) => t.stop());
+        micros = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+      }
+    } catch { /* micro refusé : seul le micro par défaut reste proposé */ }
+    const options = [['', 'Micro par défaut (Windows)'],
+      ...micros.filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')
+        .map((d, i) => [d.deviceId, d.label || `Micro ${i + 1}`])];
+    // Micro choisi mais débranché : il reste affiché pour qu'on le voie.
+    if (REGLAGES.micro && !options.some(([id]) => id === REGLAGES.micro)) options.push([REGLAGES.micro, 'Micro choisi (débranché)']);
+    choix.replaceChildren(...options.map(([id, nom]) => { const o = document.createElement('option'); o.value = id; o.textContent = nom; return o; }));
+    afficher();
+  };
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (!panneau.hidden) listerMicros(); });
   afficher();
   entree.addEventListener('click', () => {
     panneau.hidden = !panneau.hidden;
     afficher();
+    if (!panneau.hidden) listerMicros();
     const r = entree.getBoundingClientRect();
     panneau.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 282))}px`;
     panneau.style.top = `${r.bottom + 2}px`;
@@ -1342,6 +1382,8 @@ function initReglages() {
   panneau.addEventListener('change', (e) => {
     const cle = e.target.dataset && e.target.dataset.reglageCase;
     if (cle) ecrireReglages({ [cle]: !!e.target.checked });
+    if (e.target.matches('[data-reglage-micro]')) ecrireReglages({ micro: e.target.value });
+    if (cle === 'masquerIp' && typeof etat !== 'undefined' && etat) majBarreTitre(etat);
   });
   panneau.addEventListener('input', (e) => {
     const cle = e.target.dataset && e.target.dataset.reglage;

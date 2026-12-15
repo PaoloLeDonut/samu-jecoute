@@ -95,7 +95,7 @@ function reponsePerdu(trait, questionId, texte) {
     case 'adresse': return 'Je sais pas exactement… je suis pas d\'ici, je sais pas où on est !';
     case 'commune': return trait.connaitCommune ? 'Je crois qu\'on est vers {commune}… je suis pas sûr.' : 'Aucune idée, on roulait depuis un moment… on est perdus !';
     case 'reperes': return reperes(trait.lieu);
-    case 'panneau': return trait.lieu === 'nature' ? 'Il y a un petit panneau de randonnée… attendez… et le chemin descend vers « {rue} ».' : 'Attendez, je regarde… voilà, c\'est marqué « {rue} » sur la plaque.';
+    case 'panneau': return trait.lieu === 'nature' ? 'Il y a un petit panneau de randonnée… attendez… c\'est marqué « {commune} » avec une flèche, et le chemin descend.' : 'Attendez, je regarde… voilà, c\'est marqué « {rue} » sur la plaque.';
     case 'gps': return 'Attendez… sur le plan du téléphone… ça dit {adresse}, à {commune} !';
     case 'acces': return 'Je vous fais des signes, je suis au bord, avec mon téléphone allumé.';
     default: return texte;

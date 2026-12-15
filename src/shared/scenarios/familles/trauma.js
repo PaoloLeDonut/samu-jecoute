@@ -28,6 +28,7 @@ module.exports = [
         bilan: 'AVP VL seul contre arbre à 90 km/h, conducteur incarcéré, Glasgow 10, détresse respiratoire, déformation du bassin, TA 80/45. Désincarcération en cours. SMUR, trauma center.',
         flash: 'VL contre arbre, victime incarcérée, Glasgow 10, instable. SMUR.',
         r: {
+          respire: 'Il respire mal, vite, ça fait du bruit.',
           conscient: 'Il gémit, il ne répond pas vraiment.', se_lever: 'Il est coincé, la portière est écrasée.', ou_saigne: 'Il saigne de la tête.',
           nb_victimes: 'Deux : le conducteur coincé, et sa passagère qui est sortie toute seule.',
           entourage: 'Il y a sa passagère, elle est assise sur le talus, elle se tient la poitrine.',
@@ -299,7 +300,7 @@ module.exports = [
     appelant: { nom: 'Bailly, Pierre Bailly.', qualite: 'Je suis son ami.' },
     patient: { sexe: 'H', age: 'Il a 50 ans.', nom: 'Christophe Hubert.' },
     lieu: { type: 'nature', acces: 'Sur le sentier, à une heure de marche du parking.' },
-    reponses: { activite: 'On randonnait.', danger: 'Non, on est sur le chemin.' },
+    reponses: { activite: 'On randonnait.', danger: 'Non, on est sur le chemin.', lieu: 'En pleine nature, sur un sentier de randonnée.', adresse: 'Il n\'y a pas d\'adresse, on est sur un sentier au-dessus de {commune}.' },
     variantes: [
       v('cheville', 'Entorse de cheville', 'TRAU05', 'P2', {
         bilan: 'Homme de 50 ans, entorse de cheville sur sentier, impossibilité de marcher, à 1 h du parking. Évacuation par les pompiers, urgences.',
@@ -349,7 +350,7 @@ module.exports = [
         pitch: 'Il y a eu des coups de feu, quelqu\'un est blessé !',
         bilan: 'Homme de 22 ans, plaie thoracique par balle, détresse respiratoire, SpO2 85 %. SMUR, zone sécurisée par la police.',
         flash: 'Plaie par balle du thorax. SMUR, sécurisation police.',
-        r: { danger: 'Je ne sais pas si le tireur est parti !', ou_saigne: 'À la poitrine.', respire_normal: 'Il respire mal.' },
+        r: { respire: 'Il respire mal, il a du mal à reprendre son souffle !', danger: 'Je ne sais pas si le tireur est parti !', ou_saigne: 'À la poitrine.', respire_normal: 'Il respire mal.' },
       }),
       v('rixe-tc', 'Rixe avec traumatisme crânien', 'TRAU04', 'P1', {
         bilan: 'Homme de 22 ans, coup de bouteille à la tête lors d\'une rixe, perte de connaissance, Glasgow 12, alcoolisé. Scanner urgent.',

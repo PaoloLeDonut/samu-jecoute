@@ -114,12 +114,23 @@ function partieCitee(...textes) {
  * @param {(q: string) => {texte: string, couche: number}} brut réponse brute et sa couche
  * @param {object} v variante ({ attendu, bilan, titre })
  */
-function profil(brut, v) {
+const MOTS_FEMME = /femme|fille|dame|\belle\b|mere|maman|grand-mere|mamie|soeur|epouse|copine|patiente|\bamie\b|compagne|tante|cousine|niece|mariee|madame|cliente|residente/;
+const MOTS_HOMME = /homme|garcon|\bmari\b|pere|papa|papi|\bfils\b|frere|monsieur|\bil\b|oncle|neveu|\bami\b|copain|compagnon|epoux|\blui\b|bebe|patient\b|client\b|resident\b|marie\b/;
+
+/** Sexe de la victime d'après la réponse « sexe » (sinon celui du scénario). */
+function estFemme(texte, defaut = 'H') {
+  const t = sans(texte);
+  if (MOTS_FEMME.test(t)) return true;
+  if (MOTS_HOMME.test(t)) return false;
+  return defaut === 'F';
+}
+
+function profil(brut, v, sexeDefaut = 'H') {
   const code = String((v && v.attendu && v.attendu.motif) || '').split(' ')[0];
   const priorite = (v && v.attendu && v.attendu.priorite) || 'P2';
   const sexe = brut('sexe');
   const age = brut('age');
-  const f = /femme|fille|dame|\belle\b|mere|maman|grand-mere|mamie|soeur|epouse|copine|patiente|\bamie\b|compagne|tante|cousine|niece/.test(sans(sexe.texte));
+  const f = estFemme(sexe.texte, sexeDefaut);
   const bebe = /bebe|nourrisson|\bmois\b|semaines|nouveau-ne/.test(sans(`${age.texte} ${sexe.texte}`));
   const nAge = Number((/(\d+)\s*ans/.exec(sans(age.texte)) || [])[1]);
   const enfant = bebe || /enfant|petit garcon|petite fille|gamin|\bado\b|adolescent/.test(sans(age.texte)) || (nAge > 0 && nAge < 15);
@@ -300,5 +311,6 @@ function corriger(q, brute, p) {
 }
 
 module.exports = {
+  estFemme,
   COUCHE, profil, corriger, classerConscience, classerRespiration, estOui, estNon, neSaitPas, sansSang, sans,
 };

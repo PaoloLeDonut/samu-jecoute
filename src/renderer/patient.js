@@ -3,7 +3,7 @@
 // MR consulte), et la DÉCISION MÉDICALE (transport, renfort, laisser sur
 // place, appeler le service). Partagé par la fenêtre d'appel et la fenêtre
 // « dossier ».
-/* global window, document, REF, echapper, vecteurAttendu, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
+/* global window, document, REF, htmlNovi, echapper, vecteurAttendu, formatHeure, estMR, htmlBilans, majHTMLOrientation, texteBilanHTML, htmlEcg, htmlOrientation, htmlPlausible, majHTML,
    gererClicBilan, accueilSousFenetres, libelleStatutVehicule, delaiArriveeMs, STATUTS_ENGAGEABLES */
 
 // Fiche BILAN, par sections, dans l'ordre où le chef d'agrès dicte son bilan.
@@ -526,7 +526,7 @@ function brancherOngletPatient(conteneur, formulaire) {
   function maj(d, etat = window.__etatPatient) {
     if (!d) {
       dossierId = null;
-      if (formulaire) formulaire.majPatients([{ id: 'V1' }]);
+      if (formulaire) { formulaire.majPatients([{ id: 'V1' }]); if (formulaire.majTriage) formulaire.majTriage(null); }
       conteneur.querySelectorAll('.barre-patient').forEach((b) => majHTML(b, ''));
       return;
     }
@@ -535,6 +535,11 @@ function brancherOngletPatient(conteneur, formulaire) {
     if (formulaire) {
       formulaire.majPatients(victimes);
       formulaire.remplirPatients(d);
+      // Afflux de victimes : onglet Triage à la place des onglets Patient.
+      if (formulaire.majTriage) {
+        formulaire.majTriage(d.novi ? htmlNovi(d, etat, false) : null,
+          !!d.novi && d.novi.victimes.some((x) => x.connueA && x.statut === 'sur_place'));
+      }
     }
     // Pastille sur les onglets des patients qui ont un bilan à traiter.
     for (const x of victimes) {

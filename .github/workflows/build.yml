@@ -1,8 +1,11 @@
 name: Build Windows
 
+# - PR : tests et build, pour vérifier que ça compile (pas de .exe gardé).
+# - Tag v* : Release avec le .exe.
+# - Lancement à la main (onglet Actions, « Run workflow ») : .exe téléchargeable un jour.
+# Pas de build sur main : la PR fusionnée a déjà été vérifiée.
 on:
   push:
-    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -22,11 +25,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx electron-builder --win portable --x64 --publish never
-      - name: Fichier .exe téléchargeable (onglet Actions)
+      - name: Fichier .exe téléchargeable (onglet Actions, lancement à la main seulement)
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: SAMU-jecoute-windows
           path: dist/*.exe
+          # Pour essayer un build : effacé au bout d'un jour (les .exe des Releases restent).
+          retention-days: 1
       - name: Publier une Release (seulement pour un tag v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

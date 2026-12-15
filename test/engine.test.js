@@ -68,15 +68,24 @@ test('appel suivant : dialogue ARM puis pitch de l\'appelant, dossier créé', (
   assert.strictEqual(entrants(engine).length, 0);
 });
 
-test('pas de second appel tant qu\'un appel est en ligne', () => {
+test('décrocher un second appel met le premier en attente', () => {
   const { engine } = creer();
   engine.genererAppel();
   engine.genererAppel();
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
   const premier = engine.appelActif('local');
   engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  const second = engine.appelActif('local');
+  assert.notStrictEqual(second, premier);
+  assert.strictEqual(premier.statut, 'en_attente');
+  assert.strictEqual(entrants(engine).length, 0);
+  // Reprendre le premier met le second en attente à son tour.
+  engine.dispatch('local', { type: 'REPRENDRE_APPEL', appelId: premier.id });
   assert.strictEqual(engine.appelActif('local'), premier);
-  assert.strictEqual(entrants(engine).length, 1);
+  assert.strictEqual(second.statut, 'en_attente');
+  // Plus d'appel entrant : la ligne en cours n'est pas lâchée pour rien.
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  assert.strictEqual(engine.appelActif('local'), premier);
 });
 
 test('mise en attente, reprise puis raccrocher', () => {
@@ -731,6 +740,26 @@ test('orientation : l\'équipe SMUR peut faire retour base, le VSAV transporte',
   assert.strictEqual(vlm.statut, 'retour');
 });
 
+test('transport médicalisé : la VLM roule derrière le VSAV, à sa vitesse', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_200' });
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(400000);
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', smurTransporte: true });
+  const vsav = engine.trouverVehicule('VSAV_200');
+  const vlm = engine.trouverVehicule('VLM_LUNEL');
+  assert.strictEqual(vsav.statut, 'transport');
+  assert.strictEqual(vlm.statut, 'transport');
+  assert.strictEqual(vlm.mission.arriveeA, vsav.mission.arriveeA);
+  avancer(60000);
+  const p1 = engine.positionVehicule(vsav);
+  const p2 = engine.positionVehicule(vlm);
+  assert.ok(Math.abs(p1.lat - p2.lat) < 1e-9 && Math.abs(p1.lon - p2.lon) < 1e-9);
+});
+
 test('clôture automatique quand tous les moyens sont rentrés ou libérés', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const { dossier } = decrocher(engine);
@@ -1104,6 +1133,9 @@ test('plan NOVI : premier bilan chiffré, bilans des victimes un par un (plus gr
   assert.strictEqual(ordre[ordre.length - 1], 'DCD');
   const [v1] = connues();
   engine.dispatch('local', { type: 'TRIER_VICTIME', dossierId: dossier.id, victimeId: v1.id, categorie: v1.categorie });
+  // Évacuer sans hôpital : refusé, la victime n'est pas laissée sur place pour autant.
+  engine.dispatch('local', { type: 'EVACUER_VICTIME', dossierId: dossier.id, victimeId: v1.id, vehiculeId: vsav.id, hopitalId: '' });
+  assert.strictEqual(v1.statut, 'sur_place');
   engine.dispatch('local', { type: 'EVACUER_VICTIME', dossierId: dossier.id, victimeId: v1.id, vehiculeId: vsav.id, hopitalId: 'CHU_LAP' });
   assert.strictEqual(v1.statut, 'evacuee');
   assert.strictEqual(vsav.statut, 'transport');
@@ -1892,6 +1924,23 @@ test('relance : l\'appelant rappelle quand les secours tardent ; l\'ARM donne le
   assert.notStrictEqual(rappel.humeur, 'agace');
 });
 
+test('relance : l\'appelant raccroche quand les secours arrivent pendant le rappel', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, relances: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VSAV_228' });
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(dossier.relance.a - engine.now() + 1000);
+  const rappel = engine.state.appels.find((a) => a.relance);
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  avancer(2000);
+  assert.strictEqual(rappel.statut, 'prise_en_charge');
+  const vsav = engine.trouverVehicule('VSAV_228');
+  avancer(vsav.mission.arriveeA - engine.now() + 2000);
+  assert.strictEqual(rappel.statut, 'termine');
+  assert.ok(rappel.dialogue.some((l) => /secours sont arrivés/.test(l.texte)));
+});
+
 test('départ réflexe : le CODIS engage un VSAV sans appel au 15, le bilan arrive au CRRA', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const tirage = trouverTirage((s, v) => GameEngine.estDepartReflexe(s, v) && v.attendu.priorite === 'P2');
@@ -2407,22 +2456,22 @@ function jusquAuBilan(engine, avancer, dossier) {
   return v;
 }
 
-test('décision : hôpital puis service ; service spécialisé non appelé : il râle, refuse si le patient n\'en relève pas, réorientation', () => {
+test('décision : hôpital puis service ; orientation absurde refusée à l\'arrivée, réorientation', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12, accords: true });
   const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
   localiser(engine, dossier);
   const v = jusquAuBilan(engine, avancer, dossier);
   assert.strictEqual(v.statut, 'bilan');
   assert.strictEqual(dossier.plausibles.V1.service, 'USIC', 'orientation plausible : USIC');
-  // Réanimation choisie, sans appel, pour un patient qui relève de l'USIC : pas de blocage au départ…
-  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'REA' });
+  // Psychiatrie choisie, sans appel, pour un infarctus : pas de blocage au départ…
+  engine.dispatch('local', { type: 'ORIENTER', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'PSY' });
   assert.strictEqual(v.statut, 'transport');
-  assert.strictEqual(v.mission.service, 'REA');
+  assert.strictEqual(v.mission.service, 'PSY');
   avancer(3 * 3600 * 1000 / 4);
   // … mais refus à l'arrivée : le moyen attend la réorientation.
   assert.ok(v.mission.refus, 'refus de la réanimation');
-  assert.match(v.mission.refus.raison, /ne relève pas/);
-  assert.ok(engine.state.notifications.some((n) => /pas été prévenus/.test(n.texte)));
+  assert.match(v.mission.refus.raison, /orientation inadaptée/);
+  assert.ok(engine.state.notifications.some((n) => /plaisantez/.test(n.texte)));
   assert.strictEqual(v.statut, 'hopital');
   avancer(60000);
   assert.strictEqual(v.statut, 'hopital', 'il attend la nouvelle destination');
@@ -2435,6 +2484,31 @@ test('décision : hôpital puis service ; service spécialisé non appelé : il 
   assert.ok(['hopital', 'retour', 'disponible'].includes(v.statut));
   assert.ok(!v.mission || !v.mission.refus);
   assert.ok(dossier.journal.some((l) => /relevant de USIC adressé aux urgences/.test(l.texte || l)));
+});
+
+test('orientation libre : le régulateur choisit, seule une orientation absurde est refusée', () => {
+  const lits = require('../src/shared/lits');
+  assert.strictEqual(lits.compatibilite({ requis: 'USIC', service: 'USIC' }), 'ok');
+  assert.strictEqual(lits.compatibilite({ requis: 'USIC', service: 'SAU' }), 'discutable');
+  assert.strictEqual(lits.compatibilite({ requis: 'USIC', service: 'REA', grave: true }), 'discutable');
+  assert.strictEqual(lits.compatibilite({ requis: 'REA', service: 'MAIN', arret: true }), 'absurde');
+  assert.strictEqual(lits.compatibilite({ requis: 'SAU', service: 'USIC' }), 'pas_pour_nous');
+  assert.strictEqual(lits.compatibilite({ requis: 'SAU', service: 'SAU_PED', age: 40 }), 'absurde');
+});
+
+test('appel du service choisi : c\'est son spécialiste qui répond, pas celui de l\'orientation plausible', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, accords: true });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier);
+  jusquAuBilan(engine, avancer, dossier);
+  engine.dispatch('local', { type: 'APPELER_SERVICE', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'PSY' });
+  assert.strictEqual(dossier.avis.code, 'PSY');
+  assert.match(dossier.avis.specialiste, /psychiatre/);
+  avancer(20000);
+  assert.strictEqual(dossier.avis.statut, 'refus');
+  assert.ok(dossier.avis.lignes.some((l) => /plaisantez/.test(l.texte)));
+  engine.dispatch('local', { type: 'APPELER_SERVICE', dossierId: dossier.id, hopitalId: 'CHU_LAP', service: 'USIC' });
+  assert.match(dossier.avis.specialiste, /cardiologue/);
 });
 
 test('critères de réanimation : défaillance vitale exigée, sinon urgences', () => {
@@ -2555,4 +2629,80 @@ test('Bilan d\'une VLSM repris par un SMUR engagé ensuite : marqué en suspens,
   assert.strictEqual(vlsm.statut, 'sur_place');
   for (let i = 0; i < 600 && !dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlm.id); i++) avancer(5000);
   assert.ok(dossier.bilans.some((b) => b.type === 'complet' && b.vehiculeId === vlm.id), 'le SMUR passe son bilan');
+});
+
+test('oui / non : l\'ARM répond à la question de l\'appelant', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel } = decrocher(engine, 'malaise-domicile', 'avc');
+  avancer(3000);
+  // Sans question de l'appelant : il ne comprend pas.
+  engine.dispatch('local', { type: 'REPONDRE_APPELANT', reponse: 'oui' });
+  assert.strictEqual(appel.dialogue.at(-1).texte, 'Oui.');
+  avancer(4000);
+  assert.match(appel.dialogue.at(-1).texte, /Pardon|comprends|demandé/);
+  // « Vous envoyez quelqu'un ? » → « Oui, des secours vont venir », l'appelant est rassuré.
+  engine.ligne(appel, 'APPELANT', 'Vous envoyez quelqu\'un ou pas ?');
+  assert.strictEqual(engine.questionDeLAppelant(appel).type, 'envoi');
+  engine.dispatch('local', { type: 'REPONDRE_APPELANT', reponse: 'oui' });
+  assert.match(appel.dialogue.at(-1).texte, /secours vont venir/);
+  assert.strictEqual(engine.questionDeLAppelant(appel), null, 'question répondue');
+  avancer(4000);
+  assert.strictEqual(appel.dialogue.at(-1).qui, 'APPELANT');
+  assert.ok(appel.promis);
+  // « Je continue ? » → « Non, vous pouvez arrêter ».
+  engine.ligne(appel, 'APPELANT', 'Je continue à appuyer ?');
+  engine.dispatch('local', { type: 'REPONDRE_APPELANT', reponse: 'non' });
+  assert.match(appel.dialogue.at(-1).texte, /pouvez arrêter/);
+});
+
+test('dictée : « oui » et « non » sont des réponses à l\'appelant', () => {
+  const R = require('../src/shared/reconnaissance');
+  assert.strictEqual(R.ouiNon('oui on vous envoie quelqu\'un'), 'oui');
+  assert.strictEqual(R.ouiNon('Non, pas pour l\'instant'), 'non');
+  assert.strictEqual(R.ouiNon('alors madame il respire'), null);
+});
+
+test('situation précise : questions de l\'intoxication au monoxyde de carbone', () => {
+  const sc = require('../src/shared/scenarios');
+  for (const [s, v] of [['piege-homme', 'fatigue-co'], ['camping-hotel', 'co-camping-car'], ['novi', 'co'], ['voisin-ne-repond-pas', 'co']]) {
+    const ids = sc.precisions(s, v).map((p) => p.id);
+    for (const id of ['p:co_appareil', 'p:co_plusieurs', 'p:co_dehors', 'p:co_detecteur']) assert.ok(ids.includes(id), `${s}/${v} : ${id}`);
+    assert.ok(sc.precisions(s, v).every((p) => p.reponse && !/undefined/.test(p.reponse)), `${s}/${v} : réponse manquante`);
+  }
+});
+
+test('file d\'attente d\'une ASSU : priorité puis ancienneté, détournement vers un P0/P1', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const assu = engine.state.vehicules.find((v) => v.type === 'ASSU' && v.statut === 'disponible');
+  const dossiers = [];
+  for (let i = 0; i < 4; i++) {
+    const { dossier } = decrocher(engine, 'chute-rue', 'avc');
+    localiser(engine, dossier);
+    dossier.regulation.priorite = 'P2';
+    dossiers.push(dossier);
+    avancer(1000);
+  }
+  const [d1, d2, d3, d4] = dossiers;
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: assu.id, dossierId: d1.id });
+  // ENGAGER_MOYEN vise le dossier de l'appel en ligne : on passe par la file pour les autres.
+  if (assu.dossierId !== d1.id) engine.dispatch('local', { type: 'METTRE_EN_FILE', vehiculeId: assu.id, dossierId: d1.id });
+  assert.strictEqual(assu.dossierId, d1.id);
+  engine.dispatch('local', { type: 'METTRE_EN_FILE', vehiculeId: assu.id, dossierId: d2.id });
+  d3.regulation.priorite = 'P3';
+  engine.dispatch('local', { type: 'METTRE_EN_FILE', vehiculeId: assu.id, dossierId: d3.id });
+  assert.deepStrictEqual(assu.file.map((x) => x.dossierId), [d2.id, d3.id]);
+  // Un P1 arrive dans la file : l'ASSU, en route vers un P2, se détourne.
+  d4.regulation.priorite = 'P1';
+  engine.dispatch('local', { type: 'METTRE_EN_FILE', vehiculeId: assu.id, dossierId: d4.id });
+  assert.strictEqual(assu.dossierId, d4.id, 'détournée vers le P1');
+  assert.ok(assu.file.some((x) => x.dossierId === d1.id), 'le dossier quitté revient dans la file');
+  // Fin de mission : départ sur le plus urgent puis le plus ancien (d1, plus vieux que d2).
+  engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: assu.id });
+  assert.strictEqual(assu.dossierId, d1.id);
+  engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: assu.id });
+  assert.strictEqual(assu.dossierId, d2.id);
+  engine.dispatch('local', { type: 'RETIRER_DE_FILE', vehiculeId: assu.id, dossierId: d3.id });
+  engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: assu.id });
+  assert.strictEqual(assu.dossierId, null);
+  assert.strictEqual(assu.file.length, 0);
 });

@@ -6,6 +6,7 @@ const URL_GEOCODAGE = 'https://data.geopf.fr/geocodage/search';
 const geo = require('../shared/geo');
 const { reparerAccents } = require('../shared/mojibake');
 const { HOPITAUX } = require('../shared/hopitaux');
+const { chercherLieux } = require('../shared/lieux-publics');
 // Centre approximatif de l'Hérault, pour favoriser les résultats proches.
 const CENTRE = { lat: 43.6, lon: 3.6 };
 
@@ -32,8 +33,10 @@ async function chercherAdresses(texte, fetchFn, options = {}) {
   const q = reparerAccents(String(texte || '')).trim().slice(0, 200);
   if (q.length < 3) return [];
   const etablissements = chercherEtablissements(q, options.commune);
-  const adresses = await chercherAdressesIgn(q, fetchFn, options);
-  return [...etablissements, ...adresses].slice(0, 12);
+  const lieux = chercherLieux(q, options.commune);
+  let adresses = [];
+  try { adresses = await chercherAdressesIgn(q, fetchFn, options); } catch { adresses = []; }
+  return [...lieux, ...etablissements, ...adresses].slice(0, 12);
 }
 
 async function chercherAdressesIgn(q, fetchFn, options) {

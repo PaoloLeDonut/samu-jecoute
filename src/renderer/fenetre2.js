@@ -9,6 +9,8 @@ const $ = (id) => document.getElementById(id);
 let ongletActif = 'actif';
 let dernierEtat = null;
 let filtreVehicules = 'engages';
+const filesOuvertes = new Set(); // ASSU dont la file d'attente est dépliée
+const rangP = (d) => ({ P0: 0, P1: 1, P2: 2, P3: 3 }[d.regulation.priorite] ?? 4);
 let carte = null;
 
 // Clic droit sur un appel qui sonne : « Prendre appel » (ligne police, appel prioritaire…).
@@ -47,8 +49,20 @@ document.addEventListener('pointerdown', (e) => {
   if (lien) { api.ouvrirDossier(lien.dataset.dossier); return; }
   const resume = e.target.closest('.bilan-resume[data-dossier]');
   if (resume && !e.target.closest('button')) { api.ouvrirDossier(resume.dataset.dossier); return; }
+  const retirerFile = e.target.closest('[data-retirer-file]');
+  if (retirerFile) {
+    api.dispatch({ type: 'RETIRER_DE_FILE', vehiculeId: retirerFile.dataset.retirerFile, dossierId: retirerFile.dataset.dossier });
+    return;
+  }
   const ligneVehicule = e.target.closest('tr[data-vehicule]');
-  if (ligneVehicule && carte && !e.target.closest('button')) carte.centrerVehicule(ligneVehicule.dataset.vehicule, dernierEtat);
+  if (ligneVehicule && !e.target.closest('button')) {
+    if (carte) carte.centrerVehicule(ligneVehicule.dataset.vehicule, dernierEtat);
+    if (ligneVehicule.classList.contains('ligne-assu')) {
+      const id = ligneVehicule.dataset.vehicule;
+      if (filesOuvertes.has(id)) filesOuvertes.delete(id); else filesOuvertes.add(id);
+      if (dernierEtat) rendu(dernierEtat);
+    }
+  }
   const b = e.target.closest('button:not(:disabled)');
   if (b && gererClicBilan(b)) return;
   if (b && b.dataset.filtre !== undefined) {
@@ -181,7 +195,7 @@ function rendu(etat) {
         // Le médecin régulateur prend l'appel en attente de son choix.
         const enRegulation = etat.appels.find((a) => a.dossierId === d.id && a.statut === 'regulation');
         const bouton = estMR(etat) && enRegulation
-          ? `<button class="btn btn-petit btn-vert" data-reguler="${enRegulation.id}" ${occupe ? 'disabled title="Appel en cours"' : ''}>Réguler</button>`
+          ? `<button class="btn btn-petit btn-vert" data-reguler="${enRegulation.id}" ${occupe ? 'title="L\'appel en cours sera mis en attente"' : ''}>Réguler</button>`
           : '';
         specifiques = `<td>${formatHeure(d.transfertRmA, true)}</td>
           <td class="${now - d.transfertRmA > 120000 ? 'alerte' : ''}">${formatDuree(now - d.transfertRmA)}</td>
@@ -220,15 +234,28 @@ function rendu(etat) {
   majHTML($('vehicules'), vehicules.map((v) => {
     const dossier = v.dossierId && dossiersParId.get(v.dossierId);
     const libre = !v.dossierId;
-    return `<tr data-vehicule="${v.id}" class="cliquable">
+    const file = v.file || [];
+    // File d'attente de l'ASSU, dépliée d'un clic sur la ligne.
+    const detail = v.type === 'ASSU' && filesOuvertes.has(v.id) ? `<tr class="file-assu"><td colspan="7">${file.length
+      ? `<b>File d'attente de ${echapper(v.nom)}</b> (départ dans l'ordre : priorité puis ancienneté)<table class="table-file"><tbody>${file
+        .map((x) => ({ x, d: dossiersParId.get(x.dossierId) }))
+        .filter(({ d }) => d)
+        .sort((a, b) => (rangP(a.d) - rangP(b.d)) || a.x.a - b.x.a)
+        .map(({ x, d }, i) => `<tr><td>${i + 1}.</td><td class="mono"><a class="lien-dossier" data-dossier="${d.id}">${echapper(d.numero)}</a></td>
+          <td>${d.regulation.priorite ? `<span class="pastille priorite-${d.regulation.priorite}">${d.regulation.priorite}</span>` : '—'}</td>
+          <td class="coupe">${echapper(d.regulation.motif || '—')}</td><td>${echapper(d.circonstances.commune || '—')}</td>
+          <td class="mono">attend depuis ${formatDuree(now - x.a)}</td>
+          <td><button class="btn btn-petit" data-retirer-file="${v.id}" data-dossier="${d.id}">Retirer</button></td></tr>`).join('')}</tbody></table>`
+      : `Aucun appel en attente pour ${echapper(v.nom)}.`}</td></tr>` : '';
+    return `<tr data-vehicule="${v.id}" class="cliquable ${v.type === 'ASSU' ? 'ligne-assu' : ''}" ${v.type === 'ASSU' ? 'title="Cliquer pour voir sa file d\'attente"' : ''}>
       <td>${echapper(v.nom)}</td>
       <td>${echapper(v.type)}</td>
       <td>${echapper(v.base)}</td>
       <td><span class="statut-vehicule ${v.statut}" title="${echapper(v.raison || '')}">${libelleStatutVehicule(v)}${v.raison && v.statut === 'indisponible' ? ` — ${echapper(v.raison)}` : ''}</span></td>
       <td class="mono">${!libre && v.depuisA ? formatDuree(now - v.depuisA) : '—'}</td>
-      <td class="mono">${dossier ? echapper(dossier.numero) : '—'}</td>
+      <td class="mono">${dossier ? echapper(dossier.numero) : '—'}${file.length ? ` <span class="badge-file" title="Appels en file d'attente">⏳ ${file.length}</span>` : ''}</td>
       <td class="cellule-action">${libre ? '' : `<button class="btn btn-petit" data-radio="${v.id}" title="Appel radio : « Où en êtes-vous ? »">📻</button> <button class="btn btn-petit" data-liberer="${v.id}" title="Désengager : le moyen rentre à sa base">Libérer</button>`}</td>
-    </tr>`;
+    </tr>${detail}`;
   }).join('') || '<tr><td colspan="7" class="vide">Aucun moyen.</td></tr>');
 
   // ---- Fil des appels : en cours d'abord, puis les 10 derniers terminés ----
@@ -247,10 +274,10 @@ function rendu(etat) {
       const mr = estMR(etat);
       let action = '';
       if (a.statut === 'en_attente') {
-        action = `<button class="btn btn-petit" data-reprendre="${a.id}" ${occupe ? 'disabled title="Terminez ou mettez en attente l\'appel en cours"' : ''}>Reprendre</button>`;
+        action = `<button class="btn btn-petit" data-reprendre="${a.id}" ${occupe ? 'title="L\'appel en cours sera mis en attente"' : ''}>Reprendre</button>`;
       } else if (a.statut === 'entrant' && !mr) {
         // Décrocher cet appel-là en priorité (ligne police, appel qui sonne depuis longtemps…).
-        action = `<button class="btn btn-petit btn-vert" data-prendre-appel="${a.id}" ${occupe ? 'disabled title="Terminez ou mettez en attente l\'appel en cours"' : 'title="Prendre cet appel en priorité (ou clic droit)"'}>Prendre</button>`;
+        action = `<button class="btn btn-petit btn-vert" data-prendre-appel="${a.id}" ${occupe ? 'title="L\'appel en cours sera mis en attente"' : 'title="Prendre cet appel en priorité (ou clic droit)"'}>Prendre</button>`;
       }
       return `<tr ${dossier ? `data-dossier="${dossier.id}"` : ''} ${a.statut === 'entrant' ? `data-appel-entrant="${a.id}"` : ''} class="statut-${a.statut} ${a.id === appelEnLigneId ? 'selection' : ''} ${dossier ? 'cliquable' : ''}">
         <td class="mono">${formatHeure(a.recuA, true)}</td>

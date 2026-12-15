@@ -62,7 +62,7 @@ module.exports = [
       }),
       v('covid', 'Infection respiratoire désaturante', 'RESP07', 'P2', {
         bilan: 'Homme de 52 ans, infection virale depuis 7 jours, dyspnée d\'aggravation progressive, SpO2 89 %, FR 28. Orientation urgences, O2.',
-        r: { respire_normal: 'Il s\'essouffle beaucoup.', phrases: 'Il doit s\'arrêter pour reprendre son souffle.', toux: 'Oui, sèche.', depuis: 'Ça fait une semaine, mais là ça empire.' },
+        r: { respire: 'Il est essoufflé, il respire vite.', respire_normal: 'Il s\'essouffle beaucoup.', phrases: 'Il doit s\'arrêter pour reprendre son souffle.', toux: 'Oui, sèche.', depuis: 'Ça fait une semaine, mais là ça empire.' },
       }),
       v('paludisme', 'Fièvre au retour de voyage', 'META03', 'P2', {
         bilan: 'Homme de 52 ans, retour de Côte d\'Ivoire il y a 10 jours sans prophylaxie, fièvre 39,8 °C, frissons, céphalées. Constantes stables. Suspicion de paludisme : orientation urgences.',

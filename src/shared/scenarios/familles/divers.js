@@ -49,7 +49,7 @@ module.exports = [
       }),
       v('detresse', 'Détresse respiratoire', 'RESP01', 'P1', {
         bilan: 'Femme de 93 ans, détresse respiratoire fébrile, SpO2 82 %, encombrement. Discussion de limitation thérapeutique avec la famille, O2. Avis médecin régulateur.',
-        r: { respire_normal: 'Elle est très encombrée, SpO2 à 82.', froid: 'Elle a 39.' },
+        r: { respire: 'Elle respire très vite, ça gargouille.', respire_normal: 'Elle est très encombrée, SpO2 à 82.', froid: 'Elle a 39.' },
       }),
       v('deces', 'Constat de décès', 'ACR05', 'P3', {
         bilan: 'Femme de 93 ans, décès attendu en EHPAD (soins palliatifs). Demande de médecin pour certificat de décès.',
@@ -90,7 +90,7 @@ module.exports = [
       }),
       v('bpco', 'Décompensation respiratoire', 'RESP04', 'P1', {
         bilan: 'Homme de 76 ans, BPCO, panne d\'O2 depuis 6 h, cyanose, SpO2 78 %, somnolence. SMUR.',
-        r: { respire_normal: 'Non, il respire très mal.', couleur: 'Il est bleu.', conscient: 'Il s\'endort.' },
+        r: { respire: 'Il respire très mal, il a les lèvres bleues.', respire_normal: 'Non, il respire très mal.', couleur: 'Il est bleu.', conscient: 'Il s\'endort.' },
       }),
       v('pompe', 'Pompe à insuline défaillante', 'DIV04', 'P2', {
         pitch: 'La pompe à insuline de mon mari affiche une alarme.',

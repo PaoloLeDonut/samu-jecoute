@@ -147,7 +147,7 @@ module.exports = [
       v('mosson-bousculade', 'Match : supporter tombé d\'une barrière', 'TRAU02', 'P1', {
         pitch: 'Allô ?! À la sortie du stade, un supporter est tombé d\'une barrière, de haut, il bouge plus beaucoup !',
         lieux: MOSSON,
-        bilan: 'Homme de 31 ans, chute de 3 mètres d\'une barrière en sortie de match, alcoolisé, Glasgow 13, douleur du rachis lombaire, pas de déficit. Immobilisation, transport vers un déchocage.',
+        bilan: 'Homme de 31 ans, chute de 3 mètres d\'une barrière en sortie de match, alcoolisé, Glasgow 13, douleur du rachis lombaire, pas de déficit. Immobilisation, transport vers les urgences.',
         flash: 'Chute de 3 m, Glasgow 13, douleur rachidienne. Demande SMUR.',
         r: {
           age: 'Il a la trentaine.', quoi: 'Il était monté sur une barrière pour chanter, il est tombé de l\'autre côté, en bas.',

@@ -271,20 +271,151 @@ votre **fonction** :
   engager le VSAV le plus proche (ou l'ASSU si elle arrive plus vite et que
   le lieu est une maison particulière, ou que le dossier est en P0) ; **F8** : simule un appel (test).
 - **Dictée vocale** : bouton « 🎤 Dicter » dans le bandeau *Interrogatoire*.
-  Cliquez, attendez « Parlez maintenant », posez la question : le jeu pose
-  la question la plus proche (un second clic annule). Reconnaissance vocale
-  de Windows, hors ligne : il faut un micro et la reconnaissance vocale
-  française (présente sur une Windows en français ; sinon : Paramètres ›
-  Heure et langue › Langue › Français › Options › Reconnaissance vocale).
+  Un clic allume le micro, qui reste **à l'écoute pendant tout l'appel** :
+  posez vos questions à voix haute, l'une après l'autre, le jeu pose à
+  chaque fois la question la plus proche. Le micro se coupe à la fin de
+  l'appel (raccroché, mis en attente, transféré) ou d'un nouveau clic.
+  Reconnaissance vocale de Windows, hors ligne : il faut un micro et la
+  reconnaissance vocale française (présente sur une Windows en français ;
+  sinon : Paramètres › Heure et langue › Langue › Français › Options ›
+  Reconnaissance vocale). Un **casque** est conseillé : sans lui, le micro
+  entend aussi la voix de l'appelant.
 - **Voix et ambiance** (menu *Réglages*) : voix de synthèse des appelants
   (voix de Windows, hors ligne ; différente selon l'âge et le sexe, plus
-  rapide en cas de panique, chuchotée pour les appels silencieux), fond
+  rapide en cas de panique, chuchotée pour les appels silencieux ; plus il
+  y a de voix françaises installées sur Windows, plus les appelants sont
+  variés : Paramètres › Heure et langue › Voix › Ajouter des voix), fond
   sonore de la salle (téléphones, radio), et petits **bugs** du vieux
   logiciel (bouton qui reste enfoncé, « Erreur clé d'identification ») — tout
   se coupe dans les Réglages.
 - **Changer de fonction** en cours de partie : menu *Réglages*, bouton
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
+
+### Nouveautés de la version 1.3.3
+
+- **Dictée au micro en continu** : le bouton « 🎤 Dicter » s'allume et
+  s'éteint d'un clic. Une fois allumé, il écoute toutes les questions de
+  l'appel, sans avoir à recliquer à chaque phrase, et se coupe tout seul à
+  la fin de l'appel.
+- **Reconnaissance vocale améliorée** : le jeu connaît plus de 1 000
+  façons de poser les questions à l'oral (« il respire ? », « vous êtes
+  où ? », « il a quel âge ? », « c'est quoi votre numéro ? »…), précédées ou
+  non de « alors », « madame », « est-ce que »… Il compare aussi les autres
+  phrases que Windows a cru entendre. Le bruit et l'écho de la voix de
+  l'appelant ne posent plus de question au hasard.
+- **Plan NOVI : onglet « Triage »** : dans un afflux de victimes, l'onglet
+  *Patient* du dossier devient *Triage*, en rouge, qui clignote tant que des
+  victimes attendent. Il s'ouvre tout seul et contient le tableau de tri
+  (UA, UR, impliqué, DCD) et d'évacuation (moyen, accompagnant, hôpital).
+  Le bouton « Évacuer » du tableau NOVI marche de nouveau : il ne faisait
+  plus rien.
+- **Répondre oui ou non à l'appelant** : boutons « Oui » et « Non » dans
+  le bandeau *Dialogue* (ou « oui » / « non » à la dictée). Quand
+  l'appelant demande « Vous envoyez quelqu'un ou pas ? », « Je continue à
+  appuyer ? », « C'est grave ? » ou « Vous pouvez rester avec moi ? », les
+  boutons clignotent. L'ARM répond avec une phrase adaptée (« Oui, on
+  s'occupe de vous, des secours vont venir. ») et l'appelant réagit : il se
+  rassure, s'énerve si on lui refuse des secours alors que c'est grave, ou
+  continue le massage.
+- **Nouvelles questions de situation** (onglet *Situation précise*) :
+  - intoxication au monoxyde de carbone : appareil de chauffage, autres
+    malades, mieux dehors, détecteur, durée d'exposition, aération,
+    enfants ou femme enceinte, animaux malades ;
+  - électrisation, pendaison, piqûres, hypothermie, grossesse qui saigne,
+    convulsion de l'enfant, mal au ventre, fièvre de l'adulte, plaie par
+    couteau, chute de la personne âgée.
+- **Bilans complets et cohérents** : chaque bilan (secouriste, infirmier,
+  médical, flash) a une ligne *Plaintes / signes* et une ligne *Lésions*
+  (« aucune plainte exprimée », « non évaluables » chez un inconscient). Les
+  constantes vont ensemble : un coma a un Glasgow de 3 à 8 et une
+  ventilation lente avec ronflement, une bradycardie a une FC sous 50, une
+  hypothermie une T° basse et une peau froide, une hypoglycémie une glycémie
+  basse. Il n'y a pas d'EVA chez un inconscient, ni de resucrage par la
+  bouche (PLS à la place), ni de morphine. Les traitements cités (« sous
+  anticoagulant ») sont repris dans la ligne *Traitement*.
+- **Demandes de SMUR justifiées** : le renfort ne se tire plus au sort. Le
+  VSAV demande un SMUR sur une détresse vitale (Glasgow ≤ 8, SpO2 ≤ 90 %,
+  choc, ACR récupéré, purpura, brûlure étendue…) et donne la raison :
+  « Victime en détresse (Glasgow 7, SpO2 86 %) : demande de renfort
+  médical. » Sur un signe de gravité modéré, il demande un infirmier (VLSM).
+  Sans signe de gravité, il ne demande rien et passe un bilan pour
+  l'orientation.
+- **Réponses de l'appelant cohérentes avec le bilan** : la victime est
+  « tombée » si les secours décrivent une chute, et ses antécédents
+  disent qu'elle est diabétique si elle l'est.
+- **Voix des appelants plus naturelles** : les meilleures voix françaises
+  de Windows passent en premier, et une voix du bon sexe garde sa hauteur
+  naturelle (moins de voix « métalliques »). Chaque appelant a son propre
+  timbre et son propre débit. Le texte est dit phrase par phrase, avec de
+  vraies pauses, et le ton monte quand l'appelant crie ou s'affole.
+- **Casernes réelles** : chaque VSAV et chaque VLSM part de la position
+  exacte de son centre d'incendie et de secours (données IGN BD TOPO, 67
+  casernes de l'Hérault), et non plus du centre de la commune.
+- **Interventions en pleine nature crédibles** : une randonnée, un ravin, un
+  canyoning, un accident de chasse ou dans les vignes ne tombent plus à une
+  adresse de village. Le lieu est sur un sentier, une piste ou une berge, à
+  un ou plusieurs kilomètres du village, et la géolocalisation tombe là.
+  L'appelant décrit l'endroit par rapport au village.
+- **Questions adressées à la victime** : quand c'est la victime qui appelle,
+  l'ARM lui dit « Avez-vous mal ? », « Êtes-vous tombée ? » (accordé au
+  féminin), et non plus « Est-ce qu'elle a mal ? ».
+- **Transport accompagné** : la VLM ou la VLSM qui accompagne le transport
+  roule derrière le VSAV ou l'ASSU, à sa vitesse, et arrive en même temps à
+  l'hôpital. C'est aussi le cas après un refus d'admission.
+- **Rappel « Ils arrivent quand ? »** : si les secours arrivent pendant ce
+  rappel, l'appelant raccroche (« Ah, ils sont là, je vous laisse ! »). Si
+  l'appel n'est pas encore décroché, il disparaît de la file.
+- **Orientations revues** : la réanimation est réservée aux vraies
+  défaillances vitales. Une hypoglycémie resucrée, une overdose réveillée
+  par la naloxone, un coma éthylique, un OAP, un patient très âgé ou une
+  limitation thérapeutique vont aux urgences. Un ACR récupéré sur une FV va
+  en coronarographie. Morsures, piqûres et traumatisés stables ne passent
+  plus par le déchocage. Le pédiatre de garde ne prend en réanimation que
+  les enfants en détresse vitale.
+- **Bilans corrigés** :
+  - un défunt depuis des heures n'est plus « en RCP avec DAE » ;
+  - le rythme suit le DAE (« 1 choc » = FV) ;
+  - les antécédents cités par l'équipe (insuffisance cardiaque, diabète…)
+    figurent dans la ligne ATCD ;
+  - la thérapeutique suit l'hypothèse : OAP, embolie, pneumothorax,
+    épiglottite, purpura, MDMA, cocaïne, tricycliques…
+- **Scénarios relus** :
+  - le sexe de la victime est mieux reconnu (la future mariée de l'EVJF
+    n'est plus un homme) ;
+  - les appelants ne disent plus « il respire normalement » face à une
+    détresse respiratoire ;
+  - la rixe devant le bar a lieu dans la rue ;
+  - la pêche, le kayak, la piscine et la ferme ont des lieux cohérents ;
+  - âges et bilans sont accordés.
+
+- **Mettre un appel en attente pour en prendre un autre** : « Appel
+  suivant », « Reprendre » et « Réguler » marchent pendant un appel. L'appel
+  en cours passe en attente, on le reprend plus tard.
+- **Lieux publics dans les adresses** : stades, gares, centres
+  commerciaux, plages, salles de concert… cités par les appelants sont
+  proposés dans la saisie d'adresse (« stade mosson », « gare sète »), même
+  hors connexion. Plus besoin d'attendre la géolocalisation.
+- **File d'attente des ASSU** : une intervention peut être mise en file sur
+  une ASSU occupée (« ⏳ File »). Dès sa mission finie, elle part sur
+  l'appel le plus prioritaire de sa file (P0, puis P1…), à priorité égale le
+  plus ancien. Si elle roule vers un appel et qu'un P0 ou P1 plus urgent
+  attend dans sa file, elle se détourne. Dans l'état des moyens, un clic sur
+  l'ASSU affiche sa file ; la liste d'engagement donne le nombre d'appels en
+  attente.
+- **Bilans flash plus clairs** : la première ligne résume le motif en une
+  phrase (« Homme de 58 ans : douleur thoracique, sueurs, depuis 30 min »).
+- **SMUR environ 1 appel sur 10** : les P0 et P1 sont moins fréquents
+  (SMUR ≈ 10 % des appels, contre beaucoup plus avant).
+- **Orientation libre** : l'orientation proposée n'est plus qu'une aide.
+  L'appel du service joint bien le service choisi. Une orientation
+  discutable passe avec une remarque ; une orientation absurde (un arrêt
+  cardiaque vers SOS Mains) fait engueuler le régulateur au téléphone, et
+  si le patient arrive quand même, il est refusé et doit être réorienté.
+  Les filières proposées ont été revues.
+- **Réglages** : choix du micro pour la dictée vocale (sinon le micro par
+  défaut de Windows) et case pour masquer l'adresse IP dans la barre du
+  haut.
 
 ### Nouveautés de la version 1.3.2
 
