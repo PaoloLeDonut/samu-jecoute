@@ -19,6 +19,7 @@ const REGLES_ARM = [
   ['reorienter_prive', /désinsectiseur|élagueur|associations/i],
   ['info_admin', /procédure écrite|certificat de non|arrêt de travail|pas du ressort du 15/i],
   ['transport_prive', /transport programmé|ambulance privée|taxi conventionné|sociétés d'ambulances/i],
+  ['transfert_cross', /\bCROSS\b|\b196\b/],
   ['rappel_cadre', /canular|malveillant|rappel du cadre|itératif|usage du 15|appel de poche|erreur de numéro|jouant avec le téléphone/i],
   ['medecin_traitant', /médecin traitant|son médecin|pédiatre/i],
   ['mmg', /maison médicale/i],
@@ -67,6 +68,7 @@ const BESOINS = {
   transport_prive: 'un transport pour mon rendez-vous',
   medecin_traitant: 'savoir si je dois voir un médecin',
   mmg: 'savoir où aller pour me faire soigner',
+  transfert_cross: 'des secours en mer',
 };
 
 // Remerciement quand la réponse tombe juste.
@@ -81,10 +83,12 @@ const MERCI = {
   info_admin: 'D\'accord, je ferai la démarche comme ça. Merci, au revoir.',
   transport_prive: 'D\'accord, j\'appelle une ambulance avec l\'ordonnance. Merci.',
   rappel_cadre: '… (on raccroche)',
+  transfert_cross: 'Le CROSS… d\'accord, je reste en ligne. Merci, faites vite !',
 };
 
 // Réponse quand la réorientation ne correspond pas à la demande.
 const A_COTE = {
+  transfert_cross: 'Le CROSS ? Mais on n\'est pas en mer, on est à quai, dans le port ! Envoyez quelqu\'un ici !',
   rappel_cadre: 'Pardon ? Mais j\'appelle pour une vraie raison, moi !',
 };
 
@@ -94,6 +98,8 @@ const A_COTE = {
  */
 function reactionOrientation(consigneId, v, grave, canular) {
   if (!ARM.includes(consigneId) || ['medecin_traitant', 'mmg', 'urgences_moyens'].includes(consigneId)) return null;
+  // Navire en mer : le transfert au CROSS est la bonne réponse, même grave.
+  if (consigneId === 'transfert_cross' && !canular) return orientationsVariante(v).arm.includes(consigneId) ? MERCI.transfert_cross : A_COTE.transfert_cross;
   if (canular) return consigneId === 'rappel_cadre' ? MERCI.rappel_cadre : 'Ouais ouais… (rires)';
   if (grave) return 'Mais c\'est grave, là ! Il faut envoyer quelqu\'un, pas me donner un numéro !';
   const { arm } = orientationsVariante(v);

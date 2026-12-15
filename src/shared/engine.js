@@ -24,6 +24,8 @@ const lits = require('./lits');
 const realisme = require('./realisme');
 const conseils = require('./conseils');
 const { resumeARM } = require('./resume-arm');
+const { estReflexeSmur } = require('./departs-reflexes');
+const { trouverEtablissement } = require('./etablissements');
 
 const { STATUT_VEHICULE, TYPES_MOYENS } = moyens;
 const familleSP = (type) => moyens.FAMILLES.SP.includes(type);
@@ -70,6 +72,10 @@ const CHAMPS_FICHE = ['vehicule', 'circonstances', 'conscience', 'glasgow', 'fr'
 // Délai entre deux rubriques du bilan dicté par le chef d'agrès.
 const DELAI_DICTEE_MS = 2500;
 const BILANTEURS = ['VLM', 'VLSM', 'AR', 'AR_PED', 'HELI', 'DRAGON'];
+// Équipes médicales envoyées en départ réflexe par l'ARM.
+const SMUR_REFLEXE = ['VLM', 'AR', 'AR_PED', 'HELI'];
+// Délai au-delà duquel le départ réflexe SMUR est jugé en retard.
+const DELAI_REFLEXE_MS = 180000;
 /** Moyens proposés pour « Évacuer par autre moyen ». */
 const TRANSPORTS_IMPOSABLES = ['AR', 'AR_PED', 'DRAGON', 'HELI'];
 
@@ -253,6 +259,8 @@ class GameEngine extends EventEmitter {
       if (d.relance && this.relancer(d)) change = true;
       if (d.novi && this.avancerNovi(d)) change = true;
       if (d.orientationsEnAttente && this.orientationsDifferees(d)) change = true;
+      if (d.reflexeSmur && d.reflexeSmur.statut === 'attendu' && this.surveillerReflexe(d)) change = true;
+      if (d.localisation && d.localisation.libelle !== d.lieuExamine && d.statut !== STATUT_DOSSIER.TERMINE && this.reperesEtablissement(d)) change = true;
     }
     // Clôture automatique : tous les moyens ont fini leur mission (retour
     // base ou disponibles) et plus personne n'est en ligne.
@@ -1514,8 +1522,19 @@ class GameEngine extends EventEmitter {
     const qui = this.estMR(opId) ? 'MR' : 'ARM';
     const s = scenarios.trouverScenario(dossier.scenarioId);
     const dehors = s && ['route', 'rue', 'public', 'travail', 'nature'].includes(s.lieuType);
+    // Navire au large : ce n'est pas au SAMU d'engager, on transfère au CROSS (196).
+    const ori = scenarios.orientations(dossier.scenarioId, dossier.varianteId) || {};
+    if ([...(ori.arm || []), ...(ori.mr || [])].includes('transfert_cross')) {
+      this.ligne(appel, qui, 'Vous êtes en mer, au-delà des 300 mètres : ce sont les secours maritimes qui interviennent. Je vous passe le CROSS, le 196, restez en ligne.');
+      this.journal(dossier, `${this.nomOperateur(opId)} (simulé) : navire au large, transfert au CROSS (196)`);
+      dossier.decision = dossier.decision || { type: 'conseil', label: 'Transfert au CROSS (196)', a: this.now() };
+      this.raccrocher(opId);
+      return;
+    }
     const engages = [];
     const engager = (types) => {
+      const deja = dossier.moyens.find((m) => types.includes(m.type) && !m.libereA);
+      if (deja) return this.trouverVehicule(deja.vehiculeId);
       const v = this.moyenLePlusProche(types, dossier);
       if (v) { this.engagerMoyen(opId, v.id, dossier.id); if (v.dossierId === dossier.id) engages.push(v.nom); }
       return v;
@@ -1641,6 +1660,13 @@ class GameEngine extends EventEmitter {
     dossier.regulation.motif = variante.attendu.motif;
     dossier.regulation.priorite = variante.attendu.priorite;
     dossier.regulation.resume = this.resumeArmAuto(appel, scenario, variante);
+    // Départ réflexe : l'ARM engage le SMUR (et un VSAV) avant de passer l'appel.
+    if (dossier.reflexeSmur) {
+      for (const types of [['VLM', 'AR', 'HELI'], ['VSAV']]) {
+        const v = this.moyenLePlusProche(types, dossier);
+        if (v) this.engagerMoyen(armId, v.id, dossier.id);
+      }
+    }
     dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
     dossier.transfertRmA = this.now();
     this.journal(dossier, `Transféré en régulation médicale par ${armId === 'ARM-AUTO' ? 'l\'ARM' : this.nomOperateur(armId)}`);
@@ -1737,11 +1763,25 @@ class GameEngine extends EventEmitter {
     this.plusTard(appel, () => this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)));
   }
 
+  /** Appelant à ne pas quitter (enfant, nourrisson, détresse) : avertissement. */
+  avertirLigne(dossier, quoi) {
+    const raison = {
+      enfant: 'un enfant seul ne doit jamais être mis en attente ni laissé seul avant l\'arrivée des secours',
+      nourrisson: 'les parents d\'un nourrisson en détresse restent en ligne jusqu\'à l\'arrivée des secours',
+      detresse: 'un appelant en grande détresse reste en ligne jusqu\'à l\'arrivée des secours',
+      danger: 'une victime en danger reste en ligne, téléphone ouvert, jusqu\'à l\'arrivée des secours',
+    }[dossier.resterEnLigne] || 'cet appelant doit rester en ligne jusqu\'à l\'arrivée des secours';
+    this.journal(dossier, `⚠ Appel ${quoi} : ${raison}`);
+    this.notifier('alerte', `Dossier ${dossier.numero} : appel ${quoi} — ${raison}.`, { dossierId: dossier.id });
+  }
+
   mettreEnAttente(operateurId) {
     const appel = this.appelActif(operateurId);
     if (!appel) return;
     this.ligne(appel, this.parleur(operateurId), 'Ne quittez pas, je vous mets en attente.');
     this.ligne(appel, 'SYSTEME', 'Appel mis en attente');
+    const dossier = this.trouverDossier(appel.dossierId);
+    if (dossier && dossier.resterEnLigne) this.avertirLigne(dossier, 'mis en attente');
     appel.statut = STATUT_APPEL.EN_ATTENTE;
     appel.operateurId = null;
     appel.attenteDepuisA = this.now();
@@ -1768,6 +1808,8 @@ class GameEngine extends EventEmitter {
     this.terminerAppel(appel);
     // Sans moyen engagé, le dossier n'a plus de raison de rester ouvert.
     const dossier = this.trouverDossier(appel.dossierId);
+    if (!parAppelant && dossier && dossier.resterEnLigne && !dossier.secoursA && appel.type === TYPE_APPEL.INITIAL
+      && dossier.moyens.length) this.avertirLigne(dossier, 'raccroché avant l\'arrivée des secours');
     const effecteurEnCours = dossier && ((dossier.effecteur && ['en_route', 'sur_place', 'demande'].includes(dossier.effecteur.statut))
       || dossier.contactEffecteur || dossier.propositionEffecteur);
     if (dossier && dossier.statut === STATUT_DOSSIER.ACTIF && this.moyensDuDossier(dossier.id).length === 0
@@ -1793,6 +1835,12 @@ class GameEngine extends EventEmitter {
     if (!dossier.regulation.motif) dossier.regulation.motif = require('./motifs').motif('DIV08');
     this.journal(dossier, 'Classé dans « Autres » (ni secours engagé, ni transfert au médecin régulateur)');
     const v = scenarios.trouverVariante(scenarios.trouverScenario(dossier.scenarioId), dossier.varianteId);
+    // Urgence vitale raccrochée sans avis médical : l'erreur que le guide
+    // de régulation veut éviter (« l'appelant, tu croiras »).
+    if (v && ['P0', 'P1'].includes(v.attendu.priorite) && !dossier.novi) {
+      this.journal(dossier, '⚠ Appel grave clos sans secours ni avis du médecin régulateur : l\'urgence a été sous-estimée');
+      this.notifier('alerte', `Urgence sous-estimée ? Dossier ${dossier.numero} clos sans secours ni régulation médicale (${v.titre}).`, { dossierId: dossier.id });
+    }
     if (!this.aleas || !v || dossier.suivi) return;
     const proba = { P0: 1, P1: 0.9, P2: 0.4, P3: 0.03 }[v.attendu.priorite] ?? 0;
     if (this.random() < proba) {
@@ -2135,6 +2183,12 @@ class GameEngine extends EventEmitter {
       }
     }
     if (!modifies) return;
+    // Appel d'un enfant : jamais moins que P1 (Guide de régulation médicale).
+    if (dossier.trait && dossier.trait.type === 'enfant' && /^P[23]$/.test(dossier.regulation.priorite || '') && !dossier.alerteEnfantP1) {
+      dossier.alerteEnfantP1 = true;
+      this.journal(dossier, '⚠ Appel d\'un enfant : la priorité doit être au moins P1, quelle que soit la gravité estimée');
+      this.notifier('alerte', `Dossier ${dossier.numero} : un enfant qui appelle seul, c'est P1 au minimum.`, { dossierId: dossier.id });
+    }
     // Commune saisie à la main : si c'est une autre commune connue, on
     // localise à son centre. Une saisie partielle ne change rien.
     if (champs['circonstances.commune'] !== undefined) {
@@ -2176,6 +2230,20 @@ class GameEngine extends EventEmitter {
     dossier.modifieA = this.now();
     this.journal(dossier, `Lieu localisé : ${dossier.localisation.libelle}`);
     this.changed();
+  }
+
+  /**
+   * Lieu sur un établissement remarquable (EHPAD, école) : sa fiche est
+   * rattachée au dossier. Renvoie true si le rattachement a changé.
+   */
+  reperesEtablissement(dossier) {
+    dossier.lieuExamine = dossier.localisation.libelle;
+    const e = trouverEtablissement(dossier.localisation);
+    const id = e ? e.id : null;
+    if (id === (dossier.etablissement || null)) return false;
+    dossier.etablissement = id;
+    if (e) this.journal(dossier, `Établissement remarquable : ${e.nom} (fiche disponible)`);
+    return true;
   }
 
   /**
@@ -2232,8 +2300,39 @@ class GameEngine extends EventEmitter {
     this.journal(dossier, `${v.nom} engagé (${eta})`);
     if (appel && appel.dossierId === dossier.id) this.ligne(appel, 'SYSTEME', `${v.nom} engagé — ${eta}`);
     if (BILANTEURS.includes(v.type)) this.suspendreBilansSecouristes(dossier, v);
+    if (SMUR_REFLEXE.includes(v.type)) this.noterReflexe(operateurId, dossier, v);
     this.prevoirRelance(dossier);
     this.changed();
+  }
+
+  /**
+   * Une équipe SMUR est engagée sur un dossier de départ réflexe : délai
+   * relevé, et information prioritaire du médecin régulateur quand c'est
+   * l'ARM qui l'a décidée avant de lui passer l'appel.
+   */
+  noterReflexe(operateurId, dossier, v) {
+    const r = dossier.reflexeSmur;
+    if (!r || r.statut === 'fait') return;
+    const delai = this.now() - r.a;
+    const parArm = operateurId && !this.estMR(operateurId) && !dossier.transfertRmA;
+    Object.assign(r, { statut: 'fait', engageA: this.now(), delaiS: Math.round(delai / 1000), parArm, enRetard: r.statut === 'retard' || delai > DELAI_REFLEXE_MS });
+    const min = delai < 60000 ? `${Math.max(1, Math.round(delai / 1000))} s` : `${Math.floor(delai / 60000)} min ${String(Math.round((delai % 60000) / 1000)).padStart(2, '0')}`;
+    if (parArm) {
+      this.journal(dossier, `Départ réflexe SMUR décidé par l'ARM (${v.nom}, ${min} après le décroché) — médecin régulateur informé`);
+      this.notifier('regulation', `INFO PRIORITAIRE : départ réflexe ${v.nom} engagé par l'ARM — ${dossier.regulation.motif || 'urgence vitale'} (dossier ${dossier.numero})`, { dossierId: dossier.id, pour: 'MR' });
+    } else {
+      this.journal(dossier, `SMUR engagé ${min} après le décroché${r.enRetard ? ' : départ réflexe en retard' : ''}`);
+    }
+  }
+
+  /** Départ réflexe attendu : signalé quand aucun SMUR n'est parti après 3 minutes. */
+  surveillerReflexe(dossier) {
+    if (dossier.statut === STATUT_DOSSIER.TERMINE) { dossier.reflexeSmur.statut = 'sans_objet'; return false; }
+    if (this.now() - dossier.reflexeSmur.a < DELAI_REFLEXE_MS) return false;
+    dossier.reflexeSmur.statut = 'retard';
+    this.journal(dossier, '⚠ Départ réflexe : aucune équipe SMUR engagée 3 minutes après le décroché');
+    this.notifier('alerte', `Départ réflexe SMUR oublié ? Dossier ${dossier.numero} (${dossier.regulation.motif || 'urgence vitale'}) : aucun SMUR engagé après 3 min.`, { dossierId: dossier.id });
+    return true;
   }
 
   /**
@@ -2848,6 +2947,13 @@ class GameEngine extends EventEmitter {
     const cl = scenarios.clinique(appel.scenarioId, appel.varianteId);
     if (cl) dossier.clinique = { etat: cl.initial, depuisA: this.now(), historique: [{ a: this.now(), etat: cl.initial }] };
     if (appel.trait) dossier.trait = appel.trait;
+    // Appelant qu'on ne quitte pas : enfant seul, parent d'un nourrisson,
+    // personne en grande détresse (pas d'attente, en ligne jusqu'aux secours).
+    {
+      const vx = sc && scenarios.trouverVariante(sc, appel.varianteId);
+      const raison = appel.trait && appel.trait.type === 'enfant' ? 'enfant' : (vx && vx.resterEnLigne) || (sc && sc.resterEnLigne) || null;
+      if (raison) dossier.resterEnLigne = raison;
+    }
     this.state.dossiers.push(dossier);
     this.journal(dossier, 'Création du dossier');
     const v = scenarios.trouverVariante(sc, appel.varianteId);
@@ -2861,6 +2967,8 @@ class GameEngine extends EventEmitter {
     }
     // Afflux de victimes : les victimes à trier et à évacuer.
     if (v && v.novi && !appel.doublon) this.creerNovi(dossier, v.novi);
+    // Départ réflexe SMUR attendu de l'ARM (arrêt cardiaque, pendaison…).
+    if (v && !appel.doublon && operateurId !== 'CODIS' && estReflexeSmur(sc, v)) dossier.reflexeSmur = { a: this.now(), statut: 'attendu' };
     // eCall : la position GPS du véhicule arrive avec l'appel.
     if (sc && sc.ecall && appel.lieu) {
       const e = appel.ecall || {};

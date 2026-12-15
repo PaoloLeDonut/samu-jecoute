@@ -2753,3 +2753,50 @@ test('résumé de l\'ARM automatique en style télégraphique, abréviations', (
   assert.strictEqual(r, 'H 58 ANS // DOULEUR THORACIQUE EN ETAU // EVA 7/10 // CONSCIENT // RESPIRE // ATCD STENT // TRAITEMENT ANTIAGREGANTS //');
   assert.strictEqual(abreger(r), 'H 58 ANS // DLR THO EN ETAU // EVA 7/10 // CS // RESPIRE // ATCD STENT // TTT ANTIAGREGANTS //');
 });
+
+test('départ réflexe : sans SMUR après 3 min, alerte ; engagé par l\'ARM, le MR est informé', () => {
+  const { engine, avancer } = creer();
+  const { dossier } = decrocher(engine, 'deces-deuil', 'recent');
+  assert.strictEqual(dossier.reflexeSmur.statut, 'attendu');
+  avancer(185000);
+  assert.strictEqual(dossier.reflexeSmur.statut, 'retard');
+  assert.ok(dossier.journal.some((j) => /Départ réflexe/.test(j.texte)));
+  const e2 = creer().engine;
+  const autre = decrocher(e2, 'deces-deuil', 'recent').dossier;
+  localiser(e2, autre);
+  e2.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  assert.strictEqual(autre.reflexeSmur.statut, 'fait');
+  assert.strictEqual(autre.reflexeSmur.parArm, true);
+  assert.ok(e2.state.notifications.some((n) => /départ réflexe/.test(n.texte) && n.pour === 'MR'));
+});
+
+test('rester en ligne : mettre en attente les parents d\'un nourrisson est signalé', () => {
+  const { engine } = creer();
+  const { dossier } = decrocher(engine, 'deces-deuil', 'recent');
+  assert.strictEqual(dossier.resterEnLigne, 'nourrisson');
+  engine.dispatch('local', { type: 'METTRE_EN_ATTENTE' });
+  assert.ok(dossier.journal.some((j) => /mis en attente/.test(j.texte) && /⚠/.test(j.texte)));
+});
+
+test('pas de départ réflexe pour un décès ancien ni pour un navire à quai', () => {
+  const { engine } = creer();
+  assert.ok(!decrocher(engine, 'ehpad-astreinte', 'deces-ancien').dossier.reflexeSmur);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  assert.ok(!decrocher(engine, 'navire', 'a-quai').dossier.reflexeSmur);
+});
+
+test('plaie du cœur et dissection aortique : admission directe au bloc', () => {
+  const { filiere } = require('../src/shared/lits');
+  assert.strictEqual(filiere({ motif: 'DOUL01', priorite: 'P1', grave: true, bilan: 'Homme de 30 ans, dissection aortique de type A, douleur thoracique déchirante.' }), 'BLOC');
+  assert.strictEqual(filiere({ motif: 'TRAU02', priorite: 'P0', grave: true, bilan: 'Plaie du cœur par arme blanche, TA 80/50.' }), 'BLOC');
+});
+
+test('établissement remarquable : la fiche est rattachée au dossier localisé', () => {
+  const { engine, avancer } = creer();
+  const { dossier } = decrocher(engine);
+  const { lieu } = require('../src/shared/etablissements');
+  const l = lieu('EHPAD_GARRIGUE');
+  localiser(engine, dossier, { ...l, precision: 'adresse', libelle: l.adresse });
+  avancer(1000);
+  assert.strictEqual(dossier.etablissement, 'EHPAD_GARRIGUE');
+});

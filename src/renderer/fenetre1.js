@@ -3,7 +3,7 @@
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
-   POSTE, apresRendu, htmlBilans, majHTMLOrientation, gererClicBilan */
+   POSTE, apresRendu, htmlBilans, majHTMLOrientation, gererClicBilan, basculerFicheEtablissement */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -67,6 +67,8 @@ document.addEventListener('keydown', (e) => {
 ui.infoLieu.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-geoloc]');
   if (b) envoyer({ type: 'LOCALISER_GEOLOC', dossierId: b.dataset.geoloc });
+  const f = e.target.closest('[data-fiche-etab]');
+  if (f) basculerFicheEtablissement(f.dataset.ficheEtab);
 });
 
 ui.moyens.addEventListener('pointerdown', (e) => {
@@ -342,7 +344,10 @@ function renduMoyens(dossier) {
   const boutonGeoloc = g && !dejaGeoloc
     ? ` <button type="button" class="btn btn-petit btn-geoloc ${g.etat}" data-geoloc="${dossier.id}" title="Localiser l'intervention sur la position du téléphone de l'appelant">📍 ${g.etat === 'precise' ? `Géoloc. précise ± ${g.rayon} m` : `Géoloc. approx. ± ${g.rayon} m (affinage en cours…)`} — Utiliser</button>`
     : g && g.etat === 'approx' ? ' <span class="geoloc-attente">📍 affinage de la géolocalisation en cours…</span>' : '';
-  majHTML(ui.infoLieu, `${echapper(texteLieu)}${boutonGeoloc}`);
+  const etab = dossier && dossier.etablissement && window.ETABLISSEMENTS
+    && window.ETABLISSEMENTS.ETABLISSEMENTS.find((x) => x.id === dossier.etablissement);
+  const boutonEtab = etab ? ` <button type="button" class="btn btn-petit btn-etab" data-fiche-etab="${etab.id}" title="Établissement remarquable : accès, personnel, DAE, protocoles">${etab.type === 'EHPAD' ? '🏠' : '🏫'} Fiche ${echapper(etab.nom)}</button>` : '';
+  majHTML(ui.infoLieu, `${echapper(texteLieu)}${boutonGeoloc}${boutonEtab}`);
 
   const lignes = etat.vehicules
     .filter((v) => v.statut !== 'hors_garde')

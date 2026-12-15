@@ -5,7 +5,7 @@
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    htmlBilans, majHTMLOrientation, gererClicBilan, htmlDecisions, estMR, libelleStatutAppel, delaiArriveeMs, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL,
-   htmlPartenaires, gererClicPartenaires */
+   htmlPartenaires, gererClicPartenaires, htmlFicheEtablissement */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -196,6 +196,7 @@ function renduSuivi(dossier) {
     : '<tr><td colspan="6" class="vide">Aucun moyen engagé.</td></tr>');
   const t = dossier.transmission;
   const blocs = [
+    dossier.etablissement ? htmlFicheEtablissement(dossier.etablissement) : '',
     t ? `<div class="bloc-transmission"><b>Transmission ARM → MR</b> (${echapper(t.par)}, ${formatHeure(t.a, true)})
       <div>« ${echapper(t.texte)} »</div></div>` : '',
   ].join('');

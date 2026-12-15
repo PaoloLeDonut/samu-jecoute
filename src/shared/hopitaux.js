@@ -7,10 +7,10 @@
 // main), NEUROCHIR (neurochirurgie).
 
 const HOPITAUX = [
-  { id: 'CHU_LAP', nom: 'CHU Montpellier — Lapeyronie', court: 'CHU Lapeyronie', commune: 'Montpellier', lat: 43.6317, lon: 3.8519, type: 'CHU', services: ['SAU', 'DECHOC', 'REA', 'USIC', 'BRULES', 'PSY'] },
+  { id: 'CHU_LAP', nom: 'CHU Montpellier — Lapeyronie', court: 'CHU Lapeyronie', commune: 'Montpellier', lat: 43.6317, lon: 3.8519, type: 'CHU', services: ['SAU', 'DECHOC', 'BLOC', 'REA', 'USIC', 'BRULES', 'PSY'] },
   { id: 'CHU_GDC', nom: 'CHU Montpellier — Gui de Chauliac', court: 'CHU Gui de Chauliac', commune: 'Montpellier', lat: 43.6302, lon: 3.8568, type: 'CHU', services: ['UNV', 'REA', 'NEUROCHIR', 'OPHTALMO'] },
   { id: 'CHU_ADV', nom: 'CHU Montpellier — Arnaud de Villeneuve', court: 'CHU A. de Villeneuve', commune: 'Montpellier', lat: 43.6374, lon: 3.8478, type: 'CHU', services: ['SAU_PED', 'MATER', 'USIC', 'REA'] },
-  { id: 'CH_BEZ', nom: 'CH Béziers', court: 'CH Béziers', commune: 'Béziers', lat: 43.3530, lon: 3.2343, type: 'CH', services: ['SAU', 'SAU_PED', 'DECHOC', 'REA', 'USIC', 'UNV', 'MATER', 'PSY', 'OPHTALMO'] },
+  { id: 'CH_BEZ', nom: 'CH Béziers', court: 'CH Béziers', commune: 'Béziers', lat: 43.3530, lon: 3.2343, type: 'CH', services: ['SAU', 'SAU_PED', 'DECHOC', 'BLOC', 'REA', 'USIC', 'UNV', 'MATER', 'PSY', 'OPHTALMO'] },
   { id: 'CH_SET', nom: 'CH du Bassin de Thau — Sète', court: 'CH Sète', commune: 'Sète', lat: 43.4036, lon: 3.6924, type: 'CH', services: ['SAU', 'SAU_PED', 'MATER', 'USIC', 'PSY'] },
   { id: 'CH_LUN', nom: 'CH Lunel', court: 'CH Lunel', commune: 'Lunel', lat: 43.6744, lon: 4.1348, type: 'CH', services: [] },
   { id: 'CH_CLE', nom: 'CH Clermont-l\'Hérault', court: 'CH Clermont', commune: 'Clermont-l\'Hérault', lat: 43.6271, lon: 3.4318, type: 'CH', services: ['SAU'] },
@@ -37,7 +37,7 @@ const HOPITAUX = [
 const LIBELLES_SERVICES = {
   SAU: 'Urgences', SAU_PED: 'Urg. pédiatriques', DECHOC: 'Déchocage', USIC: 'USIC',
   UNV: 'UNV', MATER: 'Maternité', REA: 'Réanimation', BRULES: 'Centre des brûlés', CAISSON: 'Caisson hyperbare',
-  PSY: 'Psychiatrie', OPHTALMO: 'Urg. ophtalmo', MAIN: 'SOS Mains', NEUROCHIR: 'Neurochirurgie',
+  PSY: 'Psychiatrie', OPHTALMO: 'Urg. ophtalmo', MAIN: 'SOS Mains', NEUROCHIR: 'Neurochirurgie', BLOC: 'Bloc opératoire',
 };
 
 module.exports = { HOPITAUX, LIBELLES_SERVICES };

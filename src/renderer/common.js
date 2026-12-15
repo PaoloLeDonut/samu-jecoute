@@ -1264,6 +1264,34 @@ function ouvrirGlossaire() {
   ecrire({ ouvert: true });
   g._placer();
 }
+/** Fiche d'un établissement remarquable (EHPAD, école) : accès, personnel, astreinte, DAE… */
+function htmlFicheEtablissement(id) {
+  const e = window.ETABLISSEMENTS && window.ETABLISSEMENTS.ETABLISSEMENTS.find((x) => x.id === id);
+  if (!e) return '';
+  const ligne = (l, t) => (t ? `<tr><th>${l}</th><td>${echapper(t)}</td></tr>` : '');
+  const ehpad = e.type === 'EHPAD';
+  return `<div class="fiche-etab"><div class="titre-fiche-etab">${ehpad ? '🏠' : '🏫'} Établissement remarquable — ${echapper(e.nom)}</div>
+    <table>${ligne('Adresse', `${e.adresse}, ${e.commune}`)}${ligne('Capacité', e.capacite)}${ligne('Accès', e.acces)}
+      ${ligne('Personnel (jour)', e.jour)}${ligne(ehpad ? 'Personnel (nuit)' : 'Hors temps scolaire', e.nuit)}
+      ${ligne(ehpad ? 'Astreinte' : 'Référent', e.astreinte)}${ligne(ehpad ? 'Médecin coordonnateur' : 'Santé scolaire', e.medecin)}
+      ${ligne(ehpad ? 'Chariot d\'urgence' : 'Pharmacie', e.chariot)}${ligne('Défibrillateur', e.dae)}${ligne(ehpad ? 'Protocoles' : 'PAI', e.protocoles)}</table></div>`;
+}
+
+/** Ouvre ou ferme la fiche d'établissement flottante. */
+function basculerFicheEtablissement(id) {
+  let f = document.querySelector('.fiche-etab-flottante');
+  if (f && f.dataset.id === id && !f.hidden) { f.hidden = true; return; }
+  if (!f) {
+    f = document.createElement('div');
+    f.className = 'fiche-etab-flottante';
+    f.addEventListener('click', (e) => { if (e.target.closest('[data-fermer-fiche]')) f.hidden = true; });
+    document.body.appendChild(f);
+  }
+  f.dataset.id = id;
+  f.innerHTML = `<button type="button" class="fermer-fiche" data-fermer-fiche title="Fermer">✕</button>${htmlFicheEtablissement(id)}`;
+  f.hidden = false;
+}
+
 // Le glossaire laissé ouvert se rouvre avec la fenêtre.
 window.addEventListener('DOMContentLoaded', () => {
   try { if (JSON.parse(localStorage.getItem('regul15.glossaire') || '{}').ouvert && document.querySelector('.barre-menu')) ouvrirGlossaire(); } catch { /* rien */ }

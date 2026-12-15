@@ -289,6 +289,11 @@ function creerFormulaire(conteneur, catalog, {
     const p = coche && catalog.PRIORITES.find((x) => x.id === coche.value);
     conteneur.querySelectorAll('.libelle-priorite').forEach((el) => {
       el.textContent = p ? p.label : 'NON DÉFINIE';
+      // P0 : rappel du départ réflexe que l'ARM décide seul.
+      el.title = p && p.id === 'P0'
+        ? `Départ réflexe : engagez le SMUR sans attendre le médecin, puis informez-le.\n- ${((window.DEPARTS_REFLEXES || {}).INDICATIONS || []).join('\n- ')}`
+        : '';
+      el.classList.toggle('reflexe', !!(p && p.id === 'P0'));
     });
   }
 

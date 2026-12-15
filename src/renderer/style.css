@@ -242,6 +242,7 @@ body {
 .priorite input:disabled + span { color: var(--ombre); }
 .priorite input:focus-visible + span { outline: 1px dotted #000; outline-offset: -4px; }
 .libelle-priorite { margin-left: 6px; font-weight: bold; text-transform: uppercase; }
+.libelle-priorite.reflexe::after { content: " → ENGAGEZ LE SMUR, PUIS INFORMEZ LE MR"; color: #c00000; cursor: help; }
 
 .priorite-P0 input:checked + span, .pastille.priorite-P0 { background: #000; }
 .priorite-P1 input:checked + span, .pastille.priorite-P1 { background: #c41a1a; }
@@ -1308,3 +1309,15 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .glossaire tr:nth-child(odd) { background: #f6f8fc; }
 .modale-hrp input, .modale-hrp select, .glossaire input { text-transform: none; }
 .panneau-reglages .carte-hrp { width: 480px; }
+
+/* ---- Fiche d'établissement remarquable (EHPAD, école) ---- */
+.fiche-etab { border: 1px solid #808080; background: #fffff0; margin: 0 0 6px; font-size: 11px; }
+.titre-fiche-etab { background: #000080; color: #fff; font-weight: bold; padding: 2px 6px; }
+.fiche-etab table { border-collapse: collapse; width: 100%; }
+.fiche-etab th { text-align: left; vertical-align: top; white-space: nowrap; padding: 2px 6px; color: #333; width: 1%; }
+.fiche-etab td { padding: 2px 6px; }
+.fiche-etab tr + tr th, .fiche-etab tr + tr td { border-top: 1px dotted #c0c0c0; }
+.fiche-etab-flottante { position: fixed; right: 12px; top: 70px; width: 420px; max-height: 70vh; overflow: auto; z-index: 900;
+  background: #c0c0c0; border: 2px outset #fff; padding: 18px 4px 4px; box-shadow: 2px 2px 6px rgba(0,0,0,.4); }
+.fiche-etab-flottante .fermer-fiche { position: absolute; top: 1px; right: 2px; font-size: 11px; padding: 0 5px; }
+.btn-etab { margin-left: 6px; }
