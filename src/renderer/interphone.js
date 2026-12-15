@@ -3,7 +3,7 @@
 // un téléphone fixe (bande 300–3400 Hz, léger grain). La voix passe en
 // WebRTC d'un PC à l'autre ; le serveur de jeu ne relaie que la mise en
 // relation (appel, SDP, candidats ICE).
-/* global window, document, navigator, RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, AudioContext, Audio, MediaStream, echapper */
+/* global window, document, navigator, RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, AudioContext, Audio, MediaStream, echapper, REGLAGES */
 
 (() => {
   const api = window.samu;
@@ -48,7 +48,7 @@
     return `${op.prenom} ${op.nom} (${op.fonction === 'MR' ? 'médecin régulateur' : 'ARM'})`.trim();
   };
 
-  const collegues = () => (etatJeu ? Object.values(etatJeu.operateurs).filter((o) => o.id !== moi && o.connecte) : []);
+  const collegues = () => (etatJeu ? Object.values(etatJeu.operateurs).filter((o) => o.id !== moi && o.connecte && !o.bot) : []);
 
   function majPanneau() {
     const liste = collegues();
@@ -223,12 +223,19 @@
     return { element, source, volume };
   }
 
+  // Micro choisi dans les réglages (le même que pour la dictée), sinon celui par défaut.
   async function ouvrirMicro() {
+    const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const choisi = typeof REGLAGES !== 'undefined' && REGLAGES.micro;
+    if (choisi) {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: choisi } }, video: false });
+      } catch {
+        info('Interphone : le micro choisi dans les réglages est introuvable, micro par défaut utilisé.');
+      }
+    }
     try {
-      return await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      });
+      return await navigator.mediaDevices.getUserMedia({ audio: base, video: false });
     } catch {
       return null;
     }

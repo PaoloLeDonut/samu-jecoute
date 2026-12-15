@@ -717,10 +717,10 @@ input:not([type]), input[type="text"], input[type="search"], textarea { text-tra
 .barre-menu .menu-notifs ~ .menu-reglages { margin-left: 0; }
 .barre-menu .menu-reglages { margin-left: auto; color: #555; }
 .barre-menu .menu-reglages ~ .menu-hote { margin-left: 0; }
-.panneau-reglages { width: 270px; }
-.panneau-reglages output { font-weight: bold; margin-left: 4px; }
-.panneau-reglages input[type=range] { width: 100%; }
-.panneau-reglages select { width: 100%; margin-top: 2px; }
+
+
+
+
 .barre-menu .menu-hote.pause::after { content: ' (pause)'; color: #c00000; font-weight: bold; }
 .panneau-hote {
   position: fixed; z-index: 950; width: 250px; padding: 6px 8px;
@@ -1242,3 +1242,69 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .table-file { width: 100%; margin-top: 3px; border-collapse: collapse; }
 .table-file td { padding: 1px 6px; border-bottom: 1px dotted #c8b98a; }
 .badge-file { background: #e8a000; color: #fff; border-radius: 8px; padding: 0 5px; font-size: 11px; }
+
+/* ---- Fenêtres hors simulation (Réglages, Session hôte) : style de l'accueil ---- */
+.modale-hrp {
+  position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+  background: rgba(15, 23, 42, 0.38); font: 13px 'Segoe UI', system-ui, Arial, sans-serif; color: #1f2937;
+  animation: hrp-fondu 0.12s ease-out;
+}
+.modale-hrp[hidden] { display: none; }
+@keyframes hrp-fondu { from { opacity: 0; } to { opacity: 1; } }
+.carte-hrp {
+  width: 540px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); display: flex; flex-direction: column;
+  background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28); overflow: hidden;
+}
+.entete-hrp { display: flex; align-items: center; gap: 10px; padding: 18px 22px 14px; border-bottom: 1px solid #eef0f4; }
+.entete-hrp h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; color: #16327c; }
+.fermer-hrp { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: #6b7280; font-size: 16px; cursor: pointer; }
+.fermer-hrp:hover { background: #f3f5fa; color: #16327c; }
+.corps-hrp { padding: 4px 22px 14px; overflow: auto; }
+.section-hrp { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-bottom: 1px solid #f0f2f6; }
+.section-hrp:last-child { border-bottom: 0; }
+.section-hrp h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: #6b7280; }
+.champ-hrp { display: flex; flex-direction: column; gap: 6px; }
+.ligne-hrp { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ligne-hrp.gauche { justify-content: flex-start; }
+.espace-hrp { width: 14px; }
+.grille-hrp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.boutons-hrp { display: flex; flex-wrap: wrap; gap: 8px; }
+.pied-hrp { padding: 10px 22px; border-top: 1px solid #eef0f4; background: #fafbfd; font-size: 11px; color: #6b7280; }
+.modale-hrp output { font-weight: 600; color: #16327c; }
+.modale-hrp input[type=range] { width: 100%; accent-color: #16327c; }
+.modale-hrp select, .modale-hrp input[type=number], .modale-hrp input[type=date], .modale-hrp input[type=time] {
+  font: inherit; padding: 7px 10px; border: 1px solid #d5d9e2; border-radius: 8px; background: #fff; color: #1f2937;
+}
+.modale-hrp select:focus, .modale-hrp input:focus { outline: none; border-color: #16327c; box-shadow: 0 0 0 3px rgba(22, 50, 124, 0.18); }
+.modale-hrp .champ-pourcent { width: 70px; }
+.modale-hrp .bouton-hrp.actif { background: #16327c; border-color: #16327c; color: #fff; }
+.modale-hrp .ligne-hrp select { flex: 1; min-width: 0; }
+/* Interrupteur (case à cocher en forme de bascule) */
+.interrupteur-hrp { display: flex; align-items: center; gap: 10px; cursor: pointer; line-height: 1.3; }
+.interrupteur-hrp input { position: absolute; opacity: 0; pointer-events: none; }
+.interrupteur-hrp span { flex: none; position: relative; width: 36px; height: 20px; border-radius: 10px; background: #d5d9e2; transition: background 0.15s; }
+.interrupteur-hrp span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: left 0.15s; }
+.interrupteur-hrp input:checked + span { background: #16327c; }
+.interrupteur-hrp input:checked + span::after { left: 18px; }
+.interrupteur-hrp input:focus-visible + span { box-shadow: 0 0 0 3px rgba(22, 50, 124, 0.25); }
+.interrupteur-hrp input:disabled + span { opacity: 0.45; }
+
+/* ---- Glossaire des abréviations (déplaçable, ou calé à droite) ---- */
+.glossaire {
+  position: fixed; z-index: 1900; width: 270px; max-height: 60vh; display: flex; flex-direction: column;
+  background: #fff; border: 1px solid #c9d0de; border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,0.22);
+  font: 12px 'Segoe UI', system-ui, Arial, sans-serif; overflow: hidden;
+}
+.glossaire[hidden] { display: none; }
+.glossaire.cale { top: 70px !important; right: 6px; left: auto !important; max-height: calc(100vh - 110px); border-radius: 10px 0 0 10px; }
+.entete-glossaire { display: flex; align-items: center; gap: 6px; padding: 7px 8px; background: #16327c; color: #fff; cursor: move; user-select: none; }
+.entete-glossaire b { flex: none; }
+.entete-glossaire input { flex: 1; min-width: 0; padding: 3px 6px; border: 0; border-radius: 6px; font: inherit; }
+.entete-glossaire button { border: 0; background: rgba(255,255,255,0.15); color: #fff; border-radius: 6px; cursor: pointer; padding: 2px 6px; }
+.glossaire.cale [data-caler-glossaire] { background: #ffd34d; color: #16327c; }
+.glossaire table { width: 100%; border-collapse: collapse; overflow: auto; display: block; }
+.glossaire th { text-align: left; padding: 4px 8px; font-family: Consolas, monospace; color: #16327c; white-space: nowrap; vertical-align: top; }
+.glossaire td { padding: 4px 8px 4px 0; color: #374151; }
+.glossaire tr:nth-child(odd) { background: #f6f8fc; }
+.modale-hrp input, .modale-hrp select, .glossaire input { text-transform: none; }
+.panneau-reglages .carte-hrp { width: 480px; }

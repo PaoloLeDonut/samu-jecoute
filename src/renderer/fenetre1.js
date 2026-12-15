@@ -264,7 +264,7 @@ function htmlFileRegulation() {
       <td>${formatDuree(now - (a.transfereRmA || a.recuA))}</td>
       <td>${echapper(d.regulation.motif || '—')}</td>
       <td>${echapper(d.circonstances.commune || '—')}</td>
-      <td class="resume-arm">${d.transmission ? echapper(d.transmission.texte) : echapper(d.regulation.resume || '')}</td>
+      <td class="resume-arm">${d.transmission ? echapper(d.transmission.texte) : echapper(abregerSiDemande(d.regulation.resume || ''))}</td>
       <td><button type="button" class="btn btn-petit btn-vert" data-prendre="${a.id}">Prendre</button></td>
     </tr>`).join('')}</tbody></table>`;
 }
@@ -352,12 +352,16 @@ function renduMoyens(dossier) {
       const engageable = STATUTS_ENGAGEABLES.includes(v.statut);
       const delai = lieu && engageable ? delaiArriveeMs(v, lieu, now) : null;
       const km = lieu ? distanceKm(positionVehicule(v, now), lieu) : null;
-      return { v, ici, engageable, delai, km };
+      // ASSU occupée : engageable plus tard, par sa file d'attente.
+      const enFile = !engageable && v.type === 'ASSU' && !['indisponible', 'hors_garde'].includes(v.statut);
+      return { v, ici, engageable, enFile, delai, km };
     })
-    .filter((x) => x.ici || !seulementDispo || x.engageable);
+    .filter((x) => x.ici || !seulementDispo || x.engageable || x.enFile);
   // Engagés sur ce dossier d'abord, puis par délai d'arrivée (ou par nom).
   lignes.sort((a, b) => (b.ici - a.ici)
     || (b.engageable - a.engageable)
+    || (b.enFile - a.enFile)
+    || ((a.v.file || []).length - (b.v.file || []).length)
     || ((a.delai ?? Infinity) - (b.delai ?? Infinity))
     || a.v.nom.localeCompare(b.v.nom));
 

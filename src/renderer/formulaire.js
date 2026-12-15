@@ -300,7 +300,9 @@ function creerFormulaire(conteneur, catalog, {
     remplir(dossier, { force = false } = {}) {
       champs().forEach((el) => {
         const [section, nom] = el.dataset.champ.split('.');
-        const valeur = dossier ? (dossier[section] && dossier[section][nom]) ?? '' : '';
+        let valeur = dossier ? (dossier[section] && dossier[section][nom]) ?? '' : '';
+        // Résumé de l'ARM : abrégé (DLR THO, ATCD…) si le poste le demande.
+        if (el.dataset.champ === 'regulation.resume' && valeur) valeur = abregerSiDemande(valeur);
         if (el.type === 'radio') {
           el.checked = el.value === valeur;
         } else if (force || (document.activeElement !== el && el.value !== valeur)) {

@@ -2706,3 +2706,50 @@ test('file d\'attente d\'une ASSU : priorité puis ancienneté, détournement ve
   assert.strictEqual(assu.dossierId, null);
   assert.strictEqual(assu.file.length, 0);
 });
+
+test('collègues simulés : un ARM simulé décroche, un médecin simulé régule et engage', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, hoteId: 'local' });
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'Test', prenom: 'Joueur', fonction: 'ARM' });
+  engine.dispatch('local', { type: 'REGLER_SESSION', botsArm: 1, botsMr: 1 });
+  const bots = Object.values(engine.getState().operateurs).filter((o) => o.bot && o.connecte);
+  assert.deepStrictEqual(bots.map((o) => o.fonction).sort(), ['ARM', 'MR']);
+  // Le médecin simulé ne prend pas les bilans par défaut : l'ARM joueur décide.
+  assert.strictEqual(engine.mrPresent(), false);
+  const appel = engine.genererAppel();
+  // Le joueur est libre : l'ARM simulé laisse sonner 15 s.
+  avancer(5000);
+  assert.strictEqual(appel.statut, 'entrant');
+  avancer(12000);
+  assert.notStrictEqual(appel.statut, 'entrant');
+  const d = engine.trouverDossier(appel.dossierId);
+  assert.ok(d, 'dossier créé par l\'ARM simulé');
+  assert.match(d.regulation.resume, / \/\/$/);
+  // Le médecin simulé prend l'appel transféré et applique la conduite à tenir.
+  avancer(15000);
+  assert.strictEqual(appel.statut, 'termine');
+  assert.ok(d.regulePar, 'régulé par le médecin simulé');
+  const p = d.regulation.priorite;
+  if (p !== 'P3') assert.ok(d.moyens.length > 0, 'moyen engagé');
+  // Retrait des collègues.
+  engine.dispatch('local', { type: 'REGLER_SESSION', botsArm: 0, botsMr: 0 });
+  assert.strictEqual(Object.values(engine.getState().operateurs).filter((o) => o.bot && o.connecte).length, 0);
+});
+
+test('collègues simulés : le médecin prend les bilans si l\'option est cochée', () => {
+  const { engine } = creer({ premierAppelMs: 1e12, hoteId: 'local' });
+  engine.dispatch('local', { type: 'CONNEXION', nom: 'Test', prenom: 'Joueur', fonction: 'ARM' });
+  engine.dispatch('local', { type: 'REGLER_SESSION', botsMr: 1, botsMrBilans: true });
+  assert.strictEqual(engine.mrPresent(), true);
+  assert.strictEqual(engine.getState().reglages.bots.mrBilans, true);
+});
+
+test('résumé de l\'ARM automatique en style télégraphique, abréviations', () => {
+  const { resumeARM, abreger } = require('../src/shared/resume-arm');
+  const r = resumeARM({
+    sexe: 'H', age: 'Il a 58 ans.', pitch: 'Mon mari a très mal à la poitrine, ça serre comme un étau !',
+    intensite: 'Il dit 7 sur 10.', conscient: 'Oui, il me parle.', respire: 'Oui, normalement.',
+    antecedents: 'Il a un stent depuis 2 mois.', traitement: 'Du Kardégic.',
+  });
+  assert.strictEqual(r, 'H 58 ANS // DOULEUR THORACIQUE EN ETAU // EVA 7/10 // CONSCIENT // RESPIRE // ATCD STENT // TRAITEMENT ANTIAGREGANTS //');
+  assert.strictEqual(abreger(r), 'H 58 ANS // DLR THO EN ETAU // EVA 7/10 // CS // RESPIRE // ATCD STENT // TTT ANTIAGREGANTS //');
+});

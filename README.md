@@ -292,6 +292,31 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.4.0
+
+- **Collègues simulés** (partie seule) : dans *Session hôte › Collègues
+  simulés*, on peut ajouter jusqu'à 3 ARM et 2 médecins régulateurs
+  « bots ». Les ARM bots décrochent les appels quand personne ne le fait
+  (plus vite si vous êtes déjà occupé), remplissent le dossier puis le
+  passent au médecin. Les MR bots régulent les appels qui attendent et
+  engagent le moyen le plus proche. Une case (décochée par défaut) leur
+  confie aussi les **bilans et contre-appels des secours** ; sinon ces
+  appels restent pour vous.
+- **Résumé ARM en style télégraphique** : quand l'ARM bot prend l'appel, le
+  résumé ressemble à ce qu'écrit un vrai ARM :
+  `H 58 ANS // DOULEUR THORACIQUE EN ETAU // EVA 7/10 // ATCD STENT //`.
+- **Abréviations** (Réglages › Affichage) : DLR, THO, TTT, ATCD, INCS,
+  AVP… Le bouton « Glossaire » ouvre une petite fenêtre qu'on peut déplacer,
+  laisser ouverte ou caler sur le bord droit (📌).
+- **ASSU toujours visibles** dans « Engageables seulement », même
+  occupées, puisqu'on peut les mettre en file d'attente (aussi depuis la
+  liste du dossier, rubrique « ASSU occupées : file d'attente »).
+- **Le micro choisi dans les Réglages sert aussi aux appels** entre
+  joueurs (interphone).
+- **Nouveaux menus Réglages et Session hôte**, au même style que l'écran
+  d'accueil : grande fenêtre centrée, rubriques claires, interrupteurs ;
+  fermeture par ✕, clic à côté ou Échap.
+
 ### Nouveautés de la version 1.3.3
 
 - **Dictée au micro en continu** : le bouton « 🎤 Dicter » s'allume et
