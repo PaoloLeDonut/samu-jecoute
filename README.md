@@ -101,3 +101,21 @@ dans la file. « Quitter » libère le poste tout de suite.
 ⚠️ Les échanges ne sont pas chiffrés et le mot de passe est la seule
 protection : ne laissez pas un port ouvert sur Internet en dehors des
 parties.
+
+---
+
+# Licence
+
+**SAMU, j'écoute** est distribué sous licence
+[PolyForm Noncommercial 1.0.0](LICENSE) :
+
+- ✅ jouer, copier, partager, modifier le jeu et son code, gratuitement ;
+- ✅ usage personnel, associatif, éducatif, formation ;
+- ❌ **aucun usage commercial** : pas de vente, pas de version payante, pas de
+  service payant construit dessus ;
+- toute copie ou version modifiée doit garder le fichier [LICENSE](LICENSE) et
+  la mention « Copyright (c) 2026 PaoloLeDonut ».
+
+Données tierces, sous leur propre licence : adresses, communes et découpage
+administratif issus d'Etalab / Base Adresse Nationale (Licence Ouverte),
+fonds de carte IGN – Géoplateforme, bibliothèque Leaflet (BSD-2-Clause).
