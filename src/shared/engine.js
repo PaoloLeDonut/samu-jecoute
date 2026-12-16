@@ -804,6 +804,7 @@ class GameEngine extends EventEmitter {
       RACCROCHER: () => this.raccrocher(operateurId),
       FERMER_DOSSIER: () => this.fermerDossier(operateurId),
       RATTACHER_APPEL: () => this.rattacherAppel(operateurId, action.dossierId),
+      ENGAGER_PLUS_PROCHE: () => this.engagerPlusProche(operateurId, action.dossierId, action.famille),
       TRANSFERER_RM: () => this.transfererRM(operateurId, action.transmission),
       CONTRE_APPEL: () => this.contreAppel(operateurId, action.dossierId),
       POSER_QUESTION: () => this.poserQuestion(operateurId, action.questionId),
@@ -1730,6 +1731,32 @@ class GameEngine extends EventEmitter {
     ], this.dureeBot(min, max));
     return true;
   }
+
+  /** Raccourci (clic droit sur un dossier) : engage le moyen disponible le plus proche d'une famille. */
+  engagerPlusProche(operateurId, dossierId, famille) {
+    const types = GameEngine.FAMILLES_RACCOURCI[famille];
+    const dossier = this.trouverDossier(dossierId);
+    if (!types || !dossier) return;
+    if (dossier.statut === STATUT_DOSSIER.TERMINE) {
+      this.message(operateurId, `Dossier ${dossier.numero} clos : réouvrez-le pour engager un moyen.`);
+      return;
+    }
+    if (!dossier.localisation) {
+      this.message(operateurId, `Dossier ${dossier.numero} : le lieu n'est pas localisé, engagement impossible.`);
+      return;
+    }
+    const v = this.moyenLePlusProche(types, dossier);
+    if (!v) {
+      this.message(operateurId, `Aucun moyen ${famille} disponible pour le dossier ${dossier.numero}.`);
+      return;
+    }
+    this.engagerMoyen(operateurId, v.id, dossier.id);
+    if (v.dossierId === dossier.id) this.message(operateurId, `${v.nom} engagé sur le dossier ${dossier.numero}.`);
+  }
+
+  static FAMILLES_RACCOURCI = {
+    SMUR: ['VLM', 'AR', 'AR_PED'], VSAV: ['VSAV'], ASSU: ['ASSU'], VLSM: ['VLSM'], HELI: ['HELI'],
+  };
 
   /** Moyen engageable du type voulu le plus rapide sur les lieux. */
   moyenLePlusProche(types, dossier) {

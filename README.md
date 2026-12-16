@@ -292,6 +292,16 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.6.0
+
+- **Clic droit sur un dossier** (liste générale, fenêtre 2) : menu de raccourcis — ouvrir, imprimer, priorité (sous-menu P0 à P3), engager le SMUR / VSAV / ASSU / VLSM / hélicoptère le plus proche (dossier localisé et non clos), prévenir PN/GN ou SP, contre-appeler, clôturer ou réouvrir.
+- **Aperçu avant impression** : dossier, ticket de départ et récapitulatif de partie s'affichent d'abord sur une feuille (A4 ou ticket), avec zoom, avant la boîte d'impression.
+- **Dossier complet** : le récapitulatif (n°, statut, régulation, décision, orientation) passe en tête, puis lieu d'intervention, patient, appelant.
+- **Ticket de départ** : renseignements patient (sexe, âge, conscience, respiration, antécédents, traitements, allergies…) et tous les moyens engagés avec leur état.
+- **Partenaires avisés** sur toutes les impressions : PN/GN, sapeurs-pompiers (heure, unité, accusé de réception) et conférences à trois.
+- Le bouton « Rattacher à un dossier » propose aussi les plans NOVI.
+- Correctif : l'impression depuis la fenêtre 2 ne faisait rien.
+
 ### Nouveautés de la version 1.5.0
 
 - **Collègues simulés plus réalistes** :

@@ -1359,7 +1359,7 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
   body.en-impression > *:not(#zone-impression) { display: none !important; }
   body.en-impression #zone-impression { display: block !important; }
 }
-#zone-impression { color: #000; background: #fff; font-family: "Courier New", Courier, monospace; font-size: 9.5pt; line-height: 1.25; }
+#zone-impression, #zone-apercu { color: #000; background: #fff; font-family: "Courier New", Courier, monospace; font-size: 9.5pt; line-height: 1.25; }
 .imp-page { width: 100%; }
 .imp-entete { border-top: 3px double #000; border-bottom: 3px double #000; padding: 3px 0; margin-bottom: 8px; }
 .imp-ligne-entete { display: flex; justify-content: space-between; font-size: 8pt; }
@@ -1379,7 +1379,7 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .imp-heure { width: 70px; white-space: nowrap; }
 .imp-bilan, .imp-appel { margin: 4px 0; page-break-inside: avoid; }
 .imp-bilan-titre { font-weight: bold; }
-#zone-impression pre { font-family: inherit; font-size: 8.5pt; white-space: pre-wrap; margin: 2px 0 2px 10px; }
+#zone-impression pre, #zone-apercu pre { font-family: inherit; font-size: 8.5pt; white-space: pre-wrap; margin: 2px 0 2px 10px; }
 .imp-vide { font-style: italic; margin: 2px 0; }
 .imp-pied { margin-top: 12px; border-top: 1px solid #000; font-size: 7.5pt; text-align: center; padding-top: 2px; }
 .impression-ticket { display: flex; justify-content: center; }
@@ -1390,4 +1390,29 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .imp-ticket-num { font-size: 12pt; font-weight: bold; }
 .imp-ticket-trait { overflow: hidden; white-space: nowrap; }
 .imp-ticket-texte { margin-left: 2mm; }
+.apercu-fond { position: fixed; inset: 0; z-index: 5000; display: flex; flex-direction: column; background: #808080; }
+.apercu-fond[hidden] { display: none; }
+.apercu-barre { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: var(--gris); border-bottom: 2px groove var(--blanc); }
+.apercu-titre { font: bold 11px var(--police); margin-right: auto; }
+.apercu-zone { flex: 1 1 auto; overflow: auto; padding: 16px; }
+.apercu-feuille { margin: 0 auto; background: #fff; box-shadow: 3px 3px 0 #404040; border: 1px solid #000; transform-origin: top center; }
+.apercu-feuille.feuille-page { width: 210mm; min-height: 297mm; padding: 12mm; box-sizing: border-box; zoom: 0.75; }
+.apercu-feuille.feuille-ticket { width: 84mm; padding: 4mm; box-sizing: border-box; }
+.apercu-feuille.feuille-page.zoom { zoom: 1; }
+.apercu-feuille.feuille-ticket.zoom { zoom: 1.4; }
+@media print { .apercu-fond { display: none !important; } }
 .btn-imprimer { margin-left: auto; font-size: 10px; padding: 0 6px; }
+
+/* Clic droit sur un dossier : raccourcis, sous-menus. */
+.menu-contexte { min-width: 190px; }
+.menu-contexte .titre-menu { font: bold 11px var(--police); padding: 3px 8px; background: var(--marine); color: #fff; margin-bottom: 2px; }
+.menu-contexte .separateur-menu { border-top: 1px solid var(--ombre); border-bottom: 1px solid var(--blanc); margin: 2px 1px; }
+.menu-contexte button:disabled { color: var(--ombre); background: none; }
+.menu-contexte .avec-sous-menu { position: relative; }
+.menu-contexte .sous-menu {
+  display: none; position: absolute; left: 100%; top: -3px; min-width: 200px; background: var(--gris); padding: 2px;
+  border: 1px solid; border-color: var(--blanc) var(--ombre-fonce) var(--ombre-fonce) var(--blanc); box-shadow: 2px 2px 4px rgba(0,0,0,0.4);
+}
+.menu-contexte.sous-menus-a-gauche .sous-menu { left: auto; right: 100%; }
+.menu-contexte .avec-sous-menu:hover > .sous-menu { display: block; }
+.menu-contexte .avec-sous-menu:hover > button { background: var(--marine); color: #fff; }

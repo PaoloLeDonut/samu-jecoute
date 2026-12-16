@@ -1,7 +1,7 @@
 // Fenêtre 2 : tableau de suivi (dossiers par onglet, moyens, fil des appels).
 /* global majFichePatient, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    creerCarte, htmlBilans, majHTMLOrientation, gererClicBilan, familleMoyen,
-   LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE, estMR, libelleStatutAppel */
+   LIBELLES_STATUT_APPEL, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_VEHICULE, estMR, libelleStatutAppel, ouvrirImpression */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -20,18 +20,72 @@ menuContexte.hidden = true;
 document.body.appendChild(menuContexte);
 document.addEventListener('contextmenu', (e) => {
   const tr = e.target.closest('tr[data-appel-entrant]');
-  if (!tr || !dernierEtat || estMR(dernierEtat)) return;
+  const ligneDossier = !tr && e.target.closest('tr[data-dossier]');
+  if ((!tr && !ligneDossier) || !dernierEtat) return;
+  if (tr && estMR(dernierEtat)) return;
   e.preventDefault();
-  menuContexte.innerHTML = `<button type="button" data-prendre-appel="${tr.dataset.appelEntrant}">Prendre appel</button>`;
-  menuContexte.style.left = `${e.clientX}px`;
-  menuContexte.style.top = `${e.clientY}px`;
+  menuContexte.innerHTML = tr
+    ? `<button type="button" data-prendre-appel="${tr.dataset.appelEntrant}">Prendre appel</button>`
+    : htmlMenuDossier(dernierEtat.dossiers.find((d) => d.id === ligneDossier.dataset.dossier));
   menuContexte.hidden = false;
+  // Le menu reste dans la fenêtre (vers le haut ou la gauche s'il déborde).
+  const { offsetWidth: l, offsetHeight: h } = menuContexte;
+  menuContexte.style.left = `${Math.max(0, Math.min(e.clientX, window.innerWidth - l - 4))}px`;
+  menuContexte.style.top = `${Math.max(0, Math.min(e.clientY, window.innerHeight - h - 4))}px`;
+  menuContexte.classList.toggle('sous-menus-a-gauche', e.clientX + l + 140 > window.innerWidth);
 });
+
+/** Raccourcis du clic droit sur un dossier de la liste. */
+function htmlMenuDossier(d) {
+  if (!d) return '';
+  const clos = d.statut === 'termine';
+  const p = d.prevenus || {};
+  const engager = (famille, libelle) => `<button type="button" data-menu-dossier="engager" data-famille="${famille}" ${clos ? 'disabled' : ''}>Engager ${libelle}</button>`;
+  return `<div class="titre-menu" data-menu-cible="${d.id}">Dossier ${echapper(d.numero)}</div>
+    <button type="button" data-menu-dossier="ouvrir">Ouvrir le dossier</button>
+    <button type="button" data-menu-dossier="imprimer">Imprimer…</button>
+    <div class="separateur-menu"></div>
+    <div class="avec-sous-menu"><button type="button" ${clos ? 'disabled' : ''}>Priorité (${echapper(d.regulation.priorite || '—')}) ▸</button>
+      <div class="sous-menu">${['P0', 'P1', 'P2', 'P3'].map((x) => `<button type="button" data-menu-dossier="priorite" data-priorite="${x}" ${clos ? 'disabled' : ''}>${d.regulation.priorite === x ? '✔ ' : ''}${x}</button>`).join('')}</div></div>
+    <div class="avec-sous-menu"><button type="button" ${clos ? 'disabled' : ''}>Engager le plus proche ▸</button>
+      <div class="sous-menu">
+        ${engager('SMUR', 'le SMUR le plus proche')}
+        ${engager('VSAV', 'le VSAV le plus proche')}
+        ${engager('ASSU', 'l\'ASSU la plus proche')}
+        ${engager('VLSM', 'la VLSM la plus proche')}
+        ${engager('HELI', 'l\'hélicoptère')}
+      </div></div>
+    <div class="separateur-menu"></div>
+    <button type="button" data-menu-dossier="prevenir" data-service="FDO" ${clos || p.FDO ? 'disabled' : ''}>${p.FDO ? 'PN/GN avisés ✔' : 'Prévenir PN/GN'}</button>
+    <button type="button" data-menu-dossier="prevenir" data-service="SP" ${clos || p.SP ? 'disabled' : ''}>${p.SP ? 'SP avisés ✔' : 'Prévenir SP'}</button>
+    <button type="button" data-menu-dossier="contre-appel" ${clos && d.classe !== 'autres' ? 'disabled' : ''}>Contre-appeler</button>
+    <div class="separateur-menu"></div>
+    ${clos ? '<button type="button" data-menu-dossier="reouvrir">Réouvrir</button>' : '<button type="button" data-menu-dossier="cloturer">Clôturer</button>'}`;
+}
+
+function actionMenuDossier(b) {
+  const cible = menuContexte.querySelector('[data-menu-cible]');
+  const dossierId = cible && cible.dataset.menuCible;
+  if (!dossierId) return;
+  const action = b.dataset.menuDossier;
+  menuContexte.hidden = true;
+  if (action === 'ouvrir') api.ouvrirDossier(dossierId);
+  else if (action === 'imprimer') ouvrirImpression(dossierId);
+  else if (action === 'priorite') api.dispatch({ type: 'MAJ_DOSSIER', dossierId, champ: 'regulation.priorite', valeur: b.dataset.priorite });
+  else if (action === 'engager') api.dispatch({ type: 'ENGAGER_PLUS_PROCHE', dossierId, famille: b.dataset.famille });
+  else if (action === 'prevenir') api.dispatch({ type: 'PREVENIR', dossierId, service: b.dataset.service });
+  else if (action === 'contre-appel') api.dispatch({ type: 'CONTRE_APPEL', dossierId });
+  else if (action === 'cloturer') api.dispatch({ type: 'CLOTURER_DOSSIER', dossierId });
+  else if (action === 'reouvrir') api.dispatch({ type: 'REOUVRIR_DOSSIER', dossierId });
+}
 
 // Les tableaux sont rafraîchis chaque seconde : on réagit au "pointerdown"
 // pour qu'un rafraîchissement ne puisse pas avaler le clic.
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('.menu-contexte')) menuContexte.hidden = true;
+  const choix = e.target.closest('[data-menu-dossier]');
+  if (choix) { if (!choix.disabled) actionMenuDossier(choix); return; }
+  if (e.target.closest('.menu-contexte')) return;
   // La fiche patient (amenée depuis l'autre fenêtre) gère ses propres clics.
   if (e.target.closest('.modale-patient-fond')) return;
   const prendre = e.target.closest('[data-prendre-appel]');

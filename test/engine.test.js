@@ -2872,3 +2872,16 @@ test('sauvegarde : les témoins à venir se rechargent, sans planter', () => {
   assert.ok(e2.state.appels.some((x) => x.temoin), 'le témoin appelle après rechargement');
   assert.ok(e2.state.appels.length > avant);
 });
+
+test('clic droit : engager le SMUR / le VSAV le plus proche d\'un dossier localisé', () => {
+  const { engine } = creer();
+  const { dossier } = decrocher(engine);
+  engine.dispatch('local', { type: 'ENGAGER_PLUS_PROCHE', dossierId: dossier.id, famille: 'SMUR' });
+  assert.strictEqual(dossier.moyens.length, 0, 'non localisé : rien n\'est engagé');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_PLUS_PROCHE', dossierId: dossier.id, famille: 'SMUR' });
+  engine.dispatch('local', { type: 'ENGAGER_PLUS_PROCHE', dossierId: dossier.id, famille: 'VSAV' });
+  assert.strictEqual(dossier.moyens.length, 2);
+  assert.ok(['VLM', 'AR', 'AR_PED'].includes(dossier.moyens[0].type));
+  assert.strictEqual(dossier.moyens[1].type, 'VSAV');
+});
