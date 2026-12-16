@@ -71,8 +71,8 @@ transfèrent, les MR régulent.
 - Ou faire tourner un **serveur dédié** sans fenêtre, sur un PC allumé en
   permanence ou un petit serveur loué (Node.js 20+) :
   ```
-  git clone https://github.com/PaoloLeDonut/samu-centre15-sim.git
-  cd samu-centre15-sim
+  git clone https://github.com/PaoloLeDonut/samu-jecoute.git
+  cd samu-jecoute
   npm install --omit=dev
   npm run serveur -- --port 8015 --mot-de-passe monsecret
   ```
