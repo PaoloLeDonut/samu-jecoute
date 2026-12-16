@@ -351,7 +351,7 @@ function candidatsRattachement(dossier) {
   const ref = dossier.localisation || dossier.geoloc;
   const now = Date.now();
   return etat.dossiers
-    .filter((d) => d.id !== dossier.id && !d.novi && (d.statut !== 'termine' || now - (d.termineA || 0) < 3600e3))
+    .filter((d) => d.id !== dossier.id && (d.statut !== 'termine' || now - (d.termineA || 0) < 3600e3))
     .map((d) => {
       const lieu = d.localisation || d.geoloc;
       return { d, km: ref && lieu ? distanceKm(ref, lieu) : null };
