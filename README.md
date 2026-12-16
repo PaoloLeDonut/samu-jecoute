@@ -1,14 +1,50 @@
 <p align="center"><img src="src/renderer/img/logo.svg" alt="SAMU, j'écoute" width="460"></p>
 
-# SAMU, j'écoute — simulation de régulation
+<p align="center"><a href="https://discord.gg/kYG9qDbXPB"><b>💬 Rejoindre le Discord</b></a></p>
 
-Jeu de gestion d'un centre de régulation SAMU (prise d'appels, décisions,
-moyens sur le terrain). Application de bureau Electron, en solo ou en
-réseau.
+# 🚨 SAMU, j'écoute
+
+Hello à toi ! *(je dis toi mais il faut __sacher__ que j'écris ce message alors que le serveur est vide)*
+
+Il y a peu, j'ai remarqué qu'aucun site ou logiciel de simulation de gestion d'un centre d'appels d'urgence ne correspondait à mes critères. C'est pour cela que j'ai décidé d'en faire un axé sur un CRRA 15, un **Centre de Régulation et de Réception des Appels du 15**, du SAMU donc.
+
+# Le jeu
+Le **principe** du jeu : deux rôles, deux façons de jouer
+- L'Assistant de Régulation Médicale (ARM)
+> Des appels arrivent avec de nombreux scénarios possible. Le but : poser des questions avec pleins de boutons, prioriser l'appel, remplir la fiche d'appel, donner des consignes ou renseigner l'appelant et engager les moyens adéquats si nécessaire (VSAV ou ASSU - voire VLSM, VLM, AR ou encore moyen héliporté).
+- Le Médecin Régulateur (MR)
+> Les ARM ont la possibilité de transférer un appel au MR pour des appels nécessitant une expertise médicale. Le MR gère aussi les bilans transmis par les moyens engagés et oriente les victimes vers les structures hospitalières à la fin des interventions.
+
+# Un gameplay immersif
+Le jeu est tellement immersif qu'il a la gueule d'un logiciel développé en 2002, car on le sait, nos services publics sont **__sous financés__** 🥰😌 et surtout très en **__retard__**. Y a même des bugs simulés exprès :
+- logiciel qui ne répond plus (on est sous windows XP ???) ;
+- erreur de "clé d'identification" (souvent accompagné d'un "PUTAIN ENCORE") ;
+- une session qui a expirée avec un mot de passe à retaper (génial ça pendant un appel d'urgence pour ACR... merci le service info).
+
+Concrètement, le jeu c'est :
+- Plus de 800 situations différentes, de la simple demande de conseil à l'arrêt cardiaque, en passant par les appels pièges
+- L'ensemble des moyens du département de l'Hérault (unique département pour l'instant)
+- Un suivi de A à Z de chaque appel : prise des informations, engagement des moyens, bilans des personnels sur place, orientation vers la structure
+- Possibilité de jouer en solo ou en réseau (peer to peer, avec Hamachi par exemple), entre ARM et médecins régulateurs, avec possibilité de communiquer entre les postes directement en jeu via un merveilleux téléphone. ⚠️ *Le jeu est pensé pour le jeu à plusieurs. Notamment ARM + MR. Il est tout à fait jouable seul cependant.*
+
+# TRANSPARENCEEEEEEEEEEEE
+
+Je ne vais pas passer par 4 chemins, *`[Erreur clé d'identification] [Réessayer]`*
+Je rigole pardon, **LE JEU EST ENTIEREMENT DEV PAR IAAAAAA** 🤖 (désolé pour l'eau...)
+Je m'occupe uniquement du game design, (des idées, des fonctionnalités à ajouter, des mécanismes de jeu et des tests) et surtout de prendre plaisir avec mes amis dessus (groupe un peu niche niveau jeux MDR).
+C'est la raison pour laquelle le jeu sera **EN LIBRE ACCÈS, GRATUIT, FREE, OPEN FOR EVERYONE**. Alors oui, ça m'a pris du temps, ça m'a demandé d'utiliser mon abonnement IA mais honnêtement je le payais déjà et je l'utilisais rarement. Et puis en plus je suis un gros chômeur, j'écris ce message à 4 jours de mes partiels du S5 de ma licence de droit, et je me retrouve à faire ça plutôt que réviser, donc mon temps a pas grande valeur lol (ni mes notes je le sens..)
+
+# Ptn tu parles, et du coup ?
+
+Actuellement il est pas dispo. ça fait quelques jours que je carbure à ajouter, retirer, modifier, refaire tout un truc. Donc je vous donnerai des nouvelles. Des poutous 💋
+
+---
+
+# Infos techniques
 
 Dans le jeu, on travaille sur **PARS 15** (*Paolo's Advanced Regulation
 Solution 15*), le logiciel de régulation fictif de l'éditeur fictif
-*Paolo's Solutions*.
+*Paolo's Solutions*. Application de bureau Electron, en solo ou en réseau.
 
 ## Télécharger le jeu (Windows 10/11)
 Onglet **Releases** du dépôt → télécharger `SAMU-jecoute-x.y.z.exe` → double-clic.
