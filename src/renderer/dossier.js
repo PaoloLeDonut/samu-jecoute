@@ -5,7 +5,7 @@
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    htmlBilans, majHTMLOrientation, gererClicBilan, htmlDecisions, estMR, libelleStatutAppel, delaiArriveeMs, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_DOSSIER, LIBELLES_STATUT_VEHICULE, LIBELLES_TYPE_APPEL, LIBELLES_STATUT_APPEL,
-   htmlPartenaires, gererClicPartenaires, htmlFicheEtablissement */
+   htmlPartenaires, gererClicPartenaires, htmlFicheEtablissement, ouvrirImpression */
 
 const api = window.samu;
 const $ = (id) => document.getElementById(id);
@@ -62,6 +62,7 @@ $('btn-enregistrer').addEventListener('click', () => {
 });
 $('btn-contre-appel').addEventListener('click', () => envoyer({ type: 'CONTRE_APPEL', dossierId }));
 $('btn-raccrocher').addEventListener('click', () => envoyer({ type: 'RACCROCHER' }));
+$('btn-imprimer').addEventListener('click', () => ouvrirImpression(dossierId));
 $('btn-cloturer').addEventListener('click', () => envoyer({ type: 'CLOTURER_DOSSIER', dossierId }));
 $('btn-reouvrir').addEventListener('click', () => envoyer({ type: 'REOUVRIR_DOSSIER', dossierId }));
 $('moyens').addEventListener('click', (e) => {

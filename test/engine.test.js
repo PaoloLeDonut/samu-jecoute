@@ -2715,17 +2715,23 @@ test('collègues simulés : un ARM simulé décroche, un médecin simulé régul
   assert.deepStrictEqual(bots.map((o) => o.fonction).sort(), ['ARM', 'MR']);
   // Le médecin simulé ne prend pas les bilans par défaut : l'ARM joueur décide.
   assert.strictEqual(engine.mrPresent(), false);
+  const garde = engine.genererAppel();
   const appel = engine.genererAppel();
-  // Le joueur est libre : l'ARM simulé laisse sonner 15 s.
-  avancer(5000);
-  assert.strictEqual(appel.statut, 'entrant');
-  avancer(12000);
-  assert.notStrictEqual(appel.statut, 'entrant');
+  // Le joueur est libre : l'ARM simulé lui laisse toujours un appel (le plus ancien).
+  avancer(60000);
+  assert.strictEqual(garde.statut, 'entrant', 'un appel reste pour le joueur');
+  assert.strictEqual(appel.statut, 'prise_en_charge');
   const d = engine.trouverDossier(appel.dossierId);
   assert.ok(d, 'dossier créé par l\'ARM simulé');
-  assert.match(d.regulation.resume, / \/\/$/);
-  // Le médecin simulé prend l'appel transféré et applique la conduite à tenir.
+  // Un vrai appel : il dure plus d'une minute, le dialogue s'écrit au fil de l'eau.
+  const lignes = appel.dialogue.length;
   avancer(15000);
+  assert.ok(appel.dialogue.length > lignes, 'le dialogue avance');
+  avancer(200000);
+  assert.strictEqual(appel.statut === 'regulation' || appel.statut === 'prise_en_charge' || appel.statut === 'termine', true);
+  assert.match(d.regulation.resume, / \/\/$/);
+  // Le médecin simulé prend l'appel transféré, discute, puis applique la conduite à tenir.
+  avancer(320000);
   assert.strictEqual(appel.statut, 'termine');
   assert.ok(d.regulePar, 'régulé par le médecin simulé');
   const p = d.regulation.priorite;
@@ -2824,4 +2830,45 @@ test('établissement remarquable : la fiche est rattachée au dossier localisé'
   localiser(engine, dossier, { ...l, precision: 'adresse', libelle: l.adresse });
   avancer(1000);
   assert.strictEqual(dossier.etablissement, 'EHPAD_GARRIGUE');
+});
+
+test('numéros : deux appelants différents n\'ont jamais le même numéro', () => {
+  const { engine } = creer();
+  const tels = new Set();
+  for (let i = 0; i < 30; i++) tels.add(engine.genererAppel().telephone);
+  assert.strictEqual(tels.size, 30);
+});
+
+test('même événement : un témoin appelle, l\'ARM rattache son appel au dossier existant', () => {
+  const { engine } = creer();
+  const { appel, dossier } = decrocher(engine, 'chute-rue', 'avc');
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: 'VLM_LUNEL' });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  const temoin = engine.genererTemoin(appel.id);
+  assert.ok(temoin.temoin);
+  assert.notStrictEqual(temoin.telephone, appel.telephone);
+  engine.dispatch('local', { type: 'APPEL_SUIVANT', appelId: temoin.id });
+  const neuf = engine.trouverDossier(temoin.dossierId);
+  assert.notStrictEqual(neuf.id, dossier.id);
+  assert.match(engine.reponseAppelant(temoin, neuf, 'qualite'), /passant/);
+  engine.dispatch('local', { type: 'RATTACHER_APPEL', dossierId: dossier.id });
+  assert.strictEqual(temoin.dossierId, dossier.id);
+  assert.ok(!engine.trouverDossier(neuf.id), 'le dossier vide du témoin disparaît');
+  assert.strictEqual(engine.state.operateurs.local.dossierOuvertId, dossier.id);
+  assert.ok(dossier.journal.some((j) => /rattaché/.test(j.texte)));
+});
+
+test('sauvegarde : les témoins à venir se rechargent, sans planter', () => {
+  const { engine } = creer();
+  const a = engine.genererAppel();
+  engine.prevus.push({ a: engine.now() + 5000, type: 'temoin', source: a.id }, { a: engine.now() + 5000, fn: () => {} });
+  const sauvegarde = engine.exporterSauvegarde();
+  const { engine: e2, avancer } = creer();
+  e2.restaurerSauvegarde(sauvegarde);
+  assert.strictEqual(e2.prevus.length, 1, 'seul l\'événement décrit par des données est gardé');
+  const avant = e2.state.appels.length;
+  avancer(10000);
+  assert.ok(e2.state.appels.some((x) => x.temoin), 'le témoin appelle après rechargement');
+  assert.ok(e2.state.appels.length > avant);
 });
