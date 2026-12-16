@@ -36,10 +36,6 @@ Je rigole pardon, **LE JEU EST ENTIEREMENT DEV PAR IAAAAAA** 🤖 (désolé pour
 Je m'occupe uniquement du game design, (des idées, des fonctionnalités à ajouter, des mécanismes de jeu et des tests) et surtout de prendre plaisir avec mes amis dessus (groupe un peu niche niveau jeux MDR).
 C'est la raison pour laquelle le jeu sera **EN LIBRE ACCÈS, GRATUIT, FREE, OPEN FOR EVERYONE**. Alors oui, ça m'a pris du temps, ça m'a demandé d'utiliser mon abonnement IA mais honnêtement je le payais déjà et je l'utilisais rarement. Et puis en plus je suis un gros chômeur, j'écris ce message à 4 jours de mes partiels du S5 de ma licence de droit, et je me retrouve à faire ça plutôt que réviser, donc mon temps a pas grande valeur lol (ni mes notes je le sens..)
 
-# Ptn tu parles, et du coup ?
-
-Actuellement il est pas dispo. ça fait quelques jours que je carbure à ajouter, retirer, modifier, refaire tout un truc. Donc je vous donnerai des nouvelles. Des poutous 💋
-
 ---
 
 # Jouer à plusieurs (réseau)
