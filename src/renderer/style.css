@@ -1330,3 +1330,64 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .modale-confirmation .corps-modale p { margin: 0; }
 .modale-confirmation .icone-avertissement { font-size: 28px; color: #c48a00; }
 .modale-confirmation .boutons-modale .btn { min-width: 80px; }
+
+/* Historique du numéro et rattachement (fenêtre 1). */
+.bandeau-numero {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; position: relative;
+  padding: 2px 4px; margin-bottom: 2px; font-size: 11px; background: #fffbe6; border: 1px solid #c8b870;
+}
+.bandeau-numero[hidden] { display: none; }
+.historique-numero { flex: 1 1 auto; }
+.btn-historique { font-family: var(--police-mono); font-size: 10px; padding: 0 4px; }
+.historique-perdu { color: #806000; font-family: var(--police-mono); font-size: 10px; }
+.rattacher { position: relative; }
+.liste-rattacher {
+  position: absolute; z-index: 50; left: 0; top: 100%; width: 380px; max-height: 260px; overflow-y: auto;
+  display: flex; flex-direction: column; background: #fff; border: 2px outset #d4d0c8; box-shadow: 2px 2px 4px rgba(0,0,0,0.35);
+}
+.ligne-rattacher { text-align: left; border: 0; border-bottom: 1px solid #ddd; background: #fff; padding: 3px 6px; font-size: 11px; cursor: pointer; }
+.ligne-rattacher:hover { background: #0a246a; color: #fff; }
+.ligne-rattacher span { display: block; color: inherit; opacity: 0.8; font-size: 10px; }
+
+/* ---- Impression (dossier, ticket de départ, récapitulatif) ---- */
+#zone-impression { display: none; }
+.modale-impression { min-width: 360px; }
+.choix-impression { display: block; margin: 4px 0 4px 8px; }
+@media print {
+  @page { margin: 12mm; }
+  html, body, body.en-impression { height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; display: block !important; }
+  body.en-impression > *:not(#zone-impression) { display: none !important; }
+  body.en-impression #zone-impression { display: block !important; }
+}
+#zone-impression { color: #000; background: #fff; font-family: "Courier New", Courier, monospace; font-size: 9.5pt; line-height: 1.25; }
+.imp-page { width: 100%; }
+.imp-entete { border-top: 3px double #000; border-bottom: 3px double #000; padding: 3px 0; margin-bottom: 8px; }
+.imp-ligne-entete { display: flex; justify-content: space-between; font-size: 8pt; }
+.imp-titre { text-align: center; font-weight: bold; font-size: 13pt; letter-spacing: 2px; margin-top: 3px; }
+.imp-sous-titre { text-align: center; font-size: 10pt; }
+.imp-section { margin: 6px 0 8px; page-break-inside: auto; }
+.imp-titre-section { font-weight: bold; border-bottom: 1px dashed #000; margin-bottom: 3px; }
+.imp-titre-section::before { content: "■ "; }
+.imp-table { border-collapse: collapse; width: 100%; }
+.imp-table th { text-align: left; width: 26ch; font-weight: normal; vertical-align: top; padding: 1px 6px 1px 0; }
+.imp-table th::after { content: " :"; }
+.imp-table td { vertical-align: top; padding: 1px 0; }
+.imp-grille { border-collapse: collapse; width: 100%; font-size: 8.5pt; }
+.imp-grille th, .imp-grille td { border: 1px solid #000; padding: 1px 3px; text-align: left; vertical-align: top; }
+.imp-grille th { background: #ddd; }
+.imp-journal td { border: 0; border-bottom: 1px dotted #888; }
+.imp-heure { width: 70px; white-space: nowrap; }
+.imp-bilan, .imp-appel { margin: 4px 0; page-break-inside: avoid; }
+.imp-bilan-titre { font-weight: bold; }
+#zone-impression pre { font-family: inherit; font-size: 8.5pt; white-space: pre-wrap; margin: 2px 0 2px 10px; }
+.imp-vide { font-style: italic; margin: 2px 0; }
+.imp-pied { margin-top: 12px; border-top: 1px solid #000; font-size: 7.5pt; text-align: center; padding-top: 2px; }
+.impression-ticket { display: flex; justify-content: center; }
+.imp-ticket { width: 76mm; font-size: 9pt; }
+.imp-ticket > div { white-space: pre-wrap; }
+.imp-ticket-centre { text-align: center; }
+.imp-ticket-titre { text-align: center; font-weight: bold; font-size: 14pt; letter-spacing: 3px; margin: 2px 0; }
+.imp-ticket-num { font-size: 12pt; font-weight: bold; }
+.imp-ticket-trait { overflow: hidden; white-space: nowrap; }
+.imp-ticket-texte { margin-left: 2mm; }
+.btn-imprimer { margin-left: auto; font-size: 10px; padding: 0 6px; }

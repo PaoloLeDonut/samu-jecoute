@@ -1,5 +1,5 @@
 // Outils communs aux deux fenêtres : horloge, formatage, abonnement à l'état.
-/* global BroadcastChannel, saisieProgiciel, window, document, HORAIRES */
+/* global BroadcastChannel, saisieProgiciel, window, document, HORAIRES, imprimerRecap */
 
 const pad2 = (n) => String(n).padStart(2, '0');
 // Heure de jeu = heure réelle + décalage choisi par l'hôte (début de nuit…).
@@ -1486,6 +1486,9 @@ function initReglages() {
         ${interrupteur('bugs', 'Petits bugs du logiciel (réalisme)')}
         ${interrupteur('masquerIp', 'Masquer l\'adresse IP en haut de l\'écran')}
       </section>
+      <section class="section-hrp"><h3>Impression</h3>
+        <div><button type="button" class="bouton-hrp petit" data-imprimer-recap>🖨 Imprimer le récapitulatif de la partie</button></div>
+      </section>
       <section class="section-hrp"><h3>Fonction</h3>
         <div class="ligne-hrp"><span data-fonction-actuelle>Fonction : —</span>
           <button type="button" class="bouton-hrp petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>
@@ -1533,6 +1536,10 @@ function initReglages() {
   });
   fermetureModaleHrp(panneau);
   panneau.querySelector('[data-ouvrir-glossaire]').addEventListener('click', () => { panneau.hidden = true; ouvrirGlossaire(); });
+  panneau.querySelector('[data-imprimer-recap]').addEventListener('click', () => {
+    panneau.hidden = true;
+    if (typeof imprimerRecap === 'function') imprimerRecap();
+  });
   panneau.addEventListener('change', (e) => {
     const cle = e.target.dataset && e.target.dataset.reglageCase;
     if (cle) ecrireReglages({ [cle]: !!e.target.checked });

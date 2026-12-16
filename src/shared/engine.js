@@ -296,9 +296,9 @@ class GameEngine extends EventEmitter {
   intervalleAppelMs() {
     // Ce sont les ARM qui décrochent : le flux suit leur nombre (un médecin
     // régulateur compte pour un demi-poste : il prend les rappels et les
-    // appels à réguler).
-    // Les collègues simulés soulagent le joueur : ils ne font pas venir plus d'appels.
-    const connectes = Object.values(this.state.operateurs).filter((o) => o.connecte && !o.bot);
+    // appels à réguler). Les collègues simulés comptent comme des joueurs :
+    // une salle de 4 ARM reçoit autant d'appels qu'en réseau.
+    const connectes = Object.values(this.state.operateurs).filter((o) => o.connecte);
     const arm = connectes.filter((o) => o.fonction !== FONCTIONS.MR).length;
     const mr = connectes.length - arm;
     const n = Math.max(1, arm + 0.5 * mr);
@@ -359,7 +359,9 @@ class GameEngine extends EventEmitter {
     this.state = s.state;
     this.state.horloge = this.state.horloge || { decalageMs: 0 };
     this.state.horloge.decalageMs = (this.state.horloge.decalageMs || 0) - delta;
-    this.prevus = s.prevus || [];
+    // Les événements à venir décrits par des données se rechargent ; ceux qui
+    // portaient une fonction (perdue à l'enregistrement) sont abandonnés.
+    this.prevus = (s.prevus || []).filter((p) => p && p.type);
     this.recents = s.recents || [];
     this.prochainAppelA = s.prochainAppelA || this.now() + 5000;
     this.prochaineRotationA = s.prochaineRotationA || this.now() + ROTATION_MOYENS_MS[0];
@@ -561,7 +563,8 @@ class GameEngine extends EventEmitter {
     }
     for (const p of this.prevus.filter((x) => now >= x.a)) {
       this.prevus.splice(this.prevus.indexOf(p), 1);
-      p.fn();
+      if (typeof p.fn === 'function') p.fn();
+      else if (p.type === 'temoin') this.genererTemoin(p.source);
       change = true;
     }
     return change;
@@ -800,6 +803,7 @@ class GameEngine extends EventEmitter {
       REPRENDRE_APPEL: () => this.reprendreAppel(operateurId, action.appelId),
       RACCROCHER: () => this.raccrocher(operateurId),
       FERMER_DOSSIER: () => this.fermerDossier(operateurId),
+      RATTACHER_APPEL: () => this.rattacherAppel(operateurId, action.dossierId),
       TRANSFERER_RM: () => this.transfererRM(operateurId, action.transmission),
       CONTRE_APPEL: () => this.contreAppel(operateurId, action.dossierId),
       POSER_QUESTION: () => this.poserQuestion(operateurId, action.questionId),
@@ -971,7 +975,7 @@ class GameEngine extends EventEmitter {
 
   seulementMR() {
     const connectes = Object.values(this.state.operateurs).filter((o) => o.connecte && !o.bot);
-    return connectes.length > 0 && connectes.every((o) => o.fonction === FONCTIONS.MR);
+    return connectes.length > 0 && connectes.every((o) => o.fonction === FONCTIONS.MR) && !this.bots(FONCTIONS.ARM).length;
   }
 
   /** Tire le scénario d'un nouvel appel, en évitant les plus récents (la nuit : appels de nuit). */
@@ -1001,8 +1005,94 @@ class GameEngine extends EventEmitter {
       varianteId: variante.id,
     });
     this.preparerAppel(appel, scenario, variante);
+    if (!tirage) this.prevoirTemoins(appel, scenario, variante);
     this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
     return appel;
+  }
+
+  /**
+   * Même événement, plusieurs appelants : sur la voie publique, d'autres
+   * témoins appellent dans les minutes qui suivent (chacun son numéro).
+   */
+  prevoirTemoins(appel, scenario, variante) {
+    if (!this.aleas || !['route', 'rue', 'public', 'nature', 'travail'].includes(scenario.lieuType)) return;
+    if (scenario.ligne || scenario.soignant || scenario.ecall || scenario.piege || variante.novi || variante.tapote) return;
+    if (scenarios.appelantEstVictime(scenario, variante)) return;
+    const grave = ['P0', 'P1'].includes(variante.attendu.priorite);
+    if (this.random() >= (grave ? 0.45 : 0.2)) return;
+    const nb = 1 + (this.random() < 0.35 ? 1 : 0);
+    for (let i = 0; i < nb; i++) {
+      this.prevus.push({ a: this.now() + 40000 + this.random() * 200000, type: 'temoin', source: appel.id });
+    }
+  }
+
+  /** Un autre témoin appelle pour l'événement de l'appel source. */
+  genererTemoin(sourceId) {
+    const source = this.trouverAppel(sourceId);
+    if (!source || this.seulementMR()) return null;
+    const scenario = scenarios.trouverScenario(source.scenarioId);
+    const variante = scenario && scenarios.trouverVariante(scenario, source.varianteId);
+    if (!variante) return null;
+    const appel = this.nouvelAppel({
+      telephone: this.numeroAleatoire(),
+      type: TYPE_APPEL.INITIAL,
+      statut: STATUT_APPEL.ENTRANT,
+      scenarioId: scenario.id,
+      varianteId: variante.id,
+    });
+    Object.assign(appel, {
+      lieu: { ...source.lieu }, humeur: this.tirerHumeur(scenario), doublon: true, temoin: true, evenementDe: source.id,
+      trait: null, pitchTrait: null,
+    });
+    const route = scenario.lieuType === 'route';
+    appel.pitch = this.choisir(route ? [
+      'Allô ? Il y a un accident, {adresse}, à {commune}. Je ne sais pas si on vous a déjà appelés.',
+      'Bonjour, je passe en voiture, il y a eu un accident {adresse}, il y a des gens arrêtés autour.',
+      'Oui, allô, il y a un accident à {commune}, {adresse}. Quelqu\'un a appelé ? Je ne sais pas.',
+    ] : [
+      'Allô ? Il y a quelqu\'un qui ne va pas bien, {adresse} à {commune}, il y a du monde autour. On vous a prévenus ?',
+      'Bonjour, je suis passant, il y a une personne au sol {adresse}, à {commune}. Je ne sais pas si quelqu\'un a appelé.',
+      'Allô, le SAMU ? Il s\'est passé quelque chose {adresse}, il y a un attroupement, je préfère appeler.',
+    ]);
+    appel.patienceA = this.patience(appel, 'sonnerie');
+    this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+    return appel;
+  }
+
+  /**
+   * Rattacher l'appel en cours (et ce qu'il a déjà noté) à un dossier
+   * existant : même événement, déjà pris en charge. Le dossier créé pour cet
+   * appel disparaît s'il ne contient rien d'autre.
+   */
+  rattacherAppel(operateurId, dossierId) {
+    const appel = this.appelActif(operateurId);
+    const op = this.operateur(operateurId);
+    const cible = this.trouverDossier(dossierId);
+    const courantId = (appel && appel.dossierId) || op.dossierOuvertId;
+    const courant = this.trouverDossier(courantId);
+    if (!courant || !cible || cible.id === courant.id) return;
+    if (this.state.appels.some((a) => a.dossierId === courant.id && a !== appel && a.statut !== STATUT_APPEL.TERMINE)) {
+      this.message(operateurId, 'Ce dossier a d\'autres appels en cours : rattachement impossible.');
+      return;
+    }
+    if (this.moyensDuDossier(courant.id).length || courant.moyens.length) {
+      this.message(operateurId, 'Des moyens sont engagés sur ce dossier : rattachement impossible.');
+      return;
+    }
+    if (cible.statut === STATUT_DOSSIER.TERMINE) this.reouvrirDossier(cible.id);
+    // Les appels du dossier courant passent sur le dossier cible.
+    for (const a of this.state.appels.filter((x) => x.dossierId === courant.id)) {
+      a.dossierId = cible.id;
+      cible.appelIds = [...new Set([...(cible.appelIds || []), a.id])];
+      this.ligne(a, 'SYSTEME', `Appel rattaché au dossier ${cible.numero}`);
+    }
+    const tel = (appel && appel.telephone) || courant.appelant.telephone;
+    this.journal(cible, `Appel du ${tel} rattaché au dossier (même événement)${courant.journal.length > 1 ? ` — notes du dossier ${courant.numero} reprises` : ''}`);
+    for (const j of courant.journal.filter((x) => !/^Création du dossier/.test(x.texte))) cible.journal.push({ ...j, texte: `[${courant.numero}] ${j.texte}` });
+    cible.journal.sort((x, y) => x.a - y.a);
+    this.state.dossiers.splice(this.state.dossiers.indexOf(courant), 1);
+    if (op.dossierOuvertId === courant.id) op.dossierOuvertId = cible.id;
+    this.changed();
   }
 
   /** Scénarios qu'un CTA-CODIS traite en départ réflexe (voie publique, malaise…). */
@@ -1236,11 +1326,32 @@ class GameEngine extends EventEmitter {
       ? scenarios.precisions(appel.scenarioId, appel.varianteId).find((p) => p.id === questionId) : null;
     const tapote = this.tapotements(appel);
     if (tapote) return this.reponseTapotee(appel, tapote, questionId, !!precise);
+    if (appel.temoin) {
+      const t = this.reponseTemoin(appel, questionId);
+      if (t) return t;
+    }
     const brute = precise ? precise.reponse : scenarios.reponse(appel.scenarioId, appel.varianteId, questionId, etat, this.random);
     if (!appel.trait) return brute;
     const s = scenarios.trouverScenario(appel.scenarioId);
     const profil = scenarios.profilVictime(s, scenarios.trouverVariante(s, appel.varianteId), etat);
     return appelants.transformer(appel.trait, questionId, brute, profil, this.random);
+  }
+
+  /** Un témoin de passage : il ne connaît pas la victime. */
+  reponseTemoin(appel, questionId) {
+    if (!appel.temoinNom) {
+      appel.temoinNom = this.choisir(['Thomas Vidal', 'Sandrine Coste', 'Karim Benali', 'Julie Marty', 'Patrick Gros', 'Nadia Haddad', 'Sébastien Roux']);
+    }
+    const inconnu = 'Je ne sais pas, je ne connais pas la personne, je passais.';
+    return {
+      nom_appelant: `${appel.temoinNom}.`,
+      qualite: 'Je suis juste un passant, je ne connais pas la personne.',
+      rappel: 'Oui, sur ce numéro.',
+      nom_patient: inconnu, naissance: inconnu, medecin: inconnu, antecedents: inconnu, traitement: inconnu,
+      anticoagulants: inconnu, allergies: inconnu, operation: inconnu, diabete: inconnu, cardiaque: inconnu, vit_seul: inconnu,
+      autres_secours: this.random() < 0.5 ? 'Je crois que quelqu\'un d\'autre vous a appelés, mais je préfère être sûr.' : 'Je ne sais pas si quelqu\'un a appelé.',
+      aupres: 'Je suis un peu à l\'écart, il y a déjà des gens à côté de la personne.',
+    }[questionId] || null;
   }
 
   /** Code de tapotements de l'appelant qui ne peut pas parler (ou null). */
@@ -1412,6 +1523,7 @@ class GameEngine extends EventEmitter {
     if (!this.bots().length || this.now() < (this.prochainBotA || 0)) return false;
     this.prochainBotA = this.now() + 1000;
     let change = false;
+    for (const op of this.bots()) if (op.tache && this.avancerTache(op)) change = true;
     for (const op of this.bots(FONCTIONS.ARM)) if (this.botArm(op)) change = true;
     for (const op of this.bots(FONCTIONS.MR)) if (this.botMr(op)) change = true;
     return change;
@@ -1419,39 +1531,126 @@ class GameEngine extends EventEmitter {
 
   /** Temps de travail d'un collègue simulé sur un appel (il n'en prend pas d'autre pendant ce temps). */
   occuperBot(op, min, max) {
-    op.occupeJusquA = this.now() + (this.aleas ? min + this.random() * (max - min) : (min + max) / 2) * 1000;
+    op.occupeJusquA = this.now() + this.dureeBot(min, max);
   }
 
-  /** ARM simulé : décroche un appel qui sonne depuis un moment. */
+  /** Durée tirée entre min et max secondes (milieu de l'intervalle sans aléas). */
+  dureeBot(min, max) {
+    return (this.aleas ? min + this.random() * (max - min) : (min + max) / 2) * 1000;
+  }
+
+  /** Durée d'un appel selon sa gravité (secondes) : un P0 va vite, un conseil prend du temps. */
+  static DUREES_BOT = {
+    arm: { P0: [50, 80], P1: [70, 120], P2: [90, 170], P3: [100, 200] },
+    mr: { P0: [35, 70], P1: [60, 120], P2: [90, 180], P3: [120, 240] },
+  };
+
+  /**
+   * Un collègue simulé est en ligne : ses répliques s'égrènent au fil de
+   * l'appel (premières tout de suite, dernières juste avant la fin), puis il
+   * agit à la fin de l'appel. Sauvegardable : que des données.
+   */
+  lancerTache(op, appel, type, lignes, duree, extra = {}) {
+    const debut = this.now();
+    const n = Math.max(1, lignes.length);
+    op.tache = {
+      type, appelId: appel.id, finA: debut + duree,
+      lignes: lignes.map(([qui, texte], i) => ({ a: debut + Math.round((duree * 0.9 * i) / n), qui, texte })),
+      ...extra,
+    };
+    this.avancerTache(op);
+  }
+
+  avancerTache(op) {
+    const t = op.tache;
+    const appel = this.trouverAppel(t.appelId);
+    // Appel perdu en route (coupure réseau, appelant qui raccroche) : la tâche s'arrête.
+    if (!appel || appel.statut !== STATUT_APPEL.PRISE_EN_CHARGE || appel.operateurId !== op.id) {
+      op.tache = null;
+      return true;
+    }
+    let change = false;
+    while (t.lignes.length && t.lignes[0].a <= this.now()) {
+      const l = t.lignes.shift();
+      this.ligne(appel, l.qui, l.texte);
+      change = true;
+    }
+    const dossier = this.trouverDossier(appel.dossierId);
+    const sc = dossier && scenarios.trouverScenario(dossier.scenarioId);
+    const variante = sc && scenarios.trouverVariante(sc, dossier.varianteId);
+    // ARM simulé : l'adresse est saisie, puis le départ réflexe part avant la fin de l'appel.
+    if (t.remplirA && this.now() >= t.remplirA && dossier && variante) {
+      t.remplirA = null;
+      this.remplirArmAuto(appel, dossier, sc, variante, op.id);
+      change = true;
+    }
+    if (this.now() < t.finA) return change;
+    op.tache = null;
+    if (!dossier || !variante) { this.raccrocher(op.id); return true; }
+    if (t.type === 'temoin') {
+      // Pas de « raccrocher » : le dossier de l'événement n'est pas à classer.
+      this.ligne(appel, 'SYSTEME', 'Appel terminé');
+      this.terminerAppel(appel);
+      this.occuperBot(op, 5, 15);
+      return true;
+    }
+    if (t.type === 'arm') {
+      if (this.regulationAssuree()) this.transfererRM(op.id, dossier.regulation.resume || '');
+      else this.regulerAuto(op.id, dossier, appel, variante);
+      this.occuperBot(op, 15, 40); // il finit de saisir avant de reprendre un appel
+    } else if (t.type === 'rappel') {
+      this.finirRappelBot(op, appel, dossier, variante);
+      this.occuperBot(op, 10, 25);
+    } else if (t.type === 'secours') {
+      this.ligne(appel, 'MR', 'Bien reçu, je m\'en occupe.');
+      if (!this.moyensDuDossier(dossier.id).length) this.regulerAuto(op.id, dossier, appel, variante);
+      else this.raccrocher(op.id);
+      this.occuperBot(op, 15, 40);
+    } else {
+      this.regulerAuto(op.id, dossier, appel, variante);
+      this.occuperBot(op, 20, 50);
+    }
+    return true;
+  }
+
+  /** Un collègue simulé est-il disponible (ni en ligne, ni en train de saisir) ? */
+  botLibre(op) {
+    return !op.tache && this.now() >= (op.occupeJusquA || 0) && !this.appelActif(op.id);
+  }
+
+  /**
+   * ARM simulé : décroche un appel qui sonne. Il laisse toujours au moins un
+   * appel à chaque ARM joueur qui n'est pas en ligne (« Appel suivant » ne
+   * reste jamais vide à cause de lui).
+   */
   botArm(op) {
-    if (this.now() < (op.occupeJusquA || 0) || this.appelActif(op.id)) return false;
-    const armJoueur = this.humains().some((o) => o.fonction === FONCTIONS.ARM);
-    const libre = armJoueur && this.humains().some((o) => o.fonction === FONCTIONS.ARM && !this.appelActif(o.id));
-    // Le joueur a la main : l'ARM simulé laisse sonner un peu avant de décrocher.
-    const attente = !armJoueur ? 3000 : libre ? 15000 : 6000;
-    const appel = this.state.appels
-      .filter((a) => a.statut === STATUT_APPEL.ENTRANT && !a.ligne && this.now() - a.recuA >= attente
-        && ((a.type === TYPE_APPEL.INITIAL && !a.dossierId) || (a.type === TYPE_APPEL.RAPPEL && a.dossierId)))
-      .sort((a, b) => a.recuA - b.recuA)[0];
+    if (!this.botLibre(op)) return false;
+    const armJoueurs = this.humains().filter((o) => o.fonction === FONCTIONS.ARM);
+    const libres = armJoueurs.filter((o) => !this.appelActif(o.id)).length;
+    const entrants = this.state.appels.filter((a) => a.statut === STATUT_APPEL.ENTRANT && !a.ligne)
+      .sort((a, b) => a.recuA - b.recuA);
+    // Les plus anciens sont gardés pour les joueurs libres ; il prend le suivant
+    // après quelques sonneries.
+    const attente = armJoueurs.length ? 8000 : 4000;
+    const appel = entrants.slice(libres).find((a) => this.now() - a.recuA >= attente
+      && ((a.type === TYPE_APPEL.INITIAL && !a.dossierId) || (a.type === TYPE_APPEL.RAPPEL && a.dossierId)));
     if (!appel) return false;
     if (appel.dossierId) return this.botRappel(op, appel);
+    const source = appel.temoin && this.trouverAppel(appel.evenementDe);
+    const dossierSource = source && this.trouverDossier(source.dossierId);
+    if (dossierSource && dossierSource.statut !== STATUT_DOSSIER.TERMINE) return this.botTemoin(op, appel, dossierSource);
     const scenario = scenarios.trouverScenario(appel.scenarioId);
     const variante = scenario && scenarios.trouverVariante(scenario, appel.varianteId);
     if (!scenario || !variante || variante.novi || !appel.lieu) return false;
-    appel.patienceA = null;
+    this.prendreEnCharge(op.id, appel);
     appel.decrocheA = this.now();
-    appel.transfereRmA = this.now();
-    appel.statut = STATUT_APPEL.REGULATION;
-    appel.patienceA = this.patience(appel, 'regulation');
-    const dossier = this.traiterParArmAuto(appel, scenario, variante, op.id);
+    const dossier = this.creerDossier(appel, op.id);
+    appel.dossierId = dossier.id;
     dossier.priseParARM = `${this.nomOperateur(op.id)} (simulé)`;
-    this.occuperBot(op, 40, 90);
-    // Sans médecin régulateur (joueur ou simulé), l'ARM applique lui-même la conduite à tenir.
-    if (!this.regulationAssuree()) {
-      this.prendreEnCharge(op.id, appel);
-      dossier.statut = STATUT_DOSSIER.ACTIF;
-      this.regulerAuto(op.id, dossier, appel, variante);
-    }
+    const [min, max] = GameEngine.DUREES_BOT.arm[variante.attendu.priorite] || [90, 170];
+    const duree = this.dureeBot(min, max);
+    this.lancerTache(op, appel, 'arm', this.lignesArmAuto(appel, dossier), duree,
+      { remplirA: this.now() + duree * 0.3 });
     this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
     return true;
   }
@@ -1463,10 +1662,34 @@ class GameEngine extends EventEmitter {
     if (!dossier || !variante) return false;
     this.prendreEnCharge(op.id, appel);
     appel.decrocheA = this.now();
-    this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
-    this.ligne(appel, 'APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel));
     this.journal(dossier, `Rappel pris par ${this.nomOperateur(op.id)} (simulé)`);
-    this.occuperBot(op, 20, 45);
+    this.lancerTache(op, appel, 'rappel', [
+      ['ARM', 'Le SAMU, j\'écoute.'],
+      ['APPELANT', appel.pitch ? this.texte(appel, appel.pitch) : this.pitchAppel(appel)],
+      ['ARM', 'Je regarde votre dossier… Ne quittez pas.'],
+    ], this.dureeBot(25, 60));
+    this.changed();
+    return true;
+  }
+
+  /** ARM simulé : un témoin de plus pour un événement déjà pris en charge. */
+  botTemoin(op, appel, dossier) {
+    this.prendreEnCharge(op.id, appel);
+    appel.decrocheA = this.now();
+    appel.dossierId = dossier.id;
+    dossier.appelIds = [...new Set([...(dossier.appelIds || []), appel.id])];
+    this.journal(dossier, `Appel du ${appel.telephone} (témoin) rattaché par ${this.nomOperateur(op.id)} (simulé)`);
+    this.lancerTache(op, appel, 'temoin', [
+      ['ARM', 'Le SAMU, j\'écoute.'],
+      ['APPELANT', this.texte(appel, appel.pitch)],
+      ['ARM', 'Quelle est l\'adresse exacte ?'],
+      ['APPELANT', this.texte(appel, '{adresse}, à {commune}.')],
+      ['ARM', 'D\'accord, nous avons déjà été prévenus, on s\'en occupe. Merci de votre appel.'],
+    ], this.dureeBot(25, 50));
+    return true;
+  }
+
+  finirRappelBot(op, appel, dossier, variante) {
     if (dossier.statut !== STATUT_DOSSIER.TERMINE && this.moyensDuDossier(dossier.id).length) {
       this.ligne(appel, 'ARM', 'Les secours sont en route, ils arrivent. Restez auprès de la personne et rappelez si ça change.');
       this.raccrocher(op.id);
@@ -1477,19 +1700,17 @@ class GameEngine extends EventEmitter {
       dossier.statut = STATUT_DOSSIER.ACTIF;
       this.regulerAuto(op.id, dossier, appel, variante);
     }
-    this.changed();
-    return true;
   }
 
   /** Médecin simulé : appels à réguler, puis (option) bilans et appels des secours. */
   botMr(op) {
     let change = false;
     const mrJoueur = this.humains().some((o) => o.fonction === FONCTIONS.MR);
-    if (this.state.reglages.bots && this.state.reglages.bots.mrBilans && this.botBilans(op, mrJoueur)) change = true;
-    if (this.now() < (op.occupeJusquA || 0) || this.appelActif(op.id)) return change;
+    if (!this.botLibre(op)) return change;
+    if (this.state.reglages.bots && this.state.reglages.bots.mrBilans && this.botBilans(op, mrJoueur)) return true;
     const rang = (a) => this.rangPriorite(this.trouverDossier(a.dossierId));
     const appel = this.state.appels
-      .filter((a) => a.statut === STATUT_APPEL.REGULATION && a.dossierId && this.now() - (a.transfereRmA || 0) >= (mrJoueur ? 25000 : 6000))
+      .filter((a) => a.statut === STATUT_APPEL.REGULATION && a.dossierId && this.now() - (a.transfereRmA || 0) >= (mrJoueur ? 25000 : 10000))
       .sort((a, b) => rang(a) - rang(b) || (a.transfereRmA || 0) - (b.transfereRmA || 0))[0];
     if (!appel) return change;
     const dossier = this.trouverDossier(appel.dossierId);
@@ -1497,8 +1718,16 @@ class GameEngine extends EventEmitter {
     if (!dossier || !variante) return change;
     this.prendreRegulation(op.id, appel.id);
     if (this.appelActif(op.id) !== appel) return change;
-    this.occuperBot(op, 50, 110);
-    this.regulerAuto(op.id, dossier, appel, variante);
+    const rep = (q) => this.texte(appel, this.reponseAppelant(appel, dossier, q));
+    const [min, max] = GameEngine.DUREES_BOT.mr[variante.attendu.priorite] || [90, 180];
+    this.lancerTache(op, appel, 'mr', [
+      ['MR', `Docteur ${op.nom}, médecin régulateur. Racontez-moi ce qui se passe.`],
+      ['APPELANT', this.pitchAppel(appel)],
+      ['MR', 'Depuis quand ?'],
+      ['APPELANT', rep('depuis')],
+      ['MR', 'Est-ce qu\'il y a des antécédents, des traitements ?'],
+      ['APPELANT', `${rep('antecedents')} ${rep('traitement')}`],
+    ], this.dureeBot(min, max));
     return true;
   }
 
@@ -1576,10 +1805,17 @@ class GameEngine extends EventEmitter {
 
   /** Médecin simulé (option) : renforts demandés, orientations, appels des secours. */
   botBilans(op, mrJoueur) {
-    const delai = mrJoueur ? 25000 : 12000;
+    // Délais d'un vrai médecin : lire un bilan, rappeler l'équipe, trouver un lit.
+    const delaiBilan = (b) => {
+      if (b.delaiBot === undefined) {
+        b.delaiBot = b.type === 'flash' ? this.dureeBot(30, 90) : this.dureeBot(90, 240);
+        if (mrJoueur) b.delaiBot += 20000;
+      }
+      return b.delaiBot;
+    };
     let change = false;
     // Appels des secours (CTA-CODIS, VSAV sur place qui dicte son bilan) : il décroche.
-    const secours = this.state.appels.find((a) => a.statut === STATUT_APPEL.ENTRANT && a.ligne && this.now() - a.recuA >= 8000
+    const secours = this.state.appels.find((a) => a.statut === STATUT_APPEL.ENTRANT && a.ligne && this.now() - a.recuA >= 10000
       && !this.appelActif(op.id));
     if (secours) {
       this.prendreEnCharge(op.id, secours);
@@ -1594,20 +1830,21 @@ class GameEngine extends EventEmitter {
           d.regulation.priorite = v.attendu.priorite;
         }
       }
-      this.ligne(secours, 'MR', 'Médecin régulateur, je vous écoute.');
-      this.ligne(secours, 'APPELANT', secours.pitch ? this.texte(secours, secours.pitch) : this.pitchAppel(secours));
-      this.ligne(secours, 'MR', 'Bien reçu, je m\'en occupe.');
       this.journal(this.trouverDossier(secours.dossierId), `Appel des secours pris par ${this.nomOperateur(op.id)} (simulé)`);
-      const d = this.trouverDossier(secours.dossierId);
-      const v = d && scenarios.trouverVariante(scenarios.trouverScenario(d.scenarioId), d.varianteId);
-      if (d && v && !this.moyensDuDossier(d.id).length) this.regulerAuto(op.id, d, secours, v);
-      else if (this.appelActif(op.id)) this.raccrocher(op.id);
-      change = true;
+      this.lancerTache(op, secours, 'secours', [
+        ['MR', 'Médecin régulateur, je vous écoute.'],
+        ['APPELANT', secours.pitch ? this.texte(secours, secours.pitch) : this.pitchAppel(secours)],
+        ['MR', 'D\'accord. Vous avez les constantes ?'],
+      ], this.dureeBot(30, 75));
+      return true;
     }
     for (const d of this.state.dossiers) {
       if (d.statut === STATUT_DOSSIER.TERMINE || d.novi) continue;
       for (const b of d.bilans) {
-        if (b.traite || b.masque || this.now() - b.a < delai) continue;
+        if (b.traite || b.masque || this.now() - b.a < delaiBilan(b)) continue;
+        // Un bilan à la fois : le médecin le traite, puis passe au suivant.
+        if (change) return change;
+        this.occuperBot(op, b.type === 'flash' ? 15 : 40, b.type === 'flash' ? 40 : 90);
         if (b.type === 'flash') {
           const infirmier = /infirmier/.test(b.demande || '');
           const v = this.moyenLePlusProche(infirmier ? ['VLSM', 'VLM'] : ['VLM', 'HELI'], d);
@@ -1642,17 +1879,34 @@ class GameEngine extends EventEmitter {
   traiterParArmAuto(appel, scenario, variante, armId = 'ARM-AUTO') {
     const dossier = this.creerDossier(appel, armId);
     appel.dossierId = dossier.id;
-    const rep = (q) => this.texte(appel, this.reponseAppelant(appel, dossier, q));
-    this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
-    this.ligne(appel, 'APPELANT', this.pitchAppel(appel));
-    this.ligne(appel, 'ARM', 'Quelle est l\'adresse exacte, et la commune ?');
-    this.ligne(appel, 'APPELANT', `${rep('adresse')} ${rep('commune')}`);
-    this.ligne(appel, 'ARM', 'Est-ce que la personne est consciente ? Est-ce qu\'elle respire ?');
-    this.ligne(appel, 'APPELANT', `${rep('conscient')} ${rep('respire')}`);
-    this.ligne(appel, 'ARM', 'Quel âge a-t-elle ?');
-    this.ligne(appel, 'APPELANT', rep('age'));
+    for (const [qui, texte] of this.lignesArmAuto(appel, dossier)) this.ligne(appel, qui, texte);
     this.ligne(appel, 'ARM', 'Je vous passe le médecin régulateur, restez en ligne.');
     this.ligne(appel, 'SYSTEME', 'Transféré en régulation médicale');
+    this.remplirArmAuto(appel, dossier, scenario, variante, armId);
+    dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
+    dossier.transfertRmA = this.now();
+    this.journal(dossier, `Transféré en régulation médicale par ${armId === 'ARM-AUTO' ? 'l\'ARM' : this.nomOperateur(armId)}`);
+    this.notifier('regulation', `Appel à réguler (${dossier.regulation.priorite}) : ${dossier.regulation.motif}`, { dossierId: dossier.id, pour: 'MR' });
+    return dossier;
+  }
+
+  /** Questions de l'ARM automatique et réponses de l'appelant. */
+  lignesArmAuto(appel, dossier) {
+    const rep = (q) => this.texte(appel, this.reponseAppelant(appel, dossier, q));
+    return [
+      ['ARM', 'Le SAMU, j\'écoute.'],
+      ['APPELANT', this.pitchAppel(appel)],
+      ['ARM', 'Quelle est l\'adresse exacte, et la commune ?'],
+      ['APPELANT', `${rep('adresse')} ${rep('commune')}`],
+      ['ARM', 'Est-ce que la personne est consciente ? Est-ce qu\'elle respire ?'],
+      ['APPELANT', `${rep('conscient')} ${rep('respire')}`],
+      ['ARM', 'Quel âge a-t-elle ?'],
+      ['APPELANT', rep('age')],
+    ];
+  }
+
+  /** Dossier rempli par l'ARM automatique (lieu, motif, priorité, résumé) ; départ réflexe. */
+  remplirArmAuto(appel, dossier, scenario, variante, armId) {
     Object.assign(dossier.circonstances, { adresse: appel.lieu.adresse, commune: appel.lieu.commune });
     dossier.localisation = {
       lat: appel.lieu.lat,
@@ -1671,11 +1925,6 @@ class GameEngine extends EventEmitter {
         if (v) this.engagerMoyen(armId, v.id, dossier.id);
       }
     }
-    dossier.statut = STATUT_DOSSIER.ATTENTE_RM;
-    dossier.transfertRmA = this.now();
-    this.journal(dossier, `Transféré en régulation médicale par ${armId === 'ARM-AUTO' ? 'l\'ARM' : this.nomOperateur(armId)}`);
-    this.notifier('regulation', `Appel à réguler (${dossier.regulation.priorite}) : ${dossier.regulation.motif}`, { dossierId: dossier.id, pour: 'MR' });
-    return dossier;
   }
 
   /**
@@ -5760,9 +6009,24 @@ class GameEngine extends EventEmitter {
     this.changed();
   }
 
+  /**
+   * Numéro d'un nouvel appelant : jamais celui d'un autre appelant de la
+   * partie (un même numéro, c'est la même personne, pour la même affaire).
+   */
   numeroAleatoire() {
     const r = () => String(Math.floor(this.random() * 100)).padStart(2, '0');
-    return `0${this.random() < 0.7 ? 6 : 7} ${r()} ${r()} ${r()} ${r()}`;
+    const pris = new Set([
+      ...this.state.appels.map((a) => a.telephone),
+      ...this.state.dossiers.flatMap((d) => [d.appelant && d.appelant.telephone, d.appelant && d.appelant.rappel]),
+    ].filter(Boolean).map((t) => String(t).replace(/\D/g, '')));
+    let n = '';
+    for (let i = 0; i < 50; i++) {
+      n = `0${this.random() < 0.7 ? 6 : 7} ${r()} ${r()} ${r()} ${r()}`;
+      if (!pris.has(n.replace(/\D/g, ''))) return n;
+    }
+    // Hasard déterministe (tests) : numéro suivant le dernier attribué.
+    const seq = (this.state.seq.numero = (this.state.seq.numero || 0) + 1);
+    return `06 ${String(10 + (seq % 90)).padStart(2, '0')} ${String(Math.floor(seq / 90) % 100).padStart(2, '0')} 00 ${String(seq % 100).padStart(2, '0')}`;
   }
 
   changed(evenement) {

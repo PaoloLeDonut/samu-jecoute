@@ -292,6 +292,42 @@ votre **fonction** :
   « Passer médecin régulateur » / « Passer ARM » (après avoir terminé ou mis
   en attente l'appel en cours). Le poste change (ARM-01 → MR-01).
 
+### Nouveautés de la version 1.5.0
+
+- **Collègues simulés plus réalistes** :
+  - Les ARM simulés font venir autant d'appels que des joueurs en
+    réseau : une salle de 4 ARM reçoit environ 4 fois plus d'appels.
+  - Ils laissent toujours au moins un appel qui sonne à chaque ARM joueur
+    qui n'est pas en ligne.
+  - Ils prennent un vrai temps de communication : environ 1 minute pour un
+    P0, 2 à 3 minutes pour un conseil. Le dialogue s'écrit au fil de
+    l'appel, puis ils finissent leur saisie avant de reprendre un appel.
+  - Le médecin simulé discute avec l'appelant avant de décider. Il met
+    1 à 4 minutes à traiter un bilan, un bilan à la fois.
+- **Numéros uniques et historique** : deux appelants différents n'ont
+  jamais le même numéro au cours d'une partie (un même numéro, c'est la
+  même personne). Un bandeau sous le dialogue indique les appels
+  précédents de ce numéro : heure, dossier, motif, ou « appel non
+  décroché ». Un clic ouvre le dossier.
+- **Même événement, plusieurs appelants** : sur la voie publique,
+  d'autres témoins appellent dans les minutes qui suivent, chacun avec son
+  numéro (« je ne sais pas si on vous a déjà appelés »). Ils ne connaissent
+  pas la victime. Le bouton **🔗 Rattacher à un dossier…** liste les
+  dossiers en cours, du plus proche au plus éloigné : l'appel et ses notes
+  passent sur le dossier choisi, et le dossier vide disparaît. Les ARM
+  simulés rattachent eux-mêmes ces appels.
+- **Impression** (bouton 🖨 du dossier, fenêtre principale ou fiche
+  dossier) : au choix, le **dossier complet** (identification, lieu,
+  appelant, patient, régulation, moyens avec horaires, bilans, main
+  courante, transcription des appels) ou le **ticket de départ** des
+  équipes (format ticket). La mise en page est celle d'un logiciel des
+  années 2000.
+- **Récapitulatif de la partie** à imprimer depuis *Réglages ›
+  Impression* : appels reçus et perdus, dossiers par priorité, moyens
+  engagés, destinations, liste des dossiers. Il n'y a ni note ni score.
+- Correction : une partie sauvegardée avec des appels à venir se
+  recharge sans erreur.
+
 ### Nouveautés de la version 1.4.0
 
 - **Collègues simulés** (partie seule) : dans *Session hôte › Collègues

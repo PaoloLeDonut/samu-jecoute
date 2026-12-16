@@ -30,6 +30,7 @@
   <main class="grille-f1">
     <section class="panneau zone-dialogue">
       <h2>Dialogue <span id="info-appel" class="info-appel"></span></h2>
+      <div id="bandeau-numero" class="bandeau-numero" hidden></div>
       <div id="dialogue" class="dialogue enfonce">
         <p class="vide">Aucun appel en cours.</p>
       </div>
@@ -41,7 +42,7 @@
     </section>
 
     <section class="panneau zone-formulaire">
-      <h2>Dossier de régulation <span id="num-dossier" class="num-dossier"></span></h2>
+      <h2>Dossier de régulation <span id="num-dossier" class="num-dossier"></span> <button type="button" id="btn-imprimer" class="btn btn-petit btn-imprimer" title="Imprimer le dossier ou le ticket de départ" hidden>🖨 Imprimer</button></h2>
       <form id="formulaire" autocomplete="off"></form>
     </section>
 
@@ -94,6 +95,7 @@
   <script src="../shared/etablissements.js"></script>
   <script src="sons-clavier.js"></script>
   <script src="common.js"></script>
+  <script src="impression.js"></script>
   <script src="carte.js"></script>
   <script src="formulaire.js"></script>
   <script src="questions.js"></script>

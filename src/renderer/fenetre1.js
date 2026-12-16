@@ -3,7 +3,7 @@
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
-   POSTE, apresRendu, htmlBilans, majHTMLOrientation, gererClicBilan, basculerFicheEtablissement */
+   POSTE, apresRendu, htmlBilans, majHTMLOrientation, gererClicBilan, basculerFicheEtablissement, ouvrirImpression */
 /* exported dossierEcran */
 
 const api = window.samu;
@@ -204,6 +204,7 @@ function rendu(nouvelEtat, evenement) {
   $('bilans-appel').hidden = !bilansAppel;
   majHTMLOrientation($('bilans-appel'), bilansAppel);
   renduDialogue(appel, dossier);
+  renduBandeauNumero(appel, dossier);
   renduFormulaire(dossier);
   ongletPatient.maj(dossier || null, etat);
   majFichePatient(etat);
@@ -329,6 +330,72 @@ ui.dialogue.addEventListener('pointerdown', (e) => {
   if (b) envoyer({ type: 'PRENDRE_REGULATION', appelId: b.dataset.prendre });
 });
 
+// ---- Historique du numéro, rattachement à un dossier -------------------------
+
+const chiffres = (t) => String(t || '').replace(/\D/g, '');
+let listeRattacherOuverte = false;
+
+/** Appels antérieurs du même numéro (un même numéro = la même personne). */
+function historiqueNumero(appel, dossier) {
+  const tel = chiffres((appel && appel.telephone) || (dossier && dossier.appelant.telephone));
+  if (!tel || tel.length < 8) return { tel: '', passes: [] };
+  // Tous les appels de ce numéro (sauf celui en cours), du plus récent au plus ancien.
+  const passes = etat.appels
+    .filter((a) => chiffres(a.telephone) === tel && (appel ? a.id !== appel.id && a.recuA <= appel.recuA : a.dossierId !== dossier.id))
+    .sort((a, b) => b.recuA - a.recuA);
+  return { tel: (appel && appel.telephone) || dossier.appelant.telephone, passes };
+}
+
+/** Dossiers auxquels rattacher l'appel en cours : les plus proches, puis les plus récents. */
+function candidatsRattachement(dossier) {
+  const ref = dossier.localisation || dossier.geoloc;
+  const now = Date.now();
+  return etat.dossiers
+    .filter((d) => d.id !== dossier.id && !d.novi && (d.statut !== 'termine' || now - (d.termineA || 0) < 3600e3))
+    .map((d) => {
+      const lieu = d.localisation || d.geoloc;
+      return { d, km: ref && lieu ? distanceKm(ref, lieu) : null };
+    })
+    .sort((x, y) => (x.km ?? 999) - (y.km ?? 999) || (y.d.creeA || 0) - (x.d.creeA || 0))
+    .slice(0, 8);
+}
+
+function renduBandeauNumero(appel, dossier) {
+  const zone = $('bandeau-numero');
+  if (!dossier) { zone.hidden = true; majHTML(zone, ''); listeRattacherOuverte = false; return; }
+  const { tel, passes } = historiqueNumero(appel, dossier);
+  const parDossier = [];
+  for (const a of passes) {
+    const d = etat.dossiers.find((x) => x.id === a.dossierId);
+    if (!parDossier.some((x) => x.a.dossierId && x.a.dossierId === a.dossierId)) parDossier.push({ a, d });
+  }
+  const historique = !tel ? '' : !parDossier.length
+    ? `📇 ${echapper(tel)} : aucun appel antérieur`
+    : `📇 ${echapper(tel)} : ${passes.length} appel${passes.length > 1 ? 's' : ''} antérieur${passes.length > 1 ? 's' : ''} — ${parDossier.map(({ a, d }) => (d
+      ? `<button type="button" class="btn btn-petit btn-historique" data-ouvrir-dossier="${d.id}" title="${echapper(`${d.regulation.motif || 'Motif non renseigné'} — ${d.fin || d.statut}`)}">${formatHeure(a.recuA)} · ${d.id === dossier.id ? 'ce dossier' : echapper(d.numero)} · ${echapper(String(d.regulation.motif || '—').split(' - ')[0])}${d.statut === 'termine' ? ' · clos' : ''}</button>`
+      : `<span class="historique-perdu">${formatHeure(a.recuA)} · appel non décroché</span>`)).join(' ')}`;
+  // Rattacher : seulement un dossier « neuf » (cet appel seul, aucun moyen).
+  const neuf = dossier.statut !== 'termine' && !dossier.moyens.length
+    && etat.appels.filter((a) => a.dossierId === dossier.id).length <= 1;
+  const candidats = neuf ? candidatsRattachement(dossier) : [];
+  const rattacher = candidats.length ? `<span class="rattacher">
+    <button type="button" class="btn btn-petit" data-basculer-rattacher title="Même événement déjà signalé : rattacher cet appel à un dossier existant">🔗 Rattacher à un dossier…</button>
+    ${listeRattacherOuverte ? `<div class="liste-rattacher fenetre-xp">${candidats.map(({ d, km }) => `<button type="button" class="ligne-rattacher" data-rattacher="${d.id}">
+      <b>${echapper(d.numero)}</b> ${echapper(String(d.regulation.motif || 'Motif non renseigné').split(' - ').slice(-1)[0])}
+      <span>${echapper((d.localisation && d.localisation.libelle) || d.circonstances.commune || 'non localisé')}${km !== null ? ` — ${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`}` : ''} — ouvert à ${formatHeure(d.creeA)}${d.statut === 'termine' ? ' (clos)' : ''}</span>
+    </button>`).join('')}</div>` : ''}</span>` : '';
+  zone.hidden = !historique && !rattacher;
+  majHTML(zone, `<span class="historique-numero">${historique}</span>${rattacher}`);
+}
+
+$('bandeau-numero').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.ouvrirDossier) api.ouvrirDossier(b.dataset.ouvrirDossier);
+  else if (b.dataset.basculerRattacher !== undefined) { listeRattacherOuverte = !listeRattacherOuverte; rendu(etat); }
+  else if (b.dataset.rattacher) { listeRattacherOuverte = false; envoyer({ type: 'RATTACHER_APPEL', dossierId: b.dataset.rattacher }); }
+});
+
 function renduDialogue(appel, dossier) {
   // Appel raccroché, dossier encore ouvert : on garde le dialogue sous les yeux.
   const dernier = !appel && dossier && etat.appels.filter((a) => a.dossierId === dossier.id && a.dialogue.length)
@@ -382,9 +449,12 @@ function ouvrirBilanPourMR(appel, dossier) {
   ouvrirFichePatient(dossier.id, vid, 'bilan');
 }
 
+$('btn-imprimer').addEventListener('click', () => { if (dossierAffiche) ouvrirImpression(dossierAffiche); });
+
 function renduFormulaire(dossier) {
   const change = (dossier && dossier.id) !== dossierAffiche;
   dossierAffiche = dossier ? dossier.id : null;
+  $('btn-imprimer').hidden = !dossier;
   ui.numDossier.textContent = dossier ? `N° ${dossier.numero}` : '';
   formulaire.activer(!!dossier);
   formulaire.remplir(dossier, { force: change });
