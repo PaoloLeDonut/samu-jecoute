@@ -1,6 +1,6 @@
 // Pont sécurisé entre les interfaces et le moteur de jeu.
 // Les interfaces n'ont accès qu'à ces fonctions.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 // Identifiant de ce joueur auprès du moteur (donné par le processus principal).
 const arg = process.argv.find((a) => a.startsWith('--operateur='));
@@ -40,6 +40,10 @@ contextBridge.exposeInMainWorld('samu', {
     ipcRenderer.on('fiche:vue', h);
     return () => ipcRenderer.removeListener('fiche:vue', h);
   },
+  /** Taille du texte de cette fenêtre (1 = 100 %). */
+  zoom: (facteur) => webFrame.setZoomFactor(Math.max(0.6, Math.min(1.6, Number(facteur) || 1))),
+  /** Fenêtre supplémentaire (autre écran) avec les panneaux choisis du tableau de suivi. */
+  ouvrirModule: (panneaux, titre) => ipcRenderer.send('fenetre:module', panneaux, titre),
   /** Barre de titre maison : 'reduire', 'agrandir' (bascule) ou 'fermer' la fenêtre. */
   controleFenetre: (commande) => ipcRenderer.send('fenetre:controle', commande),
   /** Appelle cb('agrandie' | 'normale') quand la fenêtre change de taille. */

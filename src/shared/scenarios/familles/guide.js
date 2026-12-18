@@ -606,7 +606,7 @@ module.exports = [
         bilan: 'Femme de 45 ans, plongée à 32 m avec remontée rapide, paresthésies et faiblesse des deux membres inférieurs 20 minutes après la sortie de l\'eau : accident de décompression médullaire. Oxygène à 15 L/min, hydratation. SMUR, avis du médecin hyperbare, transport vers le caisson hyperbare.',
         flash: 'Accident de décompression neurologique, déficit des membres inférieurs. Demande SMUR, caisson.',
         filiere: 'CAISSON',
-        lieux: [L('Club de plongée, port Richelieu, Cap d\'Agde', 'Agde', 43.2797, 3.5126)],
+        lieux: [L('Club de plongée, port Richelieu, Cap d\'Agde', 'Agde', 43.27952, 3.51260)],
         r: {
           quoi: 'On a fait une plongée à 32 mètres, elle est remontée un peu vite, et vingt minutes après elle a des fourmis dans les jambes et elle ne tient plus debout.',
           bouge: 'Elle bouge les bras, mais les jambes sont faibles.', se_lever: 'Non, elle n\'arrive plus à marcher.',
@@ -630,7 +630,7 @@ module.exports = [
         pitch: 'Allô, mon copain fait de l\'apnée, il s\'est évanoui juste en arrivant à la surface, on l\'a sorti de l\'eau, il respire mais il est dans les vapes !',
         bilan: 'Homme de 32 ans, apnéiste, syncope hypoxique à la remontée (« rendez-vous des 7 mètres »), sorti de l\'eau par son binôme après 20 secondes, respire, Glasgow 13 puis 15, toux, SpO2 92 %. Oxygène. SMUR, transport aux urgences pour surveillance (risque d\'œdème pulmonaire).',
         flash: 'Syncope d\'apnéiste, inhalation possible, SpO2 92 %. Demande SMUR.',
-        lieux: [L('Plage du Lido, poste de secours des Trois-Digues', 'Sète', 43.3708, 3.6482)],
+        lieux: [L('Plage du Lido, poste de secours des Trois-Digues', 'Sète', 43.36693, 3.61583)],
         r: {
           nom_appelant: 'Romain Blanc.', qualite: 'Je suis son binôme d\'apnée.', sexe: 'Un homme.', age: 'Il a 32 ans.', nom_patient: 'Julien Pons.',
           quoi: 'Il est descendu à 18 mètres en apnée, il s\'est évanoui juste en arrivant à la surface, je l\'ai sorti de l\'eau.',
@@ -643,7 +643,7 @@ module.exports = [
         pitch: 'Bonjour, moniteur de plongée. Une plongeuse a des vertiges et n\'entend plus d\'une oreille depuis la sortie de l\'eau, elle vomit.',
         bilan: 'Femme de 45 ans, plongée à 25 m, vertiges rotatoires, vomissements et surdité de l\'oreille droite depuis la sortie de l\'eau : accident de décompression de l\'oreille interne ou barotraumatisme. Oxygène à 15 L/min. Avis du médecin hyperbare, transport vers le caisson hyperbare.',
         filiere: 'CAISSON',
-        lieux: [L('Club de plongée, port Richelieu, Cap d\'Agde', 'Agde', 43.2797, 3.5126)],
+        lieux: [L('Club de plongée, port Richelieu, Cap d\'Agde', 'Agde', 43.27952, 3.51260)],
         r: {
           quoi: 'Depuis qu\'on est sortis de l\'eau, tout tourne pour elle, elle vomit, et elle n\'entend plus de l\'oreille droite.',
           vertiges: 'Oui, tout tourne, elle ne peut pas ouvrir les yeux.', vomissements: 'Oui, trois fois.', nausees: 'Oui.',

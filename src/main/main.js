@@ -52,6 +52,7 @@ let fenetreConnexion = null;
 const principales = []; // fenêtres 1 et 2
 const fenetresDossier = new Map(); // dossierId → fenêtre
 const fenetresFiche = new Map(); // « dossierId|patient » → fenêtre BILAN / DÉCISION MÉDICALE
+const fenetresModule = new Set(); // fenêtres supplémentaires (panneaux du tableau de suivi)
 const dossierSauvegardes = () => path.join(app.getPath('userData'), 'sauvegardes');
 let emplacementCourant = null; // emplacement de sauvegarde de la partie en cours (sauvegarde auto)
 const SAUVEGARDE_AUTO_MS = 2 * 60 * 1000;
@@ -154,6 +155,29 @@ function ouvrirDossier(dossierId) {
   win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
   fenetresDossier.set(dossierId, win);
   win.on('closed', () => fenetresDossier.delete(dossierId));
+}
+
+/**
+ * Fenêtre supplémentaire (menu Fenêtres / Outils) : une copie du tableau de
+ * suivi qui n'affiche que les panneaux choisis (carte, bilans, fil radio…),
+ * à poser sur un troisième écran. La fermer ne quitte pas le jeu.
+ */
+function ouvrirModule(source, panneaux, titre) {
+  const liste = String(panneaux || '').split(',').filter((p) => /^[a-z-]+$/.test(p));
+  if (!session || !liste.length) return;
+  const ecrans = screen.getAllDisplays();
+  const occupes = new Set(principales.filter((w) => !w.isDestroyed()).map((w) => screen.getDisplayMatching(w.getBounds()).id));
+  // Un écran libre s'il y en a un, sinon celui de la fenêtre qui demande.
+  const libre = ecrans.find((d) => !occupes.has(d.id));
+  const zone = (libre || screen.getDisplayMatching((source || principales[0]).getBounds())).workArea;
+  const decalage = libre ? 0 : 40 + 30 * (fenetresModule.size % 5);
+  const win = creerFenetre('fenetre2.html', `PARS 15 - ${String(titre || 'Module').slice(0, 60)}`, {
+    x: zone.x + decalage, y: zone.y + decalage,
+    width: libre ? zone.width : Math.min(900, zone.width - 80),
+    height: libre ? zone.height : Math.min(700, zone.height - 80),
+  }, { query: { module: liste.join(',') }, minWidth: 360, minHeight: 260 });
+  fenetresModule.add(win);
+  win.on('closed', () => fenetresModule.delete(win));
 }
 
 /**
@@ -309,6 +333,7 @@ app.whenReady().then(() => {
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
+  ipcMain.on('fenetre:module', (e, panneaux, titre) => ouvrirModule(BrowserWindow.fromWebContents(e.sender), panneaux, titre));
   ipcMain.on('fenetre:fiche', (e, dossierId, vid, vue) => ouvrirFiche(BrowserWindow.fromWebContents(e.sender), dossierId, vid, vue));
   ipcMain.handle('sauvegarde:liste', () => ({ liste: sauvegardes.lister(dossierSauvegardes()), emplacement: emplacementCourant }));
   ipcMain.handle('sauvegarde:enregistrer', (_e, n) => sauvegarder(n));

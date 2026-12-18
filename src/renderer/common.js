@@ -103,6 +103,8 @@ const REGLAGES_DEFAUT = {
   micro: '', // micro de la dictée ('' = micro par défaut de Windows)
   abreviations: false, // résumés de l'ARM abrégés (DLR THO, ATCD, TTT…)
   masquerIp: false, // ne pas afficher l'adresse IP dans la barre du haut (stream, capture d'écran)
+  sombre: false, // mode sombre (menu Affichage)
+  raccourcis: {}, // touches choisies par le joueur (menu Édition → Raccourcis clavier)
 };
 /** Abréviations médicales (DLR, THO, ATCD, TTT…) si le réglage du poste est coché. */
 function abregerSiDemande(texte) {
@@ -122,6 +124,10 @@ function ecrireReglages(modif) {
 }
 // Un réglage changé dans une fenêtre s'applique aux autres.
 window.addEventListener('storage', (e) => { if (e.key === 'regul15.reglages') REGLAGES = lireReglages(); });
+/** Mode sombre (menu Affichage) : toutes les fenêtres du jeu suivent. */
+function appliquerModeSombre() { document.documentElement.classList.toggle('sombre', !!REGLAGES.sombre); }
+window.addEventListener('storage', (e) => { if (e.key === 'regul15.reglages') appliquerModeSombre(); });
+appliquerModeSombre();
 
 let audioClavier = null;
 let sonsClavier = null;
@@ -1348,13 +1354,14 @@ function initSessionHote() {
           <button type="button" class="bouton-hrp petit" data-appel-immediat>Faire sonner un appel</button>
           <button type="button" class="bouton-hrp petit" data-novi-immediat title="Accident de car, incendie d'immeuble, intoxication collective…">Afflux de victimes (NOVI)</button>
         </div>
+        <div class="champ-hrp">Scénario au choix
+          <input type="search" data-filtre-scenario placeholder="Chercher : noyade, AVC, plage, enfant…">
+          <span class="ligne-hrp"><select data-scenario></select>
+          <button type="button" class="bouton-hrp petit" data-lancer-scenario>Lancer</button></span>
+          <span class="aide-hrp" data-info-scenario></span></div>
         <label class="champ-hrp">Cas pièges (le danger est caché)
           <span class="ligne-hrp"><select data-piege></select>
           <button type="button" class="bouton-hrp petit" data-lancer-piege>Lancer</button></span></label>
-      </section>
-      <section class="section-hrp"><h3>Sauvegarde</h3>
-        <div class="boutons-hrp sauvegarde-hote">${[1, 2, 3].map((n) => `<button type="button" class="bouton-hrp petit" data-sauvegarder="${n}">Emplacement ${n}</button>`).join('')}</div>
-        <div class="aide-hrp" data-info-sauvegarde></div>
       </section>
     </div>
     <div class="pied-hrp info-hote"></div>
@@ -1381,34 +1388,35 @@ function initSessionHote() {
   panneau.querySelector('[data-acr-nuit]').addEventListener('change', (e) => {
     window.samu.dispatch({ type: 'REGLER_SESSION', acrNuit: e.target.value });
   });
-  // Sauvegarde : l'emplacement choisi devient celui de la sauvegarde automatique.
-  const infoSauvegarde = panneau.querySelector('[data-info-sauvegarde]');
-  const majSauvegardes = ({ liste, emplacement }) => {
-    panneau.querySelectorAll('[data-sauvegarder]').forEach((b) => {
-      const s = liste.find((x) => x.n === Number(b.dataset.sauvegarder));
-      b.classList.toggle('actif', Number(b.dataset.sauvegarder) === emplacement);
-      b.title = s && !s.vide ? `Remplacer la sauvegarde du ${new Date(s.enregistreeA).toLocaleString('fr-FR')}` : 'Emplacement vide';
-    });
-    infoSauvegarde.textContent = emplacement ? `Sauvegarde automatique toutes les 2 min dans l'emplacement ${emplacement}.` : 'Pas encore sauvegardée.';
-  };
-  entree.addEventListener('click', () => { if (!panneau.hidden) window.samu.listerSauvegardes().then(majSauvegardes); });
-  panneau.querySelector('.sauvegarde-hote').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-sauvegarder]');
-    if (!b) return;
-    const n = Number(b.dataset.sauvegarder);
-    const { liste } = await window.samu.listerSauvegardes();
-    const s = liste.find((x) => x.n === n);
-    if (s && !s.vide && window.confirm && !window.confirm(`Remplacer la sauvegarde de l'emplacement ${n} ?`)) return;
-    const r = await window.samu.sauvegarder(n);
-    if (r.erreur) { infoSauvegarde.textContent = r.erreur; return; }
-    majSauvegardes(r);
-    infoSauvegarde.textContent = `Partie sauvegardée dans l'emplacement ${n} à ${new Date().toLocaleTimeString('fr-FR')}. Sauvegarde automatique toutes les 2 min.`;
-  });
   panneau.querySelector('[data-appel-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_APPEL' }));
   panneau.querySelector('[data-novi-immediat]').addEventListener('click', () => window.samu.dispatch({ type: 'SIMULER_NOVI' }));
   panneau.querySelector('[data-lancer-piege]').addEventListener('click', () => {
     const [scenarioId, varianteId] = (panneau.querySelector('[data-piege]').value || '').split('/');
     window.samu.dispatch({ type: 'SIMULER_PIEGE', scenarioId: scenarioId || null, varianteId: varianteId || null });
+  });
+  // Scénario au choix : filtre par mot, variante précise ou « au hasard » dans un scénario.
+  const plat = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const remplirScenarios = () => {
+    const select = panneau.querySelector('[data-scenario]');
+    const q = plat(panneau.querySelector('[data-filtre-scenario]').value.trim());
+    const mots = q.split(/\s+/).filter(Boolean);
+    const garde = (t) => mots.every((m) => plat(t).includes(m));
+    const liste = ((REF && REF.scenarios) || []).slice().sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+    let n = 0;
+    const groupes = liste.map((sc) => {
+      const vs = sc.variantes.filter((v) => garde(`${sc.titre} ${v.titre}`));
+      if (!vs.length) return '';
+      n += vs.length;
+      return `<optgroup label="${echapper(sc.titre)}"><option value="${sc.id}/">${echapper(sc.titre)} — au hasard</option>${vs.map((v) => `<option value="${sc.id}/${v.id}">${v.priorite ? `[${v.priorite}] ` : ''}${echapper(v.titre)}</option>`).join('')}</optgroup>`;
+    }).join('');
+    select.innerHTML = groupes || '<option value="">Aucun scénario ne correspond</option>';
+    panneau.querySelector('[data-info-scenario]').textContent = `${n} situation${n > 1 ? 's' : ''}`;
+  };
+  panneau.querySelector('[data-filtre-scenario]').addEventListener('input', remplirScenarios);
+  entree.addEventListener('click', () => { if (!panneau.querySelector('[data-scenario]').options.length) remplirScenarios(); });
+  panneau.querySelector('[data-lancer-scenario]').addEventListener('click', () => {
+    const [scenarioId, varianteId] = (panneau.querySelector('[data-scenario]').value || '').split('/');
+    if (scenarioId) window.samu.dispatch({ type: 'SIMULER_SCENARIO', scenarioId, varianteId: varianteId || null });
   });
   // Liste des cas pièges (sans dévoiler le piège ni de score).
   const remplirPieges = () => {
@@ -1486,9 +1494,6 @@ function initReglages() {
         ${interrupteur('bugs', 'Petits bugs du logiciel (réalisme)')}
         ${interrupteur('masquerIp', 'Masquer l\'adresse IP en haut de l\'écran')}
       </section>
-      <section class="section-hrp"><h3>Impression</h3>
-        <div><button type="button" class="bouton-hrp petit" data-imprimer-recap>🖨 Imprimer le récapitulatif de la partie</button></div>
-      </section>
       <section class="section-hrp"><h3>Fonction</h3>
         <div class="ligne-hrp"><span data-fonction-actuelle>Fonction : —</span>
           <button type="button" class="bouton-hrp petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>
@@ -1536,10 +1541,6 @@ function initReglages() {
   });
   fermetureModaleHrp(panneau);
   panneau.querySelector('[data-ouvrir-glossaire]').addEventListener('click', () => { panneau.hidden = true; ouvrirGlossaire(); });
-  panneau.querySelector('[data-imprimer-recap]').addEventListener('click', () => {
-    panneau.hidden = true;
-    if (typeof imprimerRecap === 'function') imprimerRecap();
-  });
   panneau.addEventListener('change', (e) => {
     const cle = e.target.dataset && e.target.dataset.reglageCase;
     if (cle) ecrireReglages({ [cle]: !!e.target.checked });

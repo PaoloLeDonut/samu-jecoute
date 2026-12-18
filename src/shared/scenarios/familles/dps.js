@@ -12,7 +12,7 @@ const FERIA = [
 ];
 const MOSSON = [{ adresse: 'Stade de la Mosson, avenue de Heidelberg', commune: 'Montpellier', lat: 43.6222, lon: 3.8122 }];
 const ARENA = [{ adresse: 'Sud de France Arena, route de la Foire', commune: 'Pérols', lat: 43.5714, lon: 3.9461 }];
-const SETE = [{ adresse: 'Théâtre de la Mer, promenade Maréchal-Leclerc', commune: 'Sète', lat: 43.3936, lon: 3.6965 }];
+const SETE = [{ adresse: 'Théâtre de la Mer, promenade Maréchal-Leclerc', commune: 'Sète', lat: 43.39379, lon: 3.69301 }];
 
 const POSTE = {
   aupres: 'Oui, la victime est au poste de secours, avec mon équipe.',

@@ -662,6 +662,11 @@ class GameEngine extends EventEmitter {
       pieges: scenarios.SCENARIOS.filter((s) => s.piege).flatMap((s) => s.variantes.map((v) => ({
         scenarioId: s.id, varianteId: v.id, pitch: v.pitch || s.pitch,
       }))),
+      // Scénarios lançables par l'hôte (Session hôte → Entraînement).
+      scenarios: scenarios.SCENARIOS.filter((s) => !s.piege && (s.variantes || []).length).map((s) => ({
+        id: s.id, titre: s.titre,
+        variantes: s.variantes.map((v) => ({ id: v.id, titre: v.titre, priorite: v.attendu && v.attendu.priorite })),
+      })),
     };
   }
 
@@ -840,6 +845,8 @@ class GameEngine extends EventEmitter {
       LAISSER_IMPLIQUES: () => this.laisserImpliques(operateurId, action.dossierId),
       SIMULER_NOVI: () => this.simulerNovi(operateurId),
       SIMULER_PIEGE: () => this.simulerPiege(operateurId, action.scenarioId, action.varianteId),
+      SIMULER_SCENARIO: () => this.simulerScenario(operateurId, action.scenarioId, action.varianteId),
+      AIDE_APPEL: () => this.aideAppel(operateurId),
       PERTE_CONNEXION: () => this.perteConnexion(operateurId),
       LIBERER_MOYEN: () => this.libererMoyen(action.vehiculeId),
       METTRE_EN_FILE: () => this.mettreEnFile(operateurId, action.vehiculeId, action.dossierId),
@@ -1755,7 +1762,7 @@ class GameEngine extends EventEmitter {
   }
 
   static FAMILLES_RACCOURCI = {
-    SMUR: ['VLM', 'AR', 'AR_PED'], VSAV: ['VSAV'], ASSU: ['ASSU'], VLSM: ['VLSM'], HELI: ['HELI'],
+    SMUR: ['VLM', 'AR', 'AR_PED'], VSAV: ['VSAV'], ASSU: ['ASSU'], VLSM: ['VLSM'], VL: ['VLSM', 'VLM'], HELI: ['HELI'],
   };
 
   /** Moyen engageable du type voulu le plus rapide sur les lieux. */
@@ -3132,6 +3139,67 @@ class GameEngine extends EventEmitter {
     const appel = this.seulementMR() ? this.genererAppelRegulation({ scenario: s, variante: v }) : this.genererAppel({ scenario: s, variante: v });
     if (appel) appel.piege = true;
     this.message(operateurId, 'Cas piège lancé : l\'appel arrive en file. Débriefing à la clôture du dossier.');
+  }
+
+  /**
+   * Aide à la prise d'appel (menu ? → Aide appel) : à chaque demande, une
+   * piste de plus sur l'appel en cours — questions encore utiles, motif
+   * probable, type de réponse. Pas de note ni de jugement.
+   */
+  aideAppel(operateurId) {
+    const appel = this.appelActif(operateurId);
+    if (!appel) {
+      this.message(operateurId, 'Aide appel : aucun appel en cours.');
+      return null;
+    }
+    const s = scenarios.trouverScenario(appel.scenarioId);
+    const v = s && scenarios.trouverVariante(s, appel.varianteId);
+    if (!s || !v) return null;
+    const aide = appel.aide || (appel.aide = { niveau: 0, indices: [] });
+    const niveau = Math.min(3, aide.niveau + 1);
+    const indices = [];
+    // 1. Questions qui apportent quelque chose sur cet appel et pas encore posées.
+    const dit = this.dejaDit(appel);
+    const utiles = new Set([...Object.keys(v.reponses || {}), ...Object.keys(s.reponses || {})]);
+    const aPoser = catalog.QUESTIONS.filter((q) => utiles.has(q.id) && !dit.has(q.id)).slice(0, 6).map((q) => q.label);
+    indices.push(aPoser.length
+      ? `Questions encore utiles sur cet appel : ${aPoser.join(' · ')}`
+      : 'Les questions utiles sur cet appel ont été posées : faites la synthèse (motif, priorité, lieu).');
+    const lieu = this.trouverDossier(appel.dossierId);
+    if (lieu && !lieu.localisation) indices[0] += ' — et le lieu n\'est pas encore localisé.';
+    if (niveau >= 2) {
+      const motif = String((v.attendu && v.attendu.motif) || '').replace(/^[A-Z]+\d*\s*-\s*/, '');
+      indices.push(motif ? `Motif de recours le plus proche : ${motif}.` : 'Motif de recours : à préciser avec l\'appelant.');
+    }
+    if (niveau >= 3) {
+      const ori = scenarios.orientations(s.id, v.id) || { arm: [], mr: [] };
+      const prio = v.attendu && v.attendu.priorite;
+      const reponse = (ori.arm || []).includes('transfert_cross') ? 'transfert au CROSS (196) : navire au-delà des 300 m'
+        : prio === 'P0' ? 'urgence vitale : départ réflexe SMUR, puis information du médecin'
+        : prio === 'P1' ? 'urgence : SMUR ou secours rapides, avis du médecin régulateur'
+        : prio === 'P2' ? 'secours (VSAV / ambulance) et avis du médecin régulateur'
+        : prio === 'P3' ? 'pas d\'urgence : conseil, orientation ou médecin, après avis médical si besoin'
+        : 'selon la situation';
+      indices.push(`Priorité habituelle pour ce type d'appel : ${prio || '—'} — ${reponse}.`);
+    }
+    Object.assign(aide, { niveau, indices, a: this.now() });
+    this.changed();
+    return aide;
+  }
+
+  /** Lance le scénario choisi par l'hôte (variante précise ou au hasard). */
+  simulerScenario(operateurId, scenarioId, varianteId = null) {
+    if (!this.hoteId || operateurId !== this.hoteId) {
+      this.message(operateurId, 'Seul l\'hôte de la partie peut lancer un scénario.');
+      return null;
+    }
+    const s = scenarios.trouverScenario(scenarioId);
+    if (!s || !(s.variantes || []).length) return null;
+    const v = (varianteId && scenarios.trouverVariante(s, varianteId)) || this.choisir(s.variantes);
+    const appel = this.seulementMR() ? this.genererAppelRegulation({ scenario: s, variante: v }) : this.genererAppel({ scenario: s, variante: v });
+    if (appel && s.piege) appel.piege = true;
+    this.message(operateurId, `Scénario lancé : « ${s.titre} — ${v.titre} ». L'appel arrive en file.`);
+    return appel;
   }
 
   /** Réouvre un dossier terminé (clôturé par erreur). */
