@@ -45,16 +45,16 @@ const SALLES = [
 ];
 const RESTAURANTS = [
   L('Restaurant Le Grand Café, place de la Comédie', 'Montpellier', 43.6085, 3.8797),
-  L('Brasserie du port, quai Général-Durand', 'Sète', 43.4004, 3.6970),
+  L('Brasserie du port, quai Général-Durand', 'Sète', 43.40040, 3.69675),
   L('Restaurant Les Halles, place Pierre-Sémard', 'Béziers', 43.3433, 3.2140),
   L('Pizzeria du Port, quai Georges-Pompidou', 'La Grande-Motte', 43.5596, 4.0839),
 ];
 const PLAGES = [
   L('Plage de Palavas, rive gauche, poste de secours n° 2', 'Palavas-les-Flots', 43.5278, 3.9339),
-  L('Plage du Lido, poste de secours des Trois-Digues', 'Sète', 43.3708, 3.6482),
+  L('Plage du Lido, poste de secours des Trois-Digues', 'Sète', 43.36693, 3.61583),
   L('Grande plage, avenue Robert-Fages', 'La Grande-Motte', 43.5573, 4.0748),
-  L('Plage Richelieu, Cap d\'Agde', 'Agde', 43.2800, 3.5099),
-  L('Plage de Carnon, avenue Grassion-Cibrand', 'Mauguio', 43.5458, 3.9875),
+  L('Plage Richelieu, Cap d\'Agde', 'Agde', 43.27524, 3.49965),
+  L('Plage de Carnon, avenue Grassion-Cibrand', 'Mauguio', 43.54562, 3.98825),
 ];
 const SPECTACLES = [
   L('Cinéma Gaumont Comédie, place de la Comédie', 'Montpellier', 43.6088, 3.8790),
@@ -100,7 +100,7 @@ const CAMPINGS = [
   L('Camping Le Clos de la Grande-Motte, avenue de la Petite-Motte', 'La Grande-Motte', 43.5651, 4.0644),
   L('Camping La Tamarissière, rue du Commandant-Malet', 'Agde', 43.2926, 3.4523),
   L('Hôtel Ibis, 9 rue du Grand-Saint-Jean', 'Montpellier', 43.6057, 3.8810),
-  L('Camping Les Mouettes, route de Palavas', 'Lattes', 43.5464, 3.9205),
+  L('Camping Les Mouettes, route de Palavas', 'Lattes', 43.55732, 3.91650),
 ];
 const RUES = [
   L('Place de la Comédie, devant l\'Opéra', 'Montpellier', 43.6084, 3.8798),

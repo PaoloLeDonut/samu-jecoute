@@ -92,6 +92,16 @@ const A_COTE = {
   rappel_cadre: 'Pardon ? Mais j\'appelle pour une vraie raison, moi !',
 };
 
+/** Transfert au CROSS à tort : l'appelant dit où il est (plage, port, à terre). */
+function crossAcote(v) {
+  const t = [v && v.titre, v && v.pitch, ...((v && v.lieux) || []).map((l) => l && l.adresse)].join(' ');
+  if (/plage|sable|baign|kite|paddle|bord de l'eau|bord de mer/i.test(t)) {
+    return 'Le CROSS ? Mais on est sur la plage, c\'est juste au bord, pas au large ! Envoyez quelqu\'un ici, au poste de secours !';
+  }
+  if (/port|quai|ponton|amarr/i.test(t)) return A_COTE.transfert_cross;
+  return 'Le CROSS ? Mais on n\'est pas en mer, on est à terre ! Envoyez quelqu\'un ici !';
+}
+
 /**
  * Réaction de l'appelant à un renseignement ou une réorientation de l'ARM.
  * @returns {string|null} null si la consigne n'est pas une orientation
@@ -99,7 +109,7 @@ const A_COTE = {
 function reactionOrientation(consigneId, v, grave, canular) {
   if (!ARM.includes(consigneId) || ['medecin_traitant', 'mmg', 'urgences_moyens'].includes(consigneId)) return null;
   // Navire en mer : le transfert au CROSS est la bonne réponse, même grave.
-  if (consigneId === 'transfert_cross' && !canular) return orientationsVariante(v).arm.includes(consigneId) ? MERCI.transfert_cross : A_COTE.transfert_cross;
+  if (consigneId === 'transfert_cross' && !canular) return orientationsVariante(v).arm.includes(consigneId) ? MERCI.transfert_cross : crossAcote(v);
   if (canular) return consigneId === 'rappel_cadre' ? MERCI.rappel_cadre : 'Ouais ouais… (rires)';
   if (grave) return 'Mais c\'est grave, là ! Il faut envoyer quelqu\'un, pas me donner un numéro !';
   const { arm } = orientationsVariante(v);

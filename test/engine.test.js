@@ -2885,3 +2885,55 @@ test('clic droit : engager le SMUR / le VSAV le plus proche d\'un dossier locali
   assert.ok(['VLM', 'AR', 'AR_PED'].includes(dossier.moyens[0].type));
   assert.strictEqual(dossier.moyens[1].type, 'VSAV');
 });
+
+test('session hôte : lancer un scénario au choix (variante précise), réservé à l\'hôte', () => {
+  const { engine } = creer({ premierAppelMs: 1e12, hoteId: 'local' });
+  const avant = engine.state.appels.length;
+  engine.dispatch('autre', { type: 'SIMULER_SCENARIO', scenarioId: 'navire', varianteId: 'kite-plage' });
+  assert.strictEqual(engine.state.appels.length, avant, 'un autre joueur ne peut pas lancer de scénario');
+  engine.dispatch('local', { type: 'SIMULER_SCENARIO', scenarioId: 'navire', varianteId: 'kite-plage' });
+  const appel = engine.state.appels[engine.state.appels.length - 1];
+  assert.strictEqual(appel.scenarioId, 'navire');
+  assert.strictEqual(appel.varianteId, 'kite-plage');
+  const ref = engine.getReferentiel();
+  assert.ok(ref.scenarios.length > 100 && ref.scenarios.every((s) => s.variantes.length));
+});
+
+test('aide appel : une piste de plus à chaque demande, sur l\'appel en cours', () => {
+  const { engine } = creer();
+  decrocher(engine);
+  const a1 = engine.aideAppel('local');
+  assert.strictEqual(a1.niveau, 1);
+  assert.match(a1.indices[0], /Questions encore utiles|questions utiles/);
+  engine.dispatch('local', { type: 'AIDE_APPEL' });
+  engine.dispatch('local', { type: 'AIDE_APPEL' });
+  const a = engine.appelActif('local').aide;
+  assert.strictEqual(a.niveau, 3);
+  assert.strictEqual(a.indices.length, 3);
+  assert.match(a.indices[2], /Priorité habituelle/);
+});
+
+test('CROSS demandé pour un appel de plage : l\'appelant dit qu\'il est sur la plage', () => {
+  const { reactionOrientation } = require('../src/shared/scenarios/orientations');
+  const scenarios = require('../src/shared/scenarios');
+  const navire = scenarios.trouverScenario('navire');
+  assert.match(reactionOrientation('transfert_cross', scenarios.trouverVariante(navire, 'kite-plage'), false, false), /sur la plage/);
+  assert.match(reactionOrientation('transfert_cross', scenarios.trouverVariante(navire, 'a-quai'), false, false), /à quai/);
+  assert.match(reactionOrientation('transfert_cross', scenarios.trouverVariante(navire, 'large-douleur'), false, false), /CROSS… d'accord/);
+});
+
+test('plages des scénarios : sur le sable, plus dans l\'eau (points vérifiés sur l\'altimétrie IGN)', () => {
+  const { catalogue } = require('../src/shared/lieux-publics');
+  const lieu = (debut) => catalogue().find((l) => l.adresse.startsWith(debut));
+  assert.deepStrictEqual([lieu('Plage du Lido').lat, lieu('Plage du Lido').lon], [43.36693, 3.61583]);
+  assert.deepStrictEqual([lieu('Plage Richelieu').lat, lieu('Plage Richelieu').lon], [43.27524, 3.49965]);
+  assert.deepStrictEqual([lieu('Plage de Carnon').lat, lieu('Plage de Carnon').lon], [43.54562, 3.98825]);
+});
+
+test('raccourci : engager la VLSM / VLM la plus proche', () => {
+  const { engine } = creer();
+  const { dossier } = decrocher(engine);
+  localiser(engine, dossier);
+  engine.dispatch('local', { type: 'ENGAGER_PLUS_PROCHE', dossierId: dossier.id, famille: 'VL' });
+  assert.ok(['VLSM', 'VLM'].includes(dossier.moyens[0].type));
+});

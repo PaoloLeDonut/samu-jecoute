@@ -1416,3 +1416,65 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .menu-contexte.sous-menus-a-gauche .sous-menu { left: auto; right: 100%; }
 .menu-contexte .avec-sous-menu:hover > .sous-menu { display: block; }
 .menu-contexte .avec-sous-menu:hover > button { background: var(--marine); color: #fff; }
+
+/* ---- Barre de menus (Fichier, Édition, Affichage, Dossiers, Outils, Fenêtres, ?) ---- */
+.barre-menu [data-menu-racine] { cursor: default; }
+.barre-menu [data-menu-racine].ouvert { background: var(--marine); color: #fff; }
+/* Réglages et Session hôte passent dans le menu Édition ; il reste l'indicateur de pause. */
+.barre-menu .menu-reglages, .barre-menu .menu-hote { display: none; }
+.barre-menu .menu-hote.pause { display: inline; margin-left: 0; font-size: 0; }
+.barre-menu .menu-hote.pause::after { content: 'APPELS EN PAUSE'; font: bold 11px var(--police); font-style: normal; color: #c00000; }
+.barre-menu .menu-notifs { margin-left: auto; }
+.barre-menu .menu-notifs ~ .menu-hote.pause { margin-left: 6px; }
+.menu-deroulant { min-width: 230px; z-index: 995; }
+.menu-deroulant button { display: flex; gap: 6px; align-items: center; padding: 3px 8px 3px 4px; white-space: nowrap; }
+.menu-deroulant .coche-menu { width: 12px; text-align: center; flex: none; }
+.menu-deroulant .libelle-menu { flex: 1; }
+.menu-deroulant .touche-menu { color: var(--ombre-fonce); margin-left: 18px; flex: none; }
+.menu-deroulant button:hover .touche-menu { color: #fff; }
+.menu-deroulant .sous-menu { min-width: 240px; max-height: 70vh; overflow-y: auto; }
+
+/* Modales des menus : raccourcis, aide appel, guide, dossiers. */
+.modale-menu .carte-hrp { max-width: 760px; }
+.table-raccourcis td { vertical-align: middle; }
+.table-raccourcis kbd { font: bold 11px var(--police-mono); padding: 1px 5px; background: var(--blanc); border: 1px solid var(--ombre); }
+.table-raccourcis .capture { background: #fff3b0; }
+.liste-aide { margin: 6px 0 10px 18px; padding: 0; }
+.liste-aide li { margin: 4px 0; line-height: 1.4; }
+.modale-guide .carte-hrp { width: min(760px, 94vw); }
+.guide { display: flex; gap: 10px; min-height: 300px; }
+.sommaire-guide { display: flex; flex-direction: column; gap: 2px; flex: none; width: 190px; }
+.sommaire-guide button { text-align: left; font: 11px var(--police); padding: 4px 6px; background: var(--gris); border: 1px solid transparent; }
+.sommaire-guide button.actif, .sommaire-guide button:hover { background: var(--marine); color: #fff; }
+.texte-guide { flex: 1; line-height: 1.45; user-select: text; }
+.texte-guide h3 { margin: 0 0 6px; font-size: 13px; }
+.texte-guide ul { padding-left: 18px; }
+.modale-dossiers .carte-hrp { width: min(900px, 96vw); }
+.filtre-dossiers { width: 100%; margin-bottom: 6px; }
+.liste-dossiers-menu { max-height: 60vh; overflow-y: auto; background: var(--blanc); }
+.liste-dossiers-menu tr[data-ouvrir-dossier] { cursor: pointer; }
+.liste-dossiers-menu tr[data-ouvrir-dossier]:hover td { background: var(--marine); color: #fff; }
+.modale-aide .carte-hrp { max-width: 620px; }
+
+/* ---- Disposition libre des panneaux (menu Fenêtres) ---- */
+main.dispo-libre { display: block; position: relative; }
+main.dispo-libre > section.panneau { position: absolute; box-sizing: border-box; }
+main.dispo-libre > section.panneau[hidden] { display: none; }
+main.dispo-edition > section.panneau { outline: 1px dashed var(--marine); }
+main.dispo-edition > section.panneau > h2 { cursor: move; }
+.poignee-redim {
+  position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; z-index: 5;
+  background: linear-gradient(135deg, transparent 50%, var(--marine) 50%);
+}
+.barre-disposition {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 996; display: flex; gap: 6px; align-items: center;
+  padding: 4px 8px; background: #fff3b0; border: 1px solid var(--ombre-fonce); box-shadow: 2px 2px 4px rgba(0,0,0,0.4);
+}
+/* Fenêtre supplémentaire : pas de notifications en double. */
+.fenetre-module .notifications { display: none; }
+
+/* ---- Mode sombre (menu Affichage) : tout est inversé, les teintes gardées. ---- */
+html.sombre { filter: invert(0.9) hue-rotate(180deg); background: #000; }
+/* La feuille de l'aperçu avant impression reste blanche. */
+html.sombre .apercu-feuille { filter: invert(1) hue-rotate(180deg); }
+@media print { html.sombre { filter: none; } }
