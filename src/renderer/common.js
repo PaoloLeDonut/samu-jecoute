@@ -1434,6 +1434,16 @@ function initReglages() {
         ${curseur('volumeVoix', 'Volume des voix')}
         <label class="champ-hrp">Micro (dictée vocale et interphone)
           <select data-reglage-micro><option value="">Micro par défaut (Windows)</option></select></label>
+        <div class="ligne-hrp"><button type="button" class="bouton-hrp petit" data-tester-micro>🎙 Tester le micro</button>
+          <span class="vumetre" data-vumetre hidden><span></span></span></div>
+        <p class="aide-hrp" data-info-micro></p>
+      </section>
+      <section class="section-hrp" data-section-parefeu><h3>Réseau et interphone</h3>
+        <p class="aide-hrp">Les collègues sont connectés mais on ne s'entend pas à l'interphone ? Le pare-feu de Windows bloque peut-être le jeu
+          (si « Annuler » a été cliqué à sa première alerte, Windows ne redemande plus).</p>
+        <div class="ligne-hrp"><span data-etat-parefeu>Pare-feu : non vérifié</span>
+          <span><button type="button" class="bouton-hrp petit" data-verifier-parefeu>Vérifier</button>
+          <button type="button" class="bouton-hrp petit" data-autoriser-parefeu title="Retire les blocages et autorise le jeu (droits administrateur demandés)">🛡 Autoriser le jeu dans le pare-feu</button></span></div>
       </section>
       <section class="section-hrp"><h3>Affichage</h3>
         ${interrupteur('abreviations', 'Abréviations médicales dans les résumés de l\'ARM (DLR THO, ATCD, TTT…)')}
@@ -1485,6 +1495,11 @@ function initReglages() {
     panneau.hidden = !panneau.hidden;
     afficher();
     if (!panneau.hidden) listerMicros();
+    // Première ouverture : état du pare-feu (section masquée hors Windows).
+    if (!panneau.hidden && !panneau._pareFeuVu && window.samu.pareFeu) {
+      panneau._pareFeuVu = true;
+      panneau.querySelector('[data-verifier-parefeu]').click();
+    }
   });
   fermetureModaleHrp(panneau);
   panneau.querySelector('[data-ouvrir-glossaire]').addEventListener('click', () => { panneau.hidden = true; ouvrirGlossaire(); });
@@ -1508,6 +1523,76 @@ function initReglages() {
     const vers = e.currentTarget.dataset.vers;
     if (vers) window.samu.dispatch({ type: 'CHANGER_FONCTION', fonction: vers });
   });
+  // ---- Test du micro : vumètre pendant 6 s ----
+  panneau.querySelector('[data-tester-micro]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    const info = panneau.querySelector('[data-info-micro]');
+    const vu = panneau.querySelector('[data-vumetre]');
+    b.disabled = true;
+    let flux = null;
+    try {
+      const choisi = REGLAGES.micro;
+      flux = await navigator.mediaDevices.getUserMedia({ audio: choisi ? { deviceId: { exact: choisi } } : true });
+    } catch (err) {
+      info.textContent = err && err.name === 'NotFoundError' ? 'Aucun micro trouvé (ou le micro choisi est débranché).'
+        : 'Micro inaccessible : vérifiez Windows → Paramètres → Confidentialité → Microphone → « Autoriser les applications de bureau à accéder au microphone ».';
+      b.disabled = false;
+      return;
+    }
+    const ctx = new AudioContext();
+    const analyse = ctx.createAnalyser();
+    analyse.fftSize = 512;
+    ctx.createMediaStreamSource(flux).connect(analyse);
+    const donnees = new Uint8Array(analyse.fftSize);
+    let max = 0;
+    vu.hidden = false;
+    info.textContent = 'Parlez : la barre doit bouger.';
+    const fin = Date.now() + 6000;
+    const boucle = () => {
+      analyse.getByteTimeDomainData(donnees);
+      let pic = 0;
+      for (const v of donnees) pic = Math.max(pic, Math.abs(v - 128));
+      max = Math.max(max, pic);
+      vu.firstElementChild.style.width = `${Math.min(100, (pic / 90) * 100)}%`;
+      if (Date.now() < fin) { requestAnimationFrame(boucle); return; }
+      flux.getTracks().forEach((t) => t.stop());
+      ctx.close();
+      vu.hidden = true;
+      b.disabled = false;
+      info.textContent = max > 12 ? '✔ Le micro capte bien la voix.'
+        : 'Le micro ne capte presque rien : vérifiez qu\'il n\'est pas coupé, son niveau dans Windows, ou choisissez-en un autre ci-dessus.';
+    };
+    boucle();
+  });
+  // ---- Pare-feu Windows ----
+  const sectionPareFeu = panneau.querySelector('[data-section-parefeu]');
+  const etatPareFeu = panneau.querySelector('[data-etat-parefeu]');
+  const afficherPareFeu = (r) => {
+    if (!r || r.disponible === false) { sectionPareFeu.hidden = true; return; }
+    etatPareFeu.classList.toggle('alerte', !!r.bloque || !!r.erreur);
+    etatPareFeu.textContent = r.erreur ? `Pare-feu : ${r.erreur}`
+      : r.bloque ? `Pare-feu : ⛔ le jeu est BLOQUÉ (${r.bloque} règle${r.bloque > 1 ? 's' : ''}). Cliquez sur « Autoriser ».`
+        : r.autorise ? 'Pare-feu : ✔ le jeu est autorisé.'
+          : 'Pare-feu : aucune règle pour le jeu (Windows demandera à la prochaine partie en réseau).';
+  };
+  if (!window.samu.pareFeu) sectionPareFeu.hidden = true;
+  panneau.querySelector('[data-verifier-parefeu]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    etatPareFeu.textContent = 'Pare-feu : vérification…';
+    afficherPareFeu(await window.samu.pareFeu.etat().catch(() => ({ disponible: true, erreur: 'vérification impossible.' })));
+    b.disabled = false;
+  });
+  panneau.querySelector('[data-autoriser-parefeu]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    etatPareFeu.textContent = 'Pare-feu : acceptez la demande de Windows (droits administrateur)…';
+    const r = await window.samu.pareFeu.autoriser().catch(() => ({ erreur: 'opération impossible.' }));
+    if (r.erreur && !r.disponible) { etatPareFeu.classList.add('alerte'); etatPareFeu.textContent = `Pare-feu : ${r.erreur}`; } else afficherPareFeu(r);
+    if (r.ok) etatPareFeu.textContent += ' Relancez l\'appel interphone.';
+    b.disabled = false;
+  });
+
   panneau.querySelector('[data-essai]').addEventListener('click', () => {
     'REGUL 15'.split('').forEach((c, i) => setTimeout(() => sonTouche(c), i * 110));
   });

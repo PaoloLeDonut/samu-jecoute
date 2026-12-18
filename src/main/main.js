@@ -14,6 +14,7 @@ const { creerServiceIGN } = require('../shared/itineraire');
 const { chercherAdresses } = require('./geocodage');
 const { SessionLocale, SessionReseau } = require('./session');
 const sauvegardes = require('./sauvegardes');
+const pareFeu = require('./pare-feu');
 const { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT } = require('../server/serveur');
 
 // Les sons du jeu (sonnerie) doivent pouvoir jouer sans clic préalable.
@@ -363,6 +364,8 @@ app.whenReady().then(() => {
   ipcMain.handle('jeu:etat', local(() => session.getEtat()));
   ipcMain.handle('jeu:referentiel', local(() => session.getReferentiel()));
   ipcMain.handle('jeu:infos', () => infos);
+  ipcMain.handle('parefeu:etat', () => pareFeu.etat());
+  ipcMain.handle('parefeu:autoriser', () => pareFeu.autoriser());
   ipcMain.handle('geo:adresses', (_e, texte, options) => chercherAdresses(texte, net.fetch.bind(net), options || {}));
   ipcMain.on('jeu:action', (_e, action) => session && session.dispatch(action));
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
