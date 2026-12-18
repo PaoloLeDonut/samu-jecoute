@@ -88,7 +88,7 @@ function afficherAccueil() {
   $('form').hidden = true;
   $('accueil').hidden = false;
   document.body.classList.add('hrp');
-  document.title = 'SAMU, j\'écoute';
+  document.title = 'SAMU J\'écoute';
   $('menu-accueil').hidden = false;
   $('liste-sauvegardes').hidden = true;
   $('accueil').classList.remove('liste');
@@ -135,6 +135,31 @@ $('emplacements').addEventListener('click', async (e) => {
 });
 $('nouvelle-partie').focus();
 window.samu.connexionDefaut().then((i) => { if (i && i.version) $('version-accueil').textContent = `Version ${i.version}`; }).catch(() => {});
+
+// Mise à jour automatique (jeu installé) : téléchargée en arrière-plan, installée en redémarrant.
+function afficherMaj(m) {
+  const bloc = $('maj-accueil');
+  if (!m || !bloc) return;
+  const texte = bloc.querySelector('[data-texte-maj]');
+  const bouton = bloc.querySelector('[data-installer-maj]');
+  const textes = {
+    verification: 'Recherche d\'une mise à jour…',
+    telechargement: `Téléchargement de la version ${m.version || ''}… ${m.pourcent || 0} %`,
+    prete: `Version ${m.version} prête.`,
+  };
+  bloc.hidden = !textes[m.phase];
+  texte.textContent = textes[m.phase] || '';
+  bouton.hidden = m.phase !== 'prete';
+}
+if (window.samu.maj) {
+  window.samu.maj.etat().then(afficherMaj).catch(() => {});
+  window.samu.maj.onEtat(afficherMaj);
+  $('maj-accueil').querySelector('[data-installer-maj]').addEventListener('click', (e) => {
+    e.currentTarget.disabled = true;
+    $('maj-accueil').querySelector('[data-texte-maj]').textContent = 'Installation… le jeu va redémarrer.';
+    window.samu.maj.installer();
+  });
+}
 
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();

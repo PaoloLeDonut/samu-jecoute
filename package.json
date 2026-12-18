@@ -1,20 +1,20 @@
 {
   "name": "samu-centre15",
-  "productName": "SAMU, j'écoute",
-  "version": "1.7.2",
+  "productName": "SAMU J'écoute",
+  "version": "1.8.0",
   "license": "PolyForm-Noncommercial-1.0.0",
-  "description": "SAMU, j'écoute — simulateur de régulation médicale (SAMU Centre 15)",
+  "description": "SAMU J'écoute — simulateur de régulation médicale (SAMU Centre 15)",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "build:win": "electron-builder --win portable --x64",
+    "build:win": "electron-builder --win nsis --x64",
     "test": "node --test",
     "serveur": "node src/server/index.js",
     "fiches": "node scripts/fiches.js"
   },
   "build": {
     "appId": "fr.samu.centre15.sim",
-    "productName": "SAMU, j'écoute",
+    "productName": "SAMU J'écoute",
     "executableName": "SAMU-jecoute",
     "directories": {
       "output": "dist"
@@ -24,13 +24,28 @@
       "package.json"
     ],
     "win": {
-      "target": "portable",
+      "target": "nsis",
       "icon": "build/icon.ico",
       "signAndEditExecutable": true
     },
-    "portable": {
-      "artifactName": "SAMU-jecoute-${version}.exe"
-    }
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "SAMU-Jecoute-Setup-${version}.${ext}",
+      "shortcutName": "SAMU J'écoute",
+      "uninstallDisplayName": "SAMU J'écoute",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "PaoloLeDonut",
+        "repo": "samu-jecoute",
+        "releaseType": "release"
+      }
+    ]
   },
   "devDependencies": {
     "electron": "^45.7.0",
@@ -38,6 +53,7 @@
     "leaflet": "^1.9.4"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ws": "^8.23.2"
   }
 }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
-  <title>SAMU, j'écoute</title>
+  <title>SAMU J'écoute</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="connexion hrp">
@@ -13,7 +13,7 @@
   </header>
   <!-- Accueil (hors jeu) : page moderne, avant d'entrer dans le logiciel du CRRA. -->
   <main id="accueil" class="accueil-hrp">
-    <img src="img/logo.svg" class="logo-accueil" alt="SAMU, j'écoute">
+    <img src="img/logo.svg" class="logo-accueil" alt="SAMU J'écoute">
     <p class="sous-titre-accueil">Simulateur de régulation médicale</p>
     <div class="menu-accueil" id="menu-accueil">
       <button type="button" id="nouvelle-partie" class="bouton-hrp principal">Nouvelle partie</button>
@@ -25,6 +25,8 @@
       <p class="aide-hrp">La partie reprise est sauvegardée automatiquement dans son emplacement toutes les 2 minutes et en quittant. En cours de partie : menu « Fichier » → Sauvegarder la partie.</p>
       <button type="button" id="retour-accueil" class="bouton-hrp lien">← Retour</button>
     </section>
+    <div id="maj-accueil" class="maj-accueil" hidden><span data-texte-maj></span>
+      <button type="button" class="bouton-hrp petit principal" data-installer-maj hidden>Redémarrer et installer</button></div>
     <footer class="pied-accueil" id="version-accueil"></footer>
   </main>
   <form id="form" class="panneau cadre-connexion" autocomplete="off" hidden>

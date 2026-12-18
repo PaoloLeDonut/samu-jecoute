@@ -15,6 +15,7 @@ const { chercherAdresses } = require('./geocodage');
 const { SessionLocale, SessionReseau } = require('./session');
 const sauvegardes = require('./sauvegardes');
 const pareFeu = require('./pare-feu');
+const miseAJour = require('./mise-a-jour');
 const { demarrerServeur, adressesLocales, PORT_PAR_DEFAUT } = require('../server/serveur');
 
 // Les sons du jeu (sonnerie) doivent pouvoir jouer sans clic préalable.
@@ -30,7 +31,7 @@ app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 //   - 'logiciel' : sans accélération, si l'écran se brouille (restes
 //     d'anciennes images superposés avec certains pilotes).
 const MODES_AFFICHAGE = ['gpu', 'integre', 'logiciel'];
-// Le jeu s'appelle « SAMU, j'écoute » ; ses données (sauvegardes, réglages)
+// Le jeu s'appelle « SAMU J'écoute » ; ses données (sauvegardes, réglages)
 // restent dans le dossier d'origine, du temps où il s'appelait « SAMU Centre 15 ».
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'SAMU Centre 15'));
 
@@ -304,7 +305,7 @@ async function demarrer(choix) {
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('jeu:reseau', r);
       });
       session.on('deconnecte', () => {
-        dialog.showMessageBoxSync({ type: 'warning', title: 'SAMU, j\'écoute', message: 'La connexion au serveur de jeu a été perdue et n\'a pas pu être rétablie.' });
+        dialog.showMessageBoxSync({ type: 'warning', title: 'SAMU J\'écoute', message: 'La connexion au serveur de jeu a été perdue et n\'a pas pu être rétablie.' });
         app.quit();
       });
       infos = { mode: 'rejoindre', adresse: choix.adresse };
@@ -423,7 +424,15 @@ app.whenReady().then(() => {
     return true;
   });
 
-  fenetreConnexion = creerFenetre('connexion.html', 'SAMU, j\'écoute', { width: 520, height: 640 }, {
+  // Mise à jour automatique : l'état est envoyé à toutes les fenêtres.
+  ipcMain.handle('maj:etat', () => miseAJour.etat());
+  ipcMain.handle('maj:verifier', () => miseAJour.verifier());
+  ipcMain.handle('maj:installer', () => miseAJour.installer());
+  miseAJour.demarrer((etat) => {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('maj:etat', etat);
+  });
+
+  fenetreConnexion = creerFenetre('connexion.html', 'SAMU J\'écoute', { width: 520, height: 640 }, {
     minWidth: 520, minHeight: 600, resizable: false,
   });
   fenetreConnexion.on('closed', () => {

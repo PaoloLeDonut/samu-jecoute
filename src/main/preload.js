@@ -44,6 +44,17 @@ contextBridge.exposeInMainWorld('samu', {
   zoom: (facteur) => webFrame.setZoomFactor(Math.max(0.6, Math.min(1.6, Number(facteur) || 1))),
   /** Fenêtre supplémentaire (autre écran) avec les panneaux choisis du tableau de suivi. */
   ouvrirModule: (panneaux, titre) => ipcRenderer.send('fenetre:module', panneaux, titre),
+  /** Mise à jour automatique (jeu installé) : état, vérification, installation (redémarre le jeu). */
+  maj: {
+    etat: () => ipcRenderer.invoke('maj:etat'),
+    verifier: () => ipcRenderer.invoke('maj:verifier'),
+    installer: () => ipcRenderer.invoke('maj:installer'),
+    onEtat: (cb) => {
+      const h = (_e, etat) => cb(etat);
+      ipcRenderer.on('maj:etat', h);
+      return () => ipcRenderer.removeListener('maj:etat', h);
+    },
+  },
   /** Pare-feu Windows (interphone, partie en réseau) : état des règles, et autorisation (UAC). */
   pareFeu: { etat: () => ipcRenderer.invoke('parefeu:etat'), autoriser: () => ipcRenderer.invoke('parefeu:autoriser') },
   /** Fenêtre outil au style du logiciel : 'glossaire' ou 'dossiers'. */
