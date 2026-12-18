@@ -248,7 +248,7 @@
     pc.ontrack = (e) => { if (com && !com.audio) com.audio = brancherVoix(e.streams[0] || new MediaStream([e.track])); };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') {
-        info('Interphone : la liaison audio n\'a pas pu s\'établir (pare-feu ?).');
+        info('Interphone : la liaison audio n\'a pas pu s\'établir. Le pare-feu de Windows bloque peut-être le jeu : Réglages → Réseau et interphone (chez vous et chez votre collègue).');
         terminer(true);
       }
     };

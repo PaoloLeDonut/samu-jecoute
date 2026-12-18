@@ -1484,3 +1484,6 @@ body.fenetre-outil { display: flex; flex-direction: column; height: 100vh; overf
 .fenetre-outil .barre-titre-xp .horloge { margin-left: auto; }
 .fenetre-outil .barre-titre-xp > :not(.icone-titre):not(#titre-outil):not(.horloge):not(.controles-fenetre) { display: none; }
 .modale-compose input[type="text"] { text-transform: none; }
+.vumetre { flex: 1; height: 10px; background: #e5e7eb; border-radius: 5px; overflow: hidden; }
+.vumetre > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22a35a, #e0b100 75%, #d33); transition: width 60ms linear; }
+[data-etat-parefeu].alerte { color: #b00020; font-weight: 600; }
