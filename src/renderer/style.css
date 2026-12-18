@@ -1291,23 +1291,7 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .interrupteur-hrp input:disabled + span { opacity: 0.45; }
 
 /* ---- Glossaire des abréviations (déplaçable, ou calé à droite) ---- */
-.glossaire {
-  position: fixed; z-index: 1900; width: 270px; max-height: 60vh; display: flex; flex-direction: column;
-  background: #fff; border: 1px solid #c9d0de; border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,0.22);
-  font: 12px 'Segoe UI', system-ui, Arial, sans-serif; overflow: hidden;
-}
-.glossaire[hidden] { display: none; }
-.glossaire.cale { top: 70px !important; right: 6px; left: auto !important; max-height: calc(100vh - 110px); border-radius: 10px 0 0 10px; }
-.entete-glossaire { display: flex; align-items: center; gap: 6px; padding: 7px 8px; background: #16327c; color: #fff; cursor: move; user-select: none; }
-.entete-glossaire b { flex: none; }
-.entete-glossaire input { flex: 1; min-width: 0; padding: 3px 6px; border: 0; border-radius: 6px; font: inherit; }
-.entete-glossaire button { border: 0; background: rgba(255,255,255,0.15); color: #fff; border-radius: 6px; cursor: pointer; padding: 2px 6px; }
-.glossaire.cale [data-caler-glossaire] { background: #ffd34d; color: #16327c; }
-.glossaire table { width: 100%; border-collapse: collapse; overflow: auto; display: block; }
-.glossaire th { text-align: left; padding: 4px 8px; font-family: Consolas, monospace; color: #16327c; white-space: nowrap; vertical-align: top; }
-.glossaire td { padding: 4px 8px 4px 0; color: #374151; }
-.glossaire tr:nth-child(odd) { background: #f6f8fc; }
-.modale-hrp input, .modale-hrp select, .glossaire input { text-transform: none; }
+.modale-hrp input, .modale-hrp select { text-transform: none; }
 .panneau-reglages .carte-hrp { width: 480px; }
 
 /* ---- Fiche d'établissement remarquable (EHPAD, école) ---- */
@@ -1449,11 +1433,6 @@ tr.file-assu > td { background: #fff8e0; padding: 4px 8px; }
 .texte-guide { flex: 1; line-height: 1.45; user-select: text; }
 .texte-guide h3 { margin: 0 0 6px; font-size: 13px; }
 .texte-guide ul { padding-left: 18px; }
-.modale-dossiers .carte-hrp { width: min(900px, 96vw); }
-.filtre-dossiers { width: 100%; margin-bottom: 6px; }
-.liste-dossiers-menu { max-height: 60vh; overflow-y: auto; background: var(--blanc); }
-.liste-dossiers-menu tr[data-ouvrir-dossier] { cursor: pointer; }
-.liste-dossiers-menu tr[data-ouvrir-dossier]:hover td { background: var(--marine); color: #fff; }
 .modale-aide .carte-hrp { max-width: 620px; }
 
 /* ---- Disposition libre des panneaux (menu Fenêtres) ---- */
@@ -1478,3 +1457,30 @@ html.sombre { filter: invert(0.9) hue-rotate(180deg); background: #000; }
 /* La feuille de l'aperçu avant impression reste blanche. */
 html.sombre .apercu-feuille { filter: invert(1) hue-rotate(180deg); }
 @media print { html.sombre { filter: none; } }
+
+/* ---- Fenêtres outils (glossaire, recherche de dossiers) ---- */
+body.fenetre-outil { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.corps-outil { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px; gap: 3px; }
+.corps-outil .table-defilante { flex: 1; min-height: 0; }
+.barre-outil-recherche { gap: 8px; }
+.barre-outil-recherche label { display: flex; align-items: center; gap: 4px; flex: 1; }
+.barre-outil-recherche input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; text-transform: none; }
+.compte-outil { color: var(--ombre-fonce); font-size: 11px; }
+.table-glossaire td.abreviation { font-family: Consolas, monospace; font-weight: bold; color: var(--marine); white-space: nowrap; width: 1%; }
+.corps-outil .recherche-dossier input { width: 260px; text-transform: none; }
+.table-recherche-dossiers tr[data-dossier] { cursor: default; }
+.table-recherche-dossiers tr[data-dossier]:focus { outline: 1px dotted var(--marine); }
+.pied-outil { font-size: 11px; color: var(--ombre-fonce); padding: 0 2px; }
+/* Composer une fenêtre */
+.compose-fenetre { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin: 6px 0; }
+.compose-fenetre label { display: flex; align-items: center; gap: 6px; }
+.modele-fenetre { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.modele-fenetre input { flex: 1; }
+.modeles-enregistres { margin: 6px 0 0; padding: 0; list-style: none; }
+.modeles-enregistres li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.modeles-enregistres li span { flex: 1; }
+.garder-compose { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.fenetre-outil .barre-titre-xp { white-space: nowrap; overflow: hidden; }
+.fenetre-outil .barre-titre-xp .horloge { margin-left: auto; }
+.fenetre-outil .barre-titre-xp > :not(.icone-titre):not(#titre-outil):not(.horloge):not(.controles-fenetre) { display: none; }
+.modale-compose input[type="text"] { text-transform: none; }

@@ -53,6 +53,7 @@ const principales = []; // fenêtres 1 et 2
 const fenetresDossier = new Map(); // dossierId → fenêtre
 const fenetresFiche = new Map(); // « dossierId|patient » → fenêtre BILAN / DÉCISION MÉDICALE
 const fenetresModule = new Set(); // fenêtres supplémentaires (panneaux du tableau de suivi)
+const fenetresOutil = new Map(); // « glossaire » | « dossiers » → fenêtre outil
 const dossierSauvegardes = () => path.join(app.getPath('userData'), 'sauvegardes');
 let emplacementCourant = null; // emplacement de sauvegarde de la partie en cours (sauvegarde auto)
 const SAUVEGARDE_AUTO_MS = 2 * 60 * 1000;
@@ -223,6 +224,39 @@ function ouvrirFiche(source, dossierId, vid, vue) {
   win.on('closed', () => fenetresFiche.delete(cle));
 }
 
+/**
+ * Fenêtre outil (glossaire des abréviations, recherche de dossiers) : une
+ * vraie fenêtre au style du logiciel, comme une fiche patient, qu'on pose
+ * sur l'écran de son choix.
+ */
+const OUTILS = { glossaire: ['Abréviations', 460, 640], dossiers: ['Recherche de dossiers', 980, 620] };
+function ouvrirOutil(source, outil) {
+  if (!session || !OUTILS[outil]) return;
+  const existante = fenetresOutil.get(outil);
+  if (existante && !existante.isDestroyed()) {
+    if (existante.isMinimized()) existante.restore();
+    existante.focus();
+    return;
+  }
+  let parent = source && !source.isDestroyed() ? source : principales[0];
+  while (parent && parent.getParentWindow()) parent = parent.getParentWindow();
+  if (!parent || !principales.includes(parent)) parent = principales[0];
+  const zone = screen.getDisplayMatching((source || parent).getBounds()).workArea;
+  const [titre, l, h] = OUTILS[outil];
+  const largeur = Math.min(l, zone.width - 40);
+  const hauteur = Math.min(h, zone.height - 40);
+  const win = creerFenetre('outil.html', `PARS 15 - ${titre}`, {
+    x: outil === 'glossaire' ? zone.x + zone.width - largeur - 20 : zone.x + Math.round((zone.width - largeur) / 2),
+    y: zone.y + Math.round((zone.height - hauteur) / 2),
+    width: largeur,
+    height: hauteur,
+  }, { parent, query: { outil }, frame: false, minWidth: 320, minHeight: 240 });
+  win.on('maximize', () => win.webContents.send('fenetre:etat', 'agrandie'));
+  win.on('unmaximize', () => win.webContents.send('fenetre:etat', 'normale'));
+  fenetresOutil.set(outil, win);
+  win.on('closed', () => fenetresOutil.delete(outil));
+}
+
 function positions() {
   const ecrans = screen.getAllDisplays();
   const principal = screen.getPrimaryDisplay();
@@ -334,6 +368,7 @@ app.whenReady().then(() => {
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
   ipcMain.on('fenetre:module', (e, panneaux, titre) => ouvrirModule(BrowserWindow.fromWebContents(e.sender), panneaux, titre));
+  ipcMain.on('fenetre:outil', (e, outil) => ouvrirOutil(BrowserWindow.fromWebContents(e.sender), outil));
   ipcMain.on('fenetre:fiche', (e, dossierId, vid, vue) => ouvrirFiche(BrowserWindow.fromWebContents(e.sender), dossierId, vid, vue));
   ipcMain.handle('sauvegarde:liste', () => ({ liste: sauvegardes.lister(dossierSauvegardes()), emplacement: emplacementCourant }));
   ipcMain.handle('sauvegarde:enregistrer', (_e, n) => sauvegarder(n));
