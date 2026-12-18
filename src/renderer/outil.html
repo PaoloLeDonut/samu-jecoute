@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>PARS 15</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="fenetre-outil">
+  <header class="barre-titre barre-titre-xp">
+    <span class="icone-titre">✚</span>
+    <span id="titre-outil">PARS 15</span>
+    <span class="effectifs" title="Opérateurs connectés"></span>
+    <span class="horloge" data-horloge></span>
+    <span class="controles-fenetre">
+      <button type="button" data-fenetre="reduire" title="Réduire">_</button>
+      <button type="button" data-fenetre="agrandir" title="Agrandir">□</button>
+      <button type="button" data-fenetre="fermer" class="fermer" title="Fermer">✕</button>
+    </span>
+  </header>
+  <main class="corps-outil"></main>
+
+  <script src="../shared/mojibake.js"></script>
+  <script src="../shared/horaires.js"></script>
+  <script src="../shared/resume-arm.js"></script>
+  <script src="common.js"></script>
+  <script src="outil.js"></script>
+</body>
+</html>

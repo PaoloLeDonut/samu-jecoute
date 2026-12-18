@@ -260,7 +260,8 @@ const GUIDE = [
     <p><b>Clic droit sur un dossier</b> : ouvrir, imprimer, priorité, engager le plus proche, prévenir, contre-appeler, clôturer.</p>
     <p>Le menu <b>Dossiers</b> liste tous les dossiers de la partie, actifs ou terminés.</p>`],
   ['fenetres', 'Fenêtres et affichage', `<p><b>Fenêtres → Disposition libre</b> : chaque panneau se déplace par son titre et se redimensionne par son coin. La disposition est gardée d'une partie à l'autre ; « Réinitialiser » revient à l'origine.</p>
-    <p><b>Fenêtres → Nouvelle fenêtre</b> ouvre la carte, les bilans ou le fil radio dans une fenêtre à part, sur un 3ᵉ écran s'il y en a un.</p>
+    <p><b>Fenêtres → Composer une fenêtre</b> : cochez les panneaux voulus (carte, bilans, radio, fil des appels, état des moyens, liste des dossiers) ; la fenêtre s'ouvre sur un 3ᵉ écran s'il y en a un, et le modèle reste dans <b>Nouvelle fenêtre</b>.</p>
+    <p>Le <b>glossaire</b> (Outils) et la <b>recherche de dossiers</b> (Dossiers) sont de vraies fenêtres, à poser sur l'écran de votre choix.</p>
     <p><b>Affichage</b> : mode sombre, taille du texte. <b>Édition → Raccourcis clavier</b> pour choisir vos touches.</p>`],
   ['reseau', 'Jouer à plusieurs', `<p>Un joueur <b>héberge</b> la partie, les autres la <b>rejoignent</b> avec son adresse (port 8015). Chacun choisit sa fonction : ARM ou médecin régulateur.</p>
     <p>L'<b>interphone</b> relie les postes ; le transfert au RM passe l'appel d'un joueur à l'autre.</p>`],
@@ -283,40 +284,7 @@ function afficherGuide(id) {
 
 // ---- Liste des dossiers -------------------------------------------------------------
 
-let modaleDossiers = null;
-const LIBELLES_STATUT_MENU = { actif: 'Actif', attente_rm: 'En attente RM', termine: 'Terminé' };
-function ouvrirListeDossiers() {
-  if (!modaleDossiers) {
-    modaleDossiers = creerModaleMenu('Dossiers de la partie', `<input type="search" class="filtre-dossiers" data-filtre-dossiers placeholder="N°, adresse, commune, motif, patient, moyen…">
-      <div class="liste-dossiers-menu"><table class="table"><thead><tr><th>N°</th><th>Ouvert</th><th>Prio</th><th>Motif</th><th>Commune</th><th>Moyens</th><th>Statut</th></tr></thead>
-      <tbody></tbody></table></div>`, 'modale-dossiers');
-    modaleDossiers.querySelector('[data-filtre-dossiers]').addEventListener('input', remplirListeDossiers);
-    modaleDossiers.addEventListener('click', (e) => {
-      const tr = e.target.closest('tr[data-ouvrir-dossier]');
-      if (tr) window.samu.ouvrirDossier(tr.dataset.ouvrirDossier);
-    });
-  }
-  modaleDossiers.querySelector('[data-filtre-dossiers]').value = '';
-  remplirListeDossiers();
-  modaleDossiers.hidden = false;
-  modaleDossiers.querySelector('[data-filtre-dossiers]').focus();
-}
-function remplirListeDossiers() {
-  const etat = etatImp();
-  if (!modaleDossiers || !etat) return;
-  const plat = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const mots = plat(modaleDossiers.querySelector('[data-filtre-dossiers]').value).split(/\s+/).filter(Boolean);
-  const lignes = [...etat.dossiers].sort((a, b) => (b.creeA || 0) - (a.creeA || 0)).filter((d) => {
-    const t = plat([d.numero, d.circonstances.adresse, d.circonstances.commune, d.regulation.motif, d.patient.nom,
-      d.patient.prenom, (d.moyens || []).map((m) => m.nom).join(' ')].join(' '));
-    return mots.every((m) => t.includes(m));
-  });
-  modaleDossiers.querySelector('tbody').innerHTML = lignes.map((d) => `<tr data-ouvrir-dossier="${d.id}" title="Ouvrir le dossier">
-    <td>${echapper(d.numero)}</td><td>${formatHeure(d.creeA)}</td><td>${echapper(d.regulation.priorite || '—')}</td>
-    <td>${echapper(d.regulation.motif || '—')}</td><td>${echapper(d.circonstances.commune || '—')}</td>
-    <td>${echapper((d.moyens || []).map((m) => m.nom).join(', ') || '—')}</td><td>${echapper(LIBELLES_STATUT_MENU[d.statut] || d.statut)}</td></tr>`).join('')
-    || '<tr><td colspan="7" class="vide">Aucun dossier.</td></tr>';
-}
+function ouvrirListeDossiers() { window.samu.ouvrirOutil('dossiers'); }
 
 // ---- Affichage : mode sombre, taille du texte -------------------------------------------
 
@@ -355,7 +323,12 @@ if (!dispo && MENU_MODULE) {
   dispo = {
     libre: true,
     masques: panneauxFenetre().filter((p) => !voulus.includes(p.id)).map((p) => p.id),
-    rects: Object.fromEntries(ps.map((p, i) => [p.id, { x: (i % cols) * (100 / cols), y: Math.floor(i / cols) * (100 / rangs), w: 100 / cols, h: 100 / rangs }])),
+    // La dernière rangée, si elle est incomplète, s'étire sur toute la largeur.
+    rects: Object.fromEntries(ps.map((p, i) => {
+      const rang = Math.floor(i / cols);
+      const n = rang === rangs - 1 ? ps.length - rang * cols : cols;
+      return [p.id, { x: (i - rang * cols) * (100 / n), y: rang * (100 / rangs), w: 100 / n, h: 100 / rangs }];
+    })),
   };
 }
 dispo = dispo || { libre: false, masques: [], rects: {} };
@@ -487,6 +460,59 @@ const PANNEAUX_SUIVI = [
   ['vehicules', 'État des moyens'], ['dossiers', 'Liste générale des dossiers'],
 ];
 
+// ---- Composer une fenêtre de A à Z (panneaux au choix, modèles enregistrés) ----------------
+
+const CLE_MODELES = 'regul15.modeles-fenetres';
+function modelesFenetres() {
+  try { return (JSON.parse(localStorage.getItem(CLE_MODELES) || '[]') || []).filter((m) => m && m.nom && Array.isArray(m.panneaux) && m.panneaux.length); } catch { return []; }
+}
+function ecrireModeles(liste) { try { localStorage.setItem(CLE_MODELES, JSON.stringify(liste)); } catch { /* stockage indisponible */ } }
+function ouvrirModele(m) { window.samu.ouvrirModule(m.panneaux.join(','), m.nom); }
+
+let modaleCompose = null;
+function ouvrirComposeFenetre() {
+  if (!modaleCompose) {
+    modaleCompose = creerModaleMenu('Composer une fenêtre', `<p class="aide-hrp">Cochez les panneaux à mettre dans la nouvelle fenêtre. Elle s'ouvre sur un autre écran s'il y en a un libre ;
+      ensuite, Fenêtres → Déplacer / redimensionner les panneaux pour les placer comme vous voulez (la disposition est gardée).</p>
+      <div class="compose-fenetre">${PANNEAUX_SUIVI.map(([id, t]) => `<label><input type="checkbox" data-panneau-compose="${id}"> ${echapper(t)}</label>`).join('')}</div>
+      <div class="modele-fenetre"><span>Nom :</span><input type="text" data-nom-compose maxlength="40" placeholder="ex. Écran 3 — carte et radio"></div>
+      <label class="garder-compose"><input type="checkbox" data-garder-compose checked> Garder ce modèle dans le menu Fenêtres → Nouvelle fenêtre</label>
+      <div class="boutons-hrp"><button type="button" class="bouton-hrp petit actif" data-ouvrir-compose>Ouvrir la fenêtre</button></div>
+      <p class="aide-hrp" data-info-compose></p>
+      <ul class="modeles-enregistres" data-modeles></ul>`, 'modale-compose');
+    modaleCompose.addEventListener('click', (e) => {
+      const ouvrir = e.target.closest('[data-ouvrir-compose]');
+      const suppr = e.target.closest('[data-suppr-modele]');
+      const lancer = e.target.closest('[data-lancer-modele]');
+      if (suppr) { ecrireModeles(modelesFenetres().filter((_m, i) => i !== Number(suppr.dataset.supprModele))); remplirModeles(); return; }
+      if (lancer) { const m = modelesFenetres()[Number(lancer.dataset.lancerModele)]; if (m) { ouvrirModele(m); modaleCompose.hidden = true; } return; }
+      if (!ouvrir) return;
+      const panneaux = [...modaleCompose.querySelectorAll('[data-panneau-compose]:checked')].map((c) => c.dataset.panneauCompose);
+      const info = modaleCompose.querySelector('[data-info-compose]');
+      if (!panneaux.length) { info.textContent = 'Cochez au moins un panneau.'; return; }
+      const nom = modaleCompose.querySelector('[data-nom-compose]').value.trim()
+        || panneaux.map((id) => PANNEAUX_SUIVI.find((p) => p[0] === id)[1]).join(', ');
+      const m = { nom: nom.slice(0, 40), panneaux };
+      if (modaleCompose.querySelector('[data-garder-compose]').checked) {
+        ecrireModeles([...modelesFenetres().filter((x) => x.nom !== m.nom), m].slice(-10));
+      }
+      ouvrirModele(m);
+      modaleCompose.hidden = true;
+    });
+  }
+  modaleCompose.querySelectorAll('[data-panneau-compose]').forEach((c) => { c.checked = false; });
+  modaleCompose.querySelector('[data-nom-compose]').value = '';
+  modaleCompose.querySelector('[data-info-compose]').textContent = '';
+  remplirModeles();
+  modaleCompose.hidden = false;
+}
+function remplirModeles() {
+  const liste = modelesFenetres();
+  modaleCompose.querySelector('[data-modeles]').innerHTML = liste.length ? `<li><b>Modèles enregistrés</b></li>${liste.map((m, i) => `<li><span>${echapper(m.nom)}</span>
+    <button type="button" class="btn btn-petit" data-lancer-modele="${i}">Ouvrir</button>
+    <button type="button" class="btn btn-petit" data-suppr-modele="${i}" title="Supprimer ce modèle">✕</button></li>`).join('')}` : '';
+}
+
 // ---- Définition des menus ----------------------------------------------------------------
 
 const estHote = () => typeof INFOS !== 'undefined' && INFOS && ['solo', 'heberger'].includes(INFOS.mode);
@@ -561,7 +587,10 @@ function MENUS() {
       { label: 'Panneaux affichés', sous: panneaux.map((p) => ({ label: p.titre, coche: !dispo.masques.includes(p.id), action: () => basculerPanneau(p.id) })) },
       { label: 'Réinitialiser la disposition', action: reinitDispo },
       'sep',
+      { label: 'Composer une fenêtre…', action: ouvrirComposeFenetre },
       { label: 'Nouvelle fenêtre (autre écran)', sous: [
+        ...modelesFenetres().map((m) => ({ label: m.nom, action: () => ouvrirModele(m) })),
+        ...(modelesFenetres().length ? ['sep'] : []),
         ...PANNEAUX_SUIVI.map(([id, t]) => ({ label: t, action: () => window.samu.ouvrirModule(id, t) })),
         'sep',
         { label: 'Carte + bilans + fil radio', action: () => window.samu.ouvrirModule('carte,bilans,radio', 'Carte, bilans et radio') },

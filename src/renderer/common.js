@@ -1216,59 +1216,11 @@ function fermetureModaleHrp(panneau) {
 }
 
 /**
- * Glossaire des abréviations : petite fenêtre qu'on déplace où l'on veut,
- * ou qu'on « cale » sur le bord droit de l'écran pour la garder ouverte.
+ * Glossaire des abréviations : une vraie fenêtre au style du logiciel
+ * (outil.html), qu'on pose sur l'écran de son choix.
  */
 function ouvrirGlossaire() {
-  let g = document.querySelector('.glossaire');
-  const memo = (() => { try { return JSON.parse(localStorage.getItem('regul15.glossaire') || '{}'); } catch { return {}; } })();
-  const ecrire = (m) => { try { localStorage.setItem('regul15.glossaire', JSON.stringify({ ...memo, ...m })); Object.assign(memo, m); } catch { /* stockage indisponible */ } };
-  if (!g) {
-    const liste = (window.RESUME_ARM && window.RESUME_ARM.GLOSSAIRE) || [];
-    g = document.createElement('div');
-    g.className = 'glossaire';
-    g.innerHTML = `<div class="entete-glossaire"><b>📖 Abréviations</b>
-        <input type="search" placeholder="Chercher…" data-filtre-glossaire>
-        <button type="button" data-caler-glossaire title="Caler sur le bord droit / détacher">📌</button>
-        <button type="button" data-fermer-glossaire title="Fermer">✕</button></div>
-      <table>${liste.slice().sort((a, b) => a[0].localeCompare(b[0])).map(([c, l]) => `<tr><th>${echapper(c)}</th><td>${echapper(l)}</td></tr>`).join('')}</table>`;
-    document.body.appendChild(g);
-    const placer = () => {
-      g.classList.toggle('cale', !!memo.cale);
-      if (memo.cale) { g.style.left = ''; g.style.top = ''; return; }
-      const x = Math.min(Math.max(0, memo.x ?? window.innerWidth - 300), window.innerWidth - 120);
-      const y = Math.min(Math.max(0, memo.y ?? 80), window.innerHeight - 60);
-      g.style.left = `${x}px`; g.style.top = `${y}px`;
-    };
-    g._placer = placer;
-    g.querySelector('[data-fermer-glossaire]').addEventListener('click', () => { g.hidden = true; ecrire({ ouvert: false }); });
-    g.querySelector('[data-caler-glossaire]').addEventListener('click', () => { ecrire({ cale: !memo.cale }); placer(); });
-    g.querySelector('[data-filtre-glossaire]').addEventListener('input', (e) => {
-      const q = e.target.value.trim().toLowerCase();
-      g.querySelectorAll('tr').forEach((tr) => { tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q); });
-    });
-    // Glisser par l'en-tête (détache la fenêtre si elle était calée).
-    const entete = g.querySelector('.entete-glossaire');
-    entete.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button, input')) return;
-      const r = g.getBoundingClientRect();
-      const dx = e.clientX - r.left; const dy = e.clientY - r.top;
-      if (memo.cale) ecrire({ cale: false });
-      g.classList.remove('cale');
-      const bouger = (m) => { g.style.left = `${m.clientX - dx}px`; g.style.top = `${m.clientY - dy}px`; };
-      const finir = () => {
-        document.removeEventListener('pointermove', bouger);
-        document.removeEventListener('pointerup', finir);
-        const p = g.getBoundingClientRect();
-        ecrire({ x: Math.round(p.left), y: Math.round(p.top) });
-      };
-      document.addEventListener('pointermove', bouger);
-      document.addEventListener('pointerup', finir);
-    });
-  }
-  g.hidden = false;
-  ecrire({ ouvert: true });
-  g._placer();
+  if (window.samu && window.samu.ouvrirOutil) window.samu.ouvrirOutil('glossaire');
 }
 /** Fiche d'un établissement remarquable (EHPAD, école) : accès, personnel, astreinte, DAE… */
 function htmlFicheEtablissement(id) {
@@ -1297,11 +1249,6 @@ function basculerFicheEtablissement(id) {
   f.innerHTML = `<button type="button" class="fermer-fiche" data-fermer-fiche title="Fermer">✕</button>${htmlFicheEtablissement(id)}`;
   f.hidden = false;
 }
-
-// Le glossaire laissé ouvert se rouvre avec la fenêtre.
-window.addEventListener('DOMContentLoaded', () => {
-  try { if (JSON.parse(localStorage.getItem('regul15.glossaire') || '{}').ouvert && document.querySelector('.barre-menu')) ouvrirGlossaire(); } catch { /* rien */ }
-});
 
 function initSessionHote() {
   if (!INFOS || !['solo', 'heberger'].includes(INFOS.mode)) return;
