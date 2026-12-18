@@ -44,7 +44,7 @@ function demarrerServeur(engine, o = {}) {
   // pour vérifier qu'un PC joint bien l'hôte (ouvrir http://IP:8015).
   const serveurHttp = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end(`Serveur SAMU, j'écoute joignable (version ${VERSION}), ${joueurs.size} joueur(s) connecté(s).\n`
+    res.end(`Serveur SAMU J'écoute joignable (version ${VERSION}), ${joueurs.size} joueur(s) connecté(s).\n`
       + 'Vous pouvez rejoindre la partie depuis le jeu avec cette adresse.\n');
   });
   const wss = new WebSocketServer({ server: serveurHttp, maxPayload: 256 * 1024 });
@@ -86,7 +86,7 @@ function demarrerServeur(engine, o = {}) {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'bonjour' && !ws.operateurId) {
         if (msg.version && msg.version !== VERSION) {
-          envoyer(ws, { t: 'refus', raison: `Versions différentes : l'hôte a la version ${VERSION}, vous la ${msg.version}. Installez la même version.` });
+          envoyer(ws, { t: 'refus', raison: `Versions différentes : l'hôte a la version ${VERSION}, vous la ${msg.version}. Relancez le jeu le plus ancien pour qu'il se mette à jour (menu ? → Rechercher une mise à jour), ou installez la même version.` });
           ws.close();
           return;
         }

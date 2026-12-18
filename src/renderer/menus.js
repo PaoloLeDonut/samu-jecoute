@@ -601,14 +601,52 @@ function MENUS() {
       { label: 'Aide appel', raccourci: rac('aide_appel'), disabled: !appelEnCours(), action: ouvrirAideAppel },
       { label: 'Guide', sous: GUIDE.map(([id, t]) => ({ label: t, action: () => ouvrirGuide(id) })) },
       'sep',
+      majConnue && majConnue.phase === 'prete'
+        ? { label: `Installer la version ${majConnue.version} (redémarre le jeu)…`, action: installerMaj }
+        : { label: majConnue && majConnue.phase === 'telechargement' ? `Mise à jour : téléchargement ${majConnue.pourcent || 0} %` : 'Rechercher une mise à jour',
+          disabled: !window.samu.maj || (majConnue && ['verification', 'telechargement'].includes(majConnue.phase)), action: rechercherMaj },
       { label: 'À propos de PARS 15…', action: aPropos },
     ]],
   ];
 }
 
+// ---- Mise à jour automatique ----------------------------------------------------------------
+
+let majConnue = null;
+let majDemandee = false; // recherche lancée depuis le menu : on dit aussi « déjà à jour »
+function rechercherMaj() {
+  majDemandee = true;
+  messageMenu('Recherche d\'une mise à jour…');
+  window.samu.maj.verifier().then(suivreMaj).catch(() => {});
+}
+function installerMaj() {
+  if (window.confirm(`Installer la version ${majConnue.version} maintenant ? Le jeu va redémarrer${estHote() ? ' (la partie est sauvegardée si elle a un emplacement)' : ''}.`)) window.samu.maj.installer();
+}
+function suivreMaj(m) {
+  const avant = majConnue;
+  majConnue = m;
+  if (!m) return;
+  if (m.phase === 'prete' && (!avant || avant.phase !== 'prete')) {
+    messageMenu(`Mise à jour ${m.version} prête : elle s'installera à la fermeture du jeu (ou menu ? → Installer).`);
+  } else if (majDemandee && m.phase === 'a-jour') {
+    majDemandee = false;
+    messageMenu(`Le jeu est à jour (version ${m.actuelle}).`);
+  } else if (majDemandee && m.phase === 'erreur') {
+    majDemandee = false;
+    messageMenu(`Mise à jour : ${m.erreur || 'vérification impossible.'}`);
+  } else if (!window.samu.maj || (majDemandee && m.phase === 'inactive')) {
+    majDemandee = false;
+    messageMenu('Mise à jour automatique : seulement dans le jeu installé.');
+  }
+}
+if (window.samu.maj) {
+  window.samu.maj.etat().then(suivreMaj).catch(() => {});
+  window.samu.maj.onEtat(suivreMaj);
+}
+
 function aPropos() {
   const m = creerModaleMenu('À propos', `<p><b>PARS 15 v3.2.7</b> — <i>Paolo's Advanced Regulation Solution 15</i>, logiciel fictif de l'éditeur fictif Paolo's Solutions.</p>
-    <p><b>SAMU, j'écoute</b> <span data-version></span> — simulation de régulation médicale. Licence PolyForm Noncommercial 1.0.0.</p>
+    <p><b>SAMU J'écoute</b> <span data-version></span> — simulation de régulation médicale. Licence PolyForm Noncommercial 1.0.0.</p>
     <p class="aide-hrp">Données : Base Adresse Nationale et découpage Etalab (Licence Ouverte), fonds de carte IGN – Géoplateforme, Leaflet.</p>`);
   if (window.samu.connexionDefaut) window.samu.connexionDefaut().then((d) => { const v = m.querySelector('[data-version]'); if (v && d && d.version) v.textContent = `version ${d.version}`; }).catch(() => {});
   m.hidden = false;

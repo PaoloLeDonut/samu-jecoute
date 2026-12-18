@@ -1487,3 +1487,5 @@ body.fenetre-outil { display: flex; flex-direction: column; height: 100vh; overf
 .vumetre { flex: 1; height: 10px; background: #e5e7eb; border-radius: 5px; overflow: hidden; }
 .vumetre > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22a35a, #e0b100 75%, #d33); transition: width 60ms linear; }
 [data-etat-parefeu].alerte { color: #b00020; font-weight: 600; }
+.maj-accueil { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: #eef2ff; color: #16327c; font-size: 13px; }
+.maj-accueil[hidden] { display: none; }
