@@ -192,7 +192,7 @@ function creerModaleMenu(titre, corps, classe = '') {
   const m = document.createElement('div');
   m.className = `modale-hrp modale-menu ${classe}`;
   m.innerHTML = `<div class="carte-hrp" role="dialog" aria-label="${echapper(titre)}">
-    <div class="entete-hrp"><h2>${echapper(titre)}</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">✕</button></div>
+    <div class="entete-hrp"><h2>${echapper(titre)}</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">Fermer</button></div>
     <div class="corps-hrp">${corps}</div></div>`;
   m.hidden = true;
   document.body.appendChild(m);
@@ -237,16 +237,16 @@ function majAideAppel() {
 
 const GUIDE = [
   ['appel', 'Prendre un appel', `<p><b>Appel suivant</b> décroche le plus ancien appel en attente. Le <b>dialogue</b> s'affiche en haut à gauche : tout ce qui est dit y est écrit.</p>
-    <p>L'<b>interrogatoire</b> regroupe les questions par catégorie (situation, conscience, respiration…). Un clic pose la question ; l'appelant répond comme il peut — il peut se tromper, paniquer, ne pas savoir.</p>
+    <p>L'<b>interrogatoire</b> regroupe les questions par catégorie (situation, conscience, respiration…). Un clic pose la question ; l'appelant répond comme il peut : il peut se tromper, paniquer, ne pas savoir.</p>
     <p>Pendant l'appel, renseignez le <b>dossier de régulation</b> au centre : adresse, motif, priorité, patient. <b>Mettre en attente</b> libère la ligne ; <b>Raccrocher</b> termine l'appel ; <b>Fermer dossier</b> vide l'écran pour l'appel suivant.</p>`],
   ['lieu', 'Localiser', `<p>Tapez l'adresse dans le dossier : des propositions de la Base Adresse Nationale apparaissent (lieux publics compris : gares, plages, stades…).</p>
     <p>Sur un portable, la <b>géolocalisation</b> arrive d'abord en zone approximative (± 500 m), puis précise au bout d'un moment. On peut localiser sur la zone en attendant.</p>
     <p>Un lieu non localisé empêche d'engager des moyens et de calculer les délais d'arrivée.</p>`],
   ['priorite', 'Motif et priorité', `<p>Le <b>motif de recours</b> classe l'appel ; la <b>priorité</b> dit le degré d'urgence :</p>
-    <ul><li><b>P0</b> — détresse vitale : départ réflexe SMUR, puis information du médecin.</li>
-    <li><b>P1</b> — urgence : réponse rapide, avis du médecin régulateur.</li>
-    <li><b>P2</b> — urgence relative : secours ou ambulance, avis médical.</li>
-    <li><b>P3</b> — pas d'urgence : conseil, orientation, médecin de garde.</li></ul>`],
+    <ul><li><b>P0</b> : détresse vitale : départ réflexe SMUR, puis information du médecin.</li>
+    <li><b>P1</b> : urgence : réponse rapide, avis du médecin régulateur.</li>
+    <li><b>P2</b> : urgence relative : secours ou ambulance, avis médical.</li>
+    <li><b>P3</b> : pas d'urgence : conseil, orientation, médecin de garde.</li></ul>`],
   ['moyens', 'Engager des moyens', `<p>La liste <b>Moyens engageables</b> classe les véhicules disponibles par délai d'arrivée sur le lieu localisé. Filtres : SMUR, pompiers, ambulances (ASSU), aérien.</p>
     <p>Raccourcis : clic droit sur un dossier du tableau de suivi → <b>Engager le plus proche</b>, ou les touches F6 (VSAV), F7 (VLSM / VLM), F8 (ASSU).</p>
     <p>Une ASSU déjà prise peut recevoir une <b>file d'attente</b> : elle partira à la fin de sa mission.</p>`],
@@ -475,7 +475,7 @@ function ouvrirComposeFenetre() {
     modaleCompose = creerModaleMenu('Composer une fenêtre', `<p class="aide-hrp">Cochez les panneaux à mettre dans la nouvelle fenêtre. Elle s'ouvre sur un autre écran s'il y en a un libre ;
       ensuite, Fenêtres → Déplacer / redimensionner les panneaux pour les placer comme vous voulez (la disposition est gardée).</p>
       <div class="compose-fenetre">${PANNEAUX_SUIVI.map(([id, t]) => `<label><input type="checkbox" data-panneau-compose="${id}"> ${echapper(t)}</label>`).join('')}</div>
-      <div class="modele-fenetre"><span>Nom :</span><input type="text" data-nom-compose maxlength="40" placeholder="ex. Écran 3 — carte et radio"></div>
+      <div class="modele-fenetre"><span>Nom :</span><input type="text" data-nom-compose maxlength="40" placeholder="ex. Écran 3, carte et radio"></div>
       <label class="garder-compose"><input type="checkbox" data-garder-compose checked> Garder ce modèle dans le menu Fenêtres → Nouvelle fenêtre</label>
       <div class="boutons-hrp"><button type="button" class="bouton-hrp petit actif" data-ouvrir-compose>Ouvrir la fenêtre</button></div>
       <p class="aide-hrp" data-info-compose></p>
@@ -645,9 +645,9 @@ if (window.samu.maj) {
 }
 
 function aPropos() {
-  const m = creerModaleMenu('À propos', `<p><b>PARS 15 v3.2.7</b> — <i>Paolo's Advanced Regulation Solution 15</i>, logiciel fictif de l'éditeur fictif Paolo's Solutions.</p>
-    <p><b>SAMU J'écoute</b> <span data-version></span> — simulation de régulation médicale. Licence PolyForm Noncommercial 1.0.0.</p>
-    <p class="aide-hrp">Données : Base Adresse Nationale et découpage Etalab (Licence Ouverte), fonds de carte IGN – Géoplateforme, Leaflet.</p>`);
+  const m = creerModaleMenu('À propos', `<p><b>PARS 15 v3.2.7</b> (<i>Paolo's Advanced Regulation Solution 15</i>), logiciel fictif de l'éditeur fictif Paolo's Solutions.</p>
+    <p><b>SAMU J'écoute</b> <span data-version></span>, simulation de régulation médicale. Licence PolyForm Noncommercial 1.0.0.</p>
+    <p class="aide-hrp">Données : Base Adresse Nationale et découpage Etalab (Licence Ouverte), fonds de carte IGN – Géoplateforme, Leaflet. Polices Barlow, Barlow Condensed et IBM Plex Mono (SIL Open Font License, textes dans le dossier polices).</p>`);
   if (window.samu.connexionDefaut) window.samu.connexionDefaut().then((d) => { const v = m.querySelector('[data-version]'); if (v && d && d.version) v.textContent = `version ${d.version}`; }).catch(() => {});
   m.hidden = false;
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-fermer-hrp]')) m.remove(); });

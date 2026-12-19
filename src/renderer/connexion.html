@@ -11,23 +11,29 @@
     <span class="operateur">PARS 15 — Identification</span>
     <span class="horloge" data-horloge></span>
   </header>
-  <!-- Accueil (hors jeu) : page moderne, avant d'entrer dans le logiciel du CRRA. -->
+  <!-- Accueil (hors jeu), avant d'entrer dans le logiciel du CRRA. -->
   <main id="accueil" class="accueil-hrp">
-    <img src="img/logo.svg" class="logo-accueil" alt="SAMU J'écoute">
-    <p class="sous-titre-accueil">Simulateur de régulation médicale</p>
-    <div class="menu-accueil" id="menu-accueil">
-      <button type="button" id="nouvelle-partie" class="bouton-hrp principal">Nouvelle partie</button>
-      <button type="button" id="voir-sauvegardes" class="bouton-hrp">Sauvegardes</button>
-    </div>
+    <header class="tete-accueil">
+      <img src="img/logo.svg" class="logo-accueil" alt="SAMU J'écoute">
+      <p class="sous-titre-accueil">Simulateur de régulation médicale<span>Centre 15 de l'Hérault, seul ou en réseau</span></p>
+    </header>
+    <nav class="menu-accueil" id="menu-accueil" aria-label="Accueil">
+      <button type="button" id="nouvelle-partie" class="entree-accueil">
+        <span class="num-entree">01</span><span class="titre-entree">Nouvelle partie</span>
+        <span class="detail-entree">Prendre un poste d'ARM ou de médecin régulateur.</span></button>
+      <button type="button" id="voir-sauvegardes" class="entree-accueil">
+        <span class="num-entree">02</span><span class="titre-entree">Parties sauvegardées</span>
+        <span class="detail-entree" id="detail-sauvegardes">Trois emplacements.</span></button>
+    </nav>
     <section id="liste-sauvegardes" class="sauvegardes-hrp" hidden>
       <h2>Parties sauvegardées</h2>
       <div id="emplacements"></div>
-      <p class="aide-hrp">La partie reprise est sauvegardée automatiquement dans son emplacement toutes les 2 minutes et en quittant. En cours de partie : menu « Fichier » → Sauvegarder la partie.</p>
-      <button type="button" id="retour-accueil" class="bouton-hrp lien">← Retour</button>
+      <p class="aide-hrp">Une partie reprise est enregistrée dans son emplacement toutes les 2 minutes et en quittant. En cours de partie : menu Fichier, Sauvegarder la partie.</p>
+      <button type="button" id="retour-accueil" class="bouton-hrp lien">Retour à l'accueil</button>
     </section>
     <div id="maj-accueil" class="maj-accueil" hidden><span data-texte-maj></span>
-      <button type="button" class="bouton-hrp petit principal" data-installer-maj hidden>Redémarrer et installer</button></div>
-    <footer class="pied-accueil" id="version-accueil"></footer>
+      <button type="button" class="bouton-hrp petit" data-installer-maj hidden>Redémarrer et installer</button></div>
+    <footer class="pied-accueil"><span id="version-accueil"></span><span>Licence PolyForm Noncommercial 1.0.0</span></footer>
   </main>
   <form id="form" class="panneau cadre-connexion" autocomplete="off" hidden>
     <div class="logo-connexion">PARS 15<small>Paolo's Advanced Regulation Solution — CRRA 34</small></div>

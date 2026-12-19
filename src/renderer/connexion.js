@@ -101,19 +101,22 @@ function dateCourte(ms) {
 }
 function resumeSauvegarde(s) {
   const i = s.infos || {};
-  return [i.nom && `${i.nom}${i.fonction ? ` (${i.fonction})` : ''}`,
+  // Hors jeu : le nom s'affiche avec ses vrais accents (pas ceux « cassés » du logiciel).
+  const nom = i.nom && reparerAccents(i.nom).toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (c) => c.toUpperCase());
+  return [nom && `${nom}${i.fonction ? ` (${i.fonction})` : ''}`,
     i.heureJeu && `heure de jeu ${dateCourte(i.heureJeu)}`,
-    i.dossiers !== undefined && `${i.dossiers} dossier(s), ${i.actifs || 0} en cours`].filter(Boolean).join(' — ');
+    i.dossiers !== undefined && `${i.dossiers} dossier(s), ${i.actifs || 0} en cours`].filter(Boolean).join(' · ');
 }
 
 let emplacements = [];
 function afficherSauvegardes(liste) {
   emplacements = liste;
-  $('emplacements').innerHTML = liste.map((s) => `<div class="emplacement-hrp${s.vide ? ' vide' : ''}">
-    <div class="numero-emplacement">${s.n}</div>
-    <div class="resume-emplacement">${s.vide ? '<span class="vide-hrp">Emplacement vide</span>' : `<b>${echapper(resumeSauvegarde(s))}</b><small>Enregistrée le ${dateCourte(s.enregistreeA)}</small>`}</div>
+  majDetailSauvegardes(liste);
+  $('emplacements').innerHTML = liste.map((s) => `<div class="emplacement-hrp${s.vide ? ' libre' : ''}">
+    <div class="numero-emplacement">${deuxChiffres(s.n)}</div>
+    <div class="resume-emplacement">${s.vide ? '<span class="vide-hrp">Libre</span>' : `<b>${echapper(resumeSauvegarde(s))}</b><small>Enregistrée le ${dateCourte(s.enregistreeA)}</small>`}</div>
     ${s.vide ? '' : `<button type="button" class="bouton-hrp principal petit" data-reprendre="${s.n}">Reprendre</button>
-    <button type="button" class="bouton-hrp petit" data-effacer="${s.n}">Effacer</button>`}</div>`).join('');
+    <button type="button" class="bouton-hrp petit danger" data-effacer="${s.n}">Effacer</button>`}</div>`).join('');
 }
 
 $('nouvelle-partie').addEventListener('click', () => afficherFormulaire(null));
@@ -135,6 +138,14 @@ $('emplacements').addEventListener('click', async (e) => {
 });
 $('nouvelle-partie').focus();
 window.samu.connexionDefaut().then((i) => { if (i && i.version) $('version-accueil').textContent = `Version ${i.version}`; }).catch(() => {});
+// Sous « Parties sauvegardées » : la plus récente, s'il y en a une.
+function majDetailSauvegardes(liste) {
+  const pleines = (liste || []).filter((s) => !s.vide).sort((a, b) => b.enregistreeA - a.enregistreeA);
+  $('detail-sauvegardes').textContent = pleines.length
+    ? `Dernière : emplacement ${pleines[0].n}, enregistrée le ${dateCourte(pleines[0].enregistreeA)}.`
+    : 'Aucune partie enregistrée pour l\'instant.';
+}
+window.samu.listerSauvegardes().then((r) => majDetailSauvegardes(r.liste)).catch(() => {});
 
 // Mise à jour automatique (jeu installé) : téléchargée en arrière-plan, installée en redémarrant.
 function afficherMaj(m) {
