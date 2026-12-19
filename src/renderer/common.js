@@ -221,18 +221,6 @@ function majBarreTitre(etat) {
     el.title = connectes.map((o) => `${o.poste || ''}  ${(o.nom || '').toUpperCase()} ${o.prenom || ''}`).join('\n');
   });
   document.body.classList.toggle('mode-mr', op.fonction === 'MR');
-  // Réglages : passer d'ARM à MR (ou l'inverse) pour la partie en cours.
-  const bouton = document.querySelector('[data-changer-fonction]');
-  if (bouton) {
-    const vers = op.fonction === 'MR' ? 'ARM' : 'MR';
-    const libelle = vers === 'MR' ? 'Passer médecin régulateur' : 'Passer ARM';
-    if (bouton.textContent !== libelle) bouton.textContent = libelle;
-    bouton.dataset.vers = vers;
-    bouton.disabled = !!op.appelActifId;
-    const actuelle = `Fonction : ${fonction} (${op.poste || '—'})`;
-    const span = document.querySelector('[data-fonction-actuelle]');
-    if (span.textContent !== actuelle) span.textContent = actuelle;
-  }
 }
 
 function abonner(rendu) {
@@ -1451,10 +1439,6 @@ function initReglages() {
         ${interrupteur('bugs', 'Petits bugs du logiciel (réalisme)')}
         ${interrupteur('masquerIp', 'Masquer l\'adresse IP en haut de l\'écran')}
       </section>
-      <section class="section-hrp"><h3>Fonction</h3>
-        <div class="ligne-hrp"><span data-fonction-actuelle>Fonction : —</span>
-          <button type="button" class="bouton-hrp petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>
-      </section>
     </div>
   </div>`;
   document.body.appendChild(panneau);
@@ -1518,10 +1502,6 @@ function initReglages() {
   });
   panneau.addEventListener('change', (e) => {
     if (e.target.dataset && e.target.dataset.reglage === 'volumeClavier') sonTouche('a');
-  });
-  panneau.querySelector('[data-changer-fonction]').addEventListener('click', (e) => {
-    const vers = e.currentTarget.dataset.vers;
-    if (vers) window.samu.dispatch({ type: 'CHANGER_FONCTION', fonction: vers });
   });
   // ---- Test du micro : vumètre pendant 6 s ----
   panneau.querySelector('[data-tester-micro]').addEventListener('click', async (e) => {

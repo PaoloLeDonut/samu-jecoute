@@ -2937,3 +2937,45 @@ test('raccourci : engager la VLSM / VLM la plus proche', () => {
   engine.dispatch('local', { type: 'ENGAGER_PLUS_PROCHE', dossierId: dossier.id, famille: 'VL' });
   assert.ok(['VLSM', 'VLM'].includes(dossier.moyens[0].type));
 });
+
+test('ASSU de garde hors intervention : elles circulent dans leur secteur, pas les autres moyens', () => {
+  let n = 0;
+  const { engine, avancer } = creer({ premierAppelMs: 1e12, balades: true, random: () => ((n = (n * 9301 + 49297) % 233280) / 233280) });
+  const geo = require('../src/shared/geo');
+  const assu = engine.state.vehicules.filter((v) => v.type === 'ASSU' && v.statut === 'disponible');
+  const vlm = engine.state.vehicules.find((v) => v.id === 'VLM_GANGES');
+  const vlmAvant = { ...vlm.position };
+  avancer(3 * 3600 * 1000);
+  const bouge = assu.filter((v) => geo.distanceKm(v.position, v.basePosition) > 0.05 || v.balade.vers);
+  assert.ok(bouge.length >= assu.length / 2, `${bouge.length}/${assu.length} ASSU ont bougé`);
+  for (const v of assu) assert.ok(geo.distanceKm(v.position, v.basePosition) <= 4.5, `${v.id} reste dans son secteur`);
+  assert.deepStrictEqual(vlm.position, vlmAvant);
+  // Hors garde : elles ne bougent pas.
+  for (const v of engine.state.vehicules.filter((x) => x.statut === 'hors_garde')) assert.deepStrictEqual(v.position, v.basePosition);
+});
+
+test('VLM des SMUR périphériques basées à leur hôpital', () => {
+  const { engine } = creer();
+  const geo = require('../src/shared/geo');
+  const { HOPITAUX } = require('../src/shared/hopitaux');
+  for (const [vlm, h] of [['VLM_GANGES', 'CH_GAN'], ['VLM_LUNEL', 'CH_LUN'], ['VLM_COEUR_DHERAULT', 'CH_CLE'], ['VLM_SIN_80', 'CH_BEZ'], ['VLM_SIN_14', 'CHU_LAP']]) {
+    const v = engine.state.vehicules.find((x) => x.id === vlm);
+    assert.ok(geo.distanceKm(v.basePosition, HOPITAUX.find((x) => x.id === h)) < 0.1, vlm);
+  }
+});
+
+test('transfert inter-hospitalier : situation actuelle, motif d\'hospitalisation et examens demandables', () => {
+  const scenarios = require('../src/shared/scenarios');
+  const { SCENARIOS } = scenarios;
+  for (const s of SCENARIOS.filter((x) => x.id.startsWith('transfert-'))) {
+    for (const v of s.variantes) {
+      const p = scenarios.precisions(s.id, v.id);
+      for (const id of ['p:etat_actuel', 'p:motif_hospit', 'p:examens', 'p:motif_transfert']) {
+        const q = p.find((x) => x.id === id);
+        assert.ok(q && q.reponse, `${s.id}/${v.id} : ${id}`);
+      }
+    }
+  }
+  const sepsis = scenarios.precisions('transfert-rea', 'sepsis');
+  assert.match(sepsis.find((x) => x.id === 'p:examens').reponse, /Lactates/);
+});

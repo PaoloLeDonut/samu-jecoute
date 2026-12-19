@@ -538,6 +538,22 @@ function sousMenuDossiers(liste) {
     : [{ label: 'Aucun', disabled: true }];
 }
 
+/** Édition → Fonction : passer d'ARM à médecin régulateur (ou l'inverse) pour la partie en cours. */
+function menuFonction(etat) {
+  const op = etat && moi(etat);
+  if (!op) return { label: 'Fonction', disabled: true };
+  const enAppel = !!op.appelActifId;
+  const choix = (fonction, label) => ({
+    label, coche: op.fonction === fonction, disabled: enAppel && op.fonction !== fonction,
+    action: () => { if (op.fonction !== fonction) window.samu.dispatch({ type: 'CHANGER_FONCTION', fonction }); },
+  });
+  return {
+    label: `Fonction : ${op.fonction === 'MR' ? 'médecin régulateur' : 'ARM'}`,
+    titre: enAppel ? 'Terminez ou mettez en attente l\'appel en cours pour changer de fonction' : 'Pour la partie en cours',
+    sous: [choix('ARM', 'ARM'), choix('MR', 'Médecin régulateur')],
+  };
+}
+
 function MENUS() {
   const etat = etatImp();
   const dossiers = etat ? [...etat.dossiers].sort((a, b) => (b.creeA || 0) - (a.creeA || 0)) : [];
@@ -560,6 +576,8 @@ function MENUS() {
         : { label: 'Quitter le jeu', action: () => { if (window.confirm('Quitter la partie ?')) window.samu.controleFenetre('fermer'); } },
     ]],
     ['edition', 'É', 'dition', [
+      menuFonction(etat),
+      'sep',
       { label: 'Réglages du poste…', action: () => ouvrirPanneauEntete('.menu-reglages') },
       { label: 'Paramètres de la session (hôte)…', disabled: !document.querySelector('.menu-hote'), titre: 'Rythme des appels, collègues simulés, heure, météo, scénarios', action: () => ouvrirPanneauEntete('.menu-hote') },
       'sep',

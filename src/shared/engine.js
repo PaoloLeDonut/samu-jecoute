@@ -87,6 +87,10 @@ function demandeInfirmier(texte) {
   return `${sans.replace(/\.?$/, '.')} Demande d'un renfort infirmier (VLSM).`;
 }
 const FONCTIONS = { ARM: 'ARM', MR: 'MR' };
+// ASSU disponibles qui circulent dans leur secteur (voir baladerAssu).
+const RAYON_BALADE_KM = 4;
+const VITESSE_BALADE_KMH = 30;
+const ADRESSES_HERAULT = Object.values(geo.ADRESSES).flat().map(([, lat, lon]) => ({ lat, lon }));
 const REPORT_BILAN_MS = 15000; // bilan secouriste reporté tant que la demande de SMUR n'est pas tranchée
 const RECHERCHE_CITOYEN_MS = [15000, 35000]; // l'application cherche un citoyen sauveteur
 const ARRIVEE_CITOYEN_MS = [80000, 220000]; // il court jusqu'à la victime
@@ -193,6 +197,8 @@ class GameEngine extends EventEmitter {
     this.relances = opts.relances ?? this.aleas;
     // Départs réflexes : le CTA-CODIS engage un VSAV sans appeler le 15.
     this.probaDepartReflexe = opts.probaDepartReflexe ?? (this.aleas ? 0.012 : 0);
+    // Hors intervention, les ASSU de garde circulent un peu dans leur secteur.
+    this.balades = opts.balades ?? this.aleas;
     // Opérateur hôte de la partie : lui seul règle la session (rythme des appels).
     this.hoteId = opts.hoteId || null;
     this.recents = []; // derniers scénarios tirés (pour varier)
@@ -240,6 +246,7 @@ class GameEngine extends EventEmitter {
     let change = false;
     if (this.majMeteo()) change = true;
     if (this.majIndisponibilites()) change = true;
+    if (this.balades && this.baladerAssu()) change = true;
     if (this.gererAttentes()) change = true;
     if (this.parolesSpontanees()) change = true;
     if (this.massagesEnCours()) change = true;
@@ -436,6 +443,65 @@ class GameEngine extends EventEmitter {
     this.mainCourante(texte);
     this.notifier('meteo', texte);
     return true;
+  }
+
+  /**
+   * ASSU de garde sans mission : elles ne restent pas garées au même endroit
+   * (retour d'un transport programmé, plein d'essence, pause, base de la
+   * société). Elles vont d'une adresse réelle à une autre, à moins de
+   * RAYON_BALADE_KM du centre de leur secteur, puis s'arrêtent un moment.
+   * La position compte pour le délai d'arrivée si on les engage.
+   */
+  baladerAssu() {
+    const now = this.now();
+    let change = false;
+    for (const v of this.state.vehicules) {
+      if (v.type !== 'ASSU') continue;
+      if (v.statut !== STATUT_VEHICULE.DISPONIBLE || v.mission) {
+        if (v.balade) delete v.balade;
+        continue;
+      }
+      const b = v.balade;
+      if (!b) {
+        // Premier passage (ou retour de mission) : on attend un peu avant de bouger.
+        v.balade = { pauseJusqua: now + this.dureeArretBalade() };
+        continue;
+      }
+      if (b.vers) {
+        // Mise à jour de la position toutes les 5 s au plus (pas de diffusion à chaque seconde).
+        if (now - (b.majA || 0) < 5000 && now < b.arriveeA) continue;
+        b.majA = now;
+        const f = (now - b.departA) / Math.max(1, b.arriveeA - b.departA);
+        v.position = geo.interpoler(b.depuis, b.vers, f);
+        if (f >= 1) v.balade = { pauseJusqua: now + this.dureeArretBalade() };
+        change = true;
+        continue;
+      }
+      if (now < b.pauseJusqua) continue;
+      const vers = this.destinationBalade(v);
+      if (!vers) { b.pauseJusqua = now + this.dureeArretBalade(); continue; }
+      const depuis = { ...v.position };
+      const km = geo.distanceKm(depuis, vers) * 1.3;
+      const dureeMs = Math.max(60000, (km / VITESSE_BALADE_KMH) * 3600000) * this.echelleTrajets;
+      v.balade = { depuis, vers, departA: now, arriveeA: now + dureeMs, majA: now };
+    }
+    return change;
+  }
+
+  /** Arrêt entre deux déplacements : 10 à 45 minutes. */
+  dureeArretBalade() {
+    return (10 + this.random() * 35) * 60000 * this.echelleTrajets;
+  }
+
+  /** Prochaine étape d'une ASSU : une adresse de son secteur, ou sa base une fois sur trois. */
+  destinationBalade(v) {
+    if (geo.distanceKm(v.position, v.basePosition) > 0.3 && this.random() < 1 / 3) return { ...v.basePosition };
+    this.adressesBalade = this.adressesBalade || {};
+    if (!this.adressesBalade[v.id]) {
+      this.adressesBalade[v.id] = ADRESSES_HERAULT.filter((p) => geo.distanceKm(p, v.basePosition) <= RAYON_BALADE_KM);
+    }
+    const liste = this.adressesBalade[v.id];
+    return liste.length ? { ...liste[Math.floor(this.random() * liste.length)] } : null;
   }
 
   /**

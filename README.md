@@ -42,7 +42,8 @@ C'est la raison pour laquelle le jeu sera **EN LIBRE ACCÈS, GRATUIT, FREE, OPEN
 Une partie en réseau = **un seul moteur de jeu** (sur le PC qui héberge) et
 des joueurs qui s'y connectent : tous voient les mêmes appels, dossiers et
 moyens. Chacun a sa propre fonction (ARM ou MR) : les ARM décrochent et
-transfèrent, les MR régulent.
+transfèrent, les MR régulent. On peut changer de fonction en cours de partie par
+**Édition → Fonction** (une fois l'appel en cours terminé ou mis en attente).
 
 **Sur un même réseau (maison, salle de formation)**
 1. Sur le PC hôte : lancez le jeu, choisissez **Héberger une partie en
