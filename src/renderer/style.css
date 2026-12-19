@@ -1379,10 +1379,15 @@ body.fenetre-outil { display: flex; flex-direction: column; height: 100vh; overf
 /* ==========================================================================
    Écrans hors simulation : accueil, sauvegardes, Réglages, Session hôte et
    boîtes des menus (raccourcis, aide, guide, composer une fenêtre…).
-   Palette tirée du logo : marine #16327c, rouge du tracé ECG #eb2d2d, sur un
-   fond papier. Barlow Condensed pour les titres (dessin issu de la
-   signalétique routière), Barlow pour le texte, IBM Plex Mono pour les
-   numéros, heures et touches. Polices embarquées (licence OFL, dossier polices).
+   Trois couleurs, celles du logo :
+   - marine #16327c : texte, filets, action principale ;
+   - rouge #eb2d2d (#c42020 pour du texte) : les urgences sur la carte et les
+     actions qui effacent ;
+   - blanc : le fond, comme une fiche de régulation.
+   Barlow Condensed pour les titres (dessin issu de la signalétique routière,
+   lisible serré comme le lettrage des véhicules de secours), Barlow pour le
+   texte. Chiffres tabulaires de Barlow pour les heures et les versions.
+   Polices embarquées (licence OFL, dossier polices).
    ========================================================================== */
 @font-face { font-family: 'Barlow'; font-style: normal; font-weight: 400; font-display: swap; src: url('polices/Barlow-400.woff2') format('woff2'); }
 @font-face { font-family: 'Barlow'; font-style: italic; font-weight: 400; font-display: swap; src: url('polices/Barlow-400i.woff2') format('woff2'); }
@@ -1391,90 +1396,90 @@ body.fenetre-outil { display: flex; flex-direction: column; height: 100vh; overf
 @font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 500; font-display: swap; src: url('polices/BarlowCondensed-500.woff2') format('woff2'); }
 @font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url('polices/BarlowCondensed-600.woff2') format('woff2'); }
 @font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url('polices/BarlowCondensed-700.woff2') format('woff2'); }
-@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('polices/IBMPlexMono-400.woff2') format('woff2'); }
-@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('polices/IBMPlexMono-500.woff2') format('woff2'); }
 
 :root {
   --hrp-marine: #16327c;
   --hrp-encre: #0f2257;           /* texte courant : le marine, assombri */
-  --hrp-rouge: #eb2d2d;           /* chiffres, action destructive */
-  --hrp-rouge-texte: #c42020;     /* le même rouge, lisible en petit sur le papier */
-  --hrp-papier: #f4f0e6;
-  --hrp-feuille: #fffdf7;         /* champs, lignes survolées */
+  --hrp-rouge: #eb2d2d;
+  --hrp-rouge-texte: #c42020;     /* le même rouge, lisible en texte sur blanc */
+  --hrp-papier: #ffffff;
+  --hrp-feuille: #eef1f7;         /* le marine très dilué : survol, champs */
   --hrp-trait: rgba(22, 50, 124, 0.24);
-  --hrp-discret: rgba(15, 34, 87, 0.68);
+  --hrp-discret: rgba(15, 34, 87, 0.72);
   --hrp-titre: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --hrp-texte: 'Barlow', 'Segoe UI', sans-serif;
-  --hrp-mono: 'IBM Plex Mono', Consolas, monospace;
 }
 
-/* ---- Accueil ---- */
+/* ---- Accueil (fenêtre fixe de 520 × 640) ---- */
 body.connexion.hrp { background: var(--hrp-papier); }
 body.hrp > .barre-titre { display: none; }
 .accueil-hrp {
   flex: 1; display: flex; flex-direction: column; overflow: auto; user-select: none;
-  padding: 34px 0 0; background: var(--hrp-papier); color: var(--hrp-encre); font: 15px/1.4 var(--hrp-texte);
-  border-left: 6px solid var(--hrp-marine);
+  padding: 26px 28px 0; background: var(--hrp-papier); color: var(--hrp-encre); font: 16px/1.5 var(--hrp-texte);
 }
 .accueil-hrp[hidden] { display: none; }
-.tete-accueil { padding: 0 34px 0 28px; }
-.logo-accueil { display: block; width: 300px; height: auto; margin-left: -6px; transition: width 0.15s; }
-.sous-titre-accueil {
-  margin: 8px 0 0; font: 600 17px/1.2 var(--hrp-titre); letter-spacing: 0.04em; text-transform: uppercase; color: var(--hrp-marine);
-}
-.sous-titre-accueil span { display: block; margin-top: 3px; font: 400 14px var(--hrp-texte); letter-spacing: 0; text-transform: none; color: var(--hrp-discret); }
-.menu-accueil { display: flex; flex-direction: column; margin: 34px 0 0; border-top: 1px solid var(--hrp-trait); }
+.tete-accueil { display: grid; grid-template-columns: 168px 1fr; gap: 20px; align-items: center; }
+.logo-accueil { display: block; width: 168px; height: auto; }
+.intro-accueil { margin: 0; font-size: 16px; line-height: 1.5; }
+/* La carte : ce que le joueur va réguler. Points marine, urgences en rouge. */
+.figure-carte { margin: 18px 0 0; }
+.figure-carte[hidden] { display: none; }
+.carte-herault { display: block; width: 100%; height: auto; }
+.carte-herault .communes { fill: var(--hrp-marine); fill-opacity: 0.38; }
+.carte-herault .hopitaux { fill: var(--hrp-rouge); }
+.carte-herault .villes { font: 500 13px var(--hrp-texte); fill: var(--hrp-encre); }
+.carte-herault .villes .principale { font: 700 17px var(--hrp-titre); fill: var(--hrp-marine); }
+.figure-carte figcaption { margin-top: 2px; font-size: 14px; color: var(--hrp-discret); }
+.cle-urgences { display: inline-block; width: 8px; height: 8px; margin: 0 6px 1px 4px; background: var(--hrp-rouge); }
+.menu-accueil { display: flex; flex-direction: column; margin-top: 16px; }
 .menu-accueil[hidden] { display: none; }
-.entree-accueil {
-  display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto auto; column-gap: 4px; align-items: baseline;
-  width: 100%; padding: 16px 34px 16px 22px; border: 0; border-bottom: 1px solid var(--hrp-trait); border-radius: 0;
-  background: none; color: var(--hrp-encre); text-align: left; cursor: pointer; font: inherit;
+.action-principale {
+  width: 100%; padding: 12px 20px 11px; border: 0; border-radius: 0; background: var(--hrp-marine); color: #fff;
+  font: 700 32px/1 var(--hrp-titre); text-transform: uppercase; text-align: left; cursor: pointer;
 }
-.entree-accueil:hover { background: var(--hrp-feuille); box-shadow: inset 4px 0 0 var(--hrp-rouge); }
-.entree-accueil:focus-visible { outline: none; background: var(--hrp-feuille); box-shadow: inset 4px 0 0 var(--hrp-rouge); }
-.num-entree { grid-row: 1 / 3; font: 500 15px var(--hrp-mono); color: var(--hrp-rouge-texte); }
-.titre-entree { font: 700 30px/1.05 var(--hrp-titre); letter-spacing: 0.01em; text-transform: uppercase; color: var(--hrp-marine); }
-#nouvelle-partie .titre-entree { font-size: 38px; }
-.detail-entree { margin-top: 2px; font-size: 14px; color: var(--hrp-discret); }
+.action-principale:hover { background: var(--hrp-encre); }
+.action-principale:focus-visible { outline: 2px solid var(--hrp-marine); outline-offset: 3px; }
+.action-seconde {
+  display: flex; flex-direction: column; align-items: flex-start; margin-top: 10px; padding: 6px 0; border: 0; background: none;
+  color: var(--hrp-marine); font: 600 17px/1.3 var(--hrp-texte); text-align: left; cursor: pointer;
+}
+.titre-seconde { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.action-seconde:hover .titre-seconde { text-decoration-thickness: 2px; }
+.action-seconde:focus-visible { outline: 2px solid var(--hrp-marine); outline-offset: 2px; }
+.detail-entree { font: 400 15px/1.4 var(--hrp-texte); color: var(--hrp-discret); display: block; margin-top: 2px; }
 .pied-accueil {
-  margin-top: auto; display: flex; justify-content: space-between; gap: 12px; padding: 10px 34px 12px 28px;
-  font: 400 11px var(--hrp-mono); color: var(--hrp-discret); border-top: 1px solid var(--hrp-trait);
+  margin: auto -28px 0; display: flex; justify-content: space-between; gap: 12px; padding: 8px 28px 10px;
+  font: 400 14px var(--hrp-texte); font-variant-numeric: tabular-nums; color: var(--hrp-discret);
 }
 .maj-accueil {
-  display: flex; align-items: center; gap: 12px; margin: 22px 34px 0 28px; padding: 8px 10px 8px 12px;
-  background: var(--hrp-marine); color: #fff; font-size: 14px;
+  display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 8px 10px 8px 12px;
+  background: var(--hrp-feuille); border-left: 4px solid var(--hrp-marine); font-size: 15px;
 }
 .maj-accueil[hidden] { display: none; }
 .maj-accueil span { flex: 1; }
-.maj-accueil .bouton-hrp { background: var(--hrp-papier); border-color: var(--hrp-papier); color: var(--hrp-marine); }
-.maj-accueil .bouton-hrp:hover { background: #fff; }
+.accueil-hrp.avec-maj .pied-accueil { display: none; }
+.accueil-hrp.avec-maj .maj-accueil { margin: auto 0 16px; }
+.accueil-hrp.avec-maj .figure-carte { margin-top: 10px; }
 
-/* Liste des sauvegardes (l'accueil se resserre : logo plus petit) */
-.accueil-hrp.liste { padding-top: 20px; }
-.accueil-hrp.liste .logo-accueil { width: 170px; }
-.accueil-hrp.liste .sous-titre-accueil span { display: none; }
+/* Liste des sauvegardes (remplace la carte et les deux actions) */
 .sauvegardes-hrp { display: flex; flex-direction: column; margin-top: 22px; }
 .sauvegardes-hrp[hidden] { display: none; }
-.sauvegardes-hrp h2 {
-  margin: 0; padding: 0 34px 8px 28px; border-bottom: 1px solid var(--hrp-trait);
-  font: 700 24px var(--hrp-titre); text-transform: uppercase; color: var(--hrp-marine);
-}
+.sauvegardes-hrp h2 { margin: 0 0 4px; font: 700 30px/1.1 var(--hrp-titre); color: var(--hrp-marine); }
 .emplacement-hrp {
-  display: grid; grid-template-columns: 44px 1fr auto auto; align-items: center; gap: 8px;
-  padding: 12px 34px 12px 28px; border-bottom: 1px solid var(--hrp-trait);
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 8px;
+  padding: 12px 0; border-bottom: 1px solid var(--hrp-trait);
 }
-.numero-emplacement { font: 500 22px var(--hrp-mono); color: var(--hrp-rouge-texte); }
-.emplacement-hrp.libre .numero-emplacement { color: var(--hrp-trait); }
-.resume-emplacement { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; user-select: text; }
+.numero-emplacement { grid-column: 1 / -1; font: 600 15px var(--hrp-texte); color: var(--hrp-discret); }
+.resume-emplacement { display: flex; flex-direction: column; min-width: 0; font-size: 16px; line-height: 1.4; user-select: text; }
 .resume-emplacement b { font-weight: 600; }
-.resume-emplacement small { font: 400 11px var(--hrp-mono); color: var(--hrp-discret); }
-.vide-hrp { color: var(--hrp-discret); font-style: italic; }
-.sauvegardes-hrp .aide-hrp { padding: 10px 34px 0 28px; }
-.sauvegardes-hrp .bouton-hrp.lien { margin: 6px 0 0 28px; }
+.resume-emplacement small { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--hrp-discret); }
+.vide-hrp { color: var(--hrp-discret); }
+.sauvegardes-hrp .aide-hrp { padding-top: 12px; }
+.sauvegardes-hrp .bouton-hrp.lien { margin-top: 8px; }
 
 /* ---- Boutons, textes d'aide (accueil et boîtes) ---- */
 .bouton-hrp {
-  font: 600 14px var(--hrp-texte); padding: 9px 16px; border: 1px solid var(--hrp-marine); border-radius: 2px;
+  font: 600 16px var(--hrp-texte); padding: 8px 16px; border: 1px solid var(--hrp-marine); border-radius: 2px;
   background: transparent; color: var(--hrp-marine); cursor: pointer;
 }
 .bouton-hrp:hover { background: var(--hrp-feuille); }
@@ -1482,65 +1487,65 @@ body.hrp > .barre-titre { display: none; }
 .bouton-hrp:disabled { opacity: 0.45; cursor: default; }
 .bouton-hrp.principal, .bouton-hrp.actif { background: var(--hrp-marine); color: #fff; }
 .bouton-hrp.principal:hover, .bouton-hrp.actif:hover { background: var(--hrp-encre); }
-.bouton-hrp.petit { padding: 5px 11px; font-size: 13px; }
+.bouton-hrp.petit { padding: 4px 11px; font-size: 15px; }
 .bouton-hrp.danger { border-color: transparent; color: var(--hrp-rouge-texte); }
 .bouton-hrp.danger:hover { border-color: var(--hrp-rouge-texte); background: none; }
-.bouton-hrp.lien { align-self: flex-start; padding: 4px 0; border: 0; background: none; color: var(--hrp-marine); text-decoration: underline; text-underline-offset: 3px; }
-.aide-hrp { margin: 0; font-size: 13px; line-height: 1.4; color: var(--hrp-discret); }
+.bouton-hrp.lien { align-self: flex-start; padding: 4px 0; font-size: 16px; border: 0; background: none; color: var(--hrp-marine); text-decoration: underline; text-underline-offset: 3px; }
+.aide-hrp { margin: 0; font-size: 16px; line-height: 1.5; color: var(--hrp-discret); }
 
 /* ---- Boîtes hors simulation ---- */
 .modale-hrp {
   position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
-  background: rgba(15, 34, 87, 0.42); font: 15px/1.4 var(--hrp-texte); color: var(--hrp-encre);
+  background: rgba(15, 34, 87, 0.42); font: 16px/1.5 var(--hrp-texte); color: var(--hrp-encre);
 }
 .modale-hrp[hidden] { display: none; }
 .carte-hrp {
-  width: 560px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); display: flex; flex-direction: column;
+  width: 600px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); display: flex; flex-direction: column;
   background: var(--hrp-papier); border: 1px solid var(--hrp-marine); border-radius: 2px;
   box-shadow: 8px 8px 0 rgba(15, 34, 87, 0.3);
 }
 .entete-hrp { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 20px; background: var(--hrp-marine); color: #fff; }
-.entete-hrp h2 { flex: 1; margin: 0; font: 700 22px/1.1 var(--hrp-titre); letter-spacing: 0.03em; text-transform: uppercase; }
+.entete-hrp h2 { flex: 1; margin: 0; font: 700 26px/1.1 var(--hrp-titre); }
 .fermer-hrp {
   border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 2px; background: none; color: #fff; cursor: pointer;
-  padding: 3px 10px; font: 600 14px var(--hrp-titre); letter-spacing: 0.05em; text-transform: uppercase;
+  padding: 3px 12px; font: 600 15px var(--hrp-texte);
 }
 .fermer-hrp:hover { background: #fff; color: var(--hrp-marine); }
-.corps-hrp { padding: 12px 20px 14px; overflow: auto; }
+.corps-hrp { padding: 12px 24px 16px; overflow: auto; }
 .corps-hrp > .section-hrp:first-child { padding-top: 4px; }
-.section-hrp { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--hrp-trait); }
+.section-hrp { display: flex; flex-direction: column; gap: 10px; padding: 18px 0; border-bottom: 1px solid var(--hrp-trait); }
 .section-hrp:last-child { border-bottom: 0; }
-.section-hrp h3 { margin: 0; font: 700 17px var(--hrp-titre); letter-spacing: 0.03em; text-transform: uppercase; color: var(--hrp-marine); }
+.section-hrp h3 { margin: 0; font: 700 21px/1.1 var(--hrp-titre); color: var(--hrp-marine); }
 .champ-hrp { display: flex; flex-direction: column; gap: 5px; }
 .ligne-hrp { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ligne-hrp.gauche { justify-content: flex-start; }
 .espace-hrp { width: 14px; }
 .grille-hrp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .boutons-hrp { display: flex; flex-wrap: wrap; gap: 6px; }
-.pied-hrp { padding: 8px 20px; border-top: 1px solid var(--hrp-trait); font-size: 13px; color: var(--hrp-discret); }
+.pied-hrp { padding: 8px 24px; border-top: 1px solid var(--hrp-trait); font-size: 15px; color: var(--hrp-discret); }
 .pied-hrp:empty { display: none; }
-.modale-hrp output { font: 500 13px var(--hrp-mono); color: var(--hrp-marine); }
+.modale-hrp output { font: 600 16px var(--hrp-texte); font-variant-numeric: tabular-nums; color: var(--hrp-marine); }
 .modale-hrp input[type=range] { width: 100%; accent-color: var(--hrp-marine); }
 .modale-hrp select, .modale-hrp input:not([type]), .modale-hrp input[type=text], .modale-hrp input[type=search],
 .modale-hrp input[type=number], .modale-hrp input[type=date], .modale-hrp input[type=time] {
-  font: 15px var(--hrp-texte); padding: 6px 8px; border: 1px solid var(--hrp-trait); border-bottom-color: var(--hrp-marine);
+  font: 16px var(--hrp-texte); padding: 6px 8px; border: 1px solid var(--hrp-trait); border-bottom-color: var(--hrp-marine);
   border-radius: 0; background: var(--hrp-feuille); color: var(--hrp-encre); text-transform: none;
 }
-.modale-hrp input[type=number], .modale-hrp input[type=date], .modale-hrp input[type=time] { font-family: var(--hrp-mono); font-size: 14px; }
+.modale-hrp input[type=number], .modale-hrp input[type=date], .modale-hrp input[type=time] { font-variant-numeric: tabular-nums; }
 .modale-hrp select:focus, .modale-hrp input:focus { outline: 2px solid var(--hrp-marine); outline-offset: 0; }
 .modale-hrp .champ-pourcent { width: 74px; }
 .modale-hrp .ligne-hrp select { flex: 1; min-width: 0; }
 /* Case à cocher carrée (même balisage qu'avant : input + span + texte) */
-.interrupteur-hrp { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; line-height: 1.3; }
+.interrupteur-hrp { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; line-height: 1.5; }
 .interrupteur-hrp input { position: absolute; opacity: 0; pointer-events: none; }
-.interrupteur-hrp span { flex: none; position: relative; width: 16px; height: 16px; margin-top: 1px; border: 1.5px solid var(--hrp-marine); background: var(--hrp-feuille); }
+.interrupteur-hrp span { flex: none; position: relative; width: 16px; height: 16px; margin-top: 4px; border: 1.5px solid var(--hrp-marine); background: var(--hrp-feuille); }
 .interrupteur-hrp input:checked + span { background: var(--hrp-marine); }
 .interrupteur-hrp input:checked + span::after {
   content: ''; position: absolute; left: 4px; top: 0; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 .interrupteur-hrp input:focus-visible + span { outline: 2px solid var(--hrp-marine); outline-offset: 2px; }
 .interrupteur-hrp input:disabled + span { opacity: 0.4; }
-.panneau-reglages .carte-hrp { width: 500px; }
+.panneau-reglages .carte-hrp { width: 580px; }
 
 /* Réglages : vumètre du test du micro, état du pare-feu */
 .vumetre { flex: 1; height: 8px; background: var(--hrp-feuille); border: 1px solid var(--hrp-trait); }
@@ -1548,36 +1553,37 @@ body.hrp > .barre-titre { display: none; }
 [data-etat-parefeu].alerte { color: var(--hrp-rouge-texte); font-weight: 600; }
 
 /* Boîtes des menus : raccourcis, aide appel, guide, composer une fenêtre */
-.modale-menu .carte-hrp { max-width: 760px; }
-.modale-hrp .table { font: 14px var(--hrp-texte); background: none; }
-.modale-hrp .table th { font: 600 13px var(--hrp-titre); letter-spacing: 0.04em; text-transform: uppercase; color: var(--hrp-marine);
+.modale-menu .carte-hrp { max-width: 800px; }
+.modale-hrp .table { font: 16px/1.4 var(--hrp-texte); background: none; }
+.modale-hrp .table th { font: 700 17px var(--hrp-titre); color: var(--hrp-marine);
   background: none; border: 0; border-bottom: 1px solid var(--hrp-marine); padding: 6px 6px 4px; text-align: left; }
-.modale-hrp .table td { border: 0; border-bottom: 1px solid var(--hrp-trait); padding: 5px 6px; background: none !important; }
+.modale-hrp .table td { border: 0; border-bottom: 1px solid var(--hrp-trait); padding: 6px 6px; background: none !important; }
 .table-raccourcis td { vertical-align: middle; }
-.table-raccourcis kbd { font: 500 12px var(--hrp-mono); padding: 1px 6px; background: var(--hrp-feuille); border: 1px solid var(--hrp-trait); border-bottom-width: 2px; }
-.modale-hrp .table-raccourcis .btn { font: 600 13px var(--hrp-texte); padding: 2px 8px; border: 1px solid var(--hrp-marine); background: none; color: var(--hrp-marine); box-shadow: none; text-transform: none; }
+.sans-touche { color: var(--hrp-discret); }
+.table-raccourcis kbd { font: 600 15px var(--hrp-texte); font-variant-numeric: tabular-nums; padding: 1px 7px; background: var(--hrp-feuille); border: 1px solid var(--hrp-trait); border-bottom-width: 2px; }
+.modale-hrp .table-raccourcis .btn { font: 600 15px var(--hrp-texte); padding: 2px 8px; border: 1px solid var(--hrp-marine); background: none; color: var(--hrp-marine); box-shadow: none; text-transform: none; }
 .modale-hrp .table-raccourcis .btn:hover { background: var(--hrp-feuille); }
 .table-raccourcis .capture { background: var(--hrp-marine) !important; color: #fff !important; }
 .liste-aide { margin: 10px 0 12px; padding-left: 22px; }
-.liste-aide li { margin: 6px 0; line-height: 1.45; }
-.liste-aide li::marker { font: 500 13px var(--hrp-mono); color: var(--hrp-rouge-texte); }
-.modale-aide .carte-hrp { max-width: 620px; }
-.modale-guide .carte-hrp { width: min(780px, 94vw); }
-.guide { display: grid; grid-template-columns: 200px 1fr; gap: 20px; min-height: 320px; padding: 14px 0; }
+.liste-aide li { margin: 6px 0; line-height: 1.5; }
+.liste-aide li::marker { font: 600 16px var(--hrp-texte); color: var(--hrp-marine); }
+.modale-aide .carte-hrp { max-width: 660px; }
+.modale-guide .carte-hrp { width: min(860px, 94vw); }
+.guide { display: grid; grid-template-columns: 210px 1fr; gap: 20px; min-height: 320px; padding: 14px 0; }
 .sommaire-guide { display: flex; flex-direction: column; border-top: 1px solid var(--hrp-trait); }
 .sommaire-guide button {
   text-align: left; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--hrp-trait); background: none;
-  color: var(--hrp-encre); font: 500 14px var(--hrp-texte); cursor: pointer;
+  color: var(--hrp-encre); font: 500 16px/1.3 var(--hrp-texte); cursor: pointer;
 }
 .sommaire-guide button:hover { background: var(--hrp-feuille); }
 .sommaire-guide button.actif { background: var(--hrp-marine); color: #fff; }
 .texte-guide { line-height: 1.5; user-select: text; }
-.texte-guide h3 { margin: 0 0 8px; font: 700 22px var(--hrp-titre); text-transform: uppercase; color: var(--hrp-marine); }
+.texte-guide h3 { margin: 0 0 8px; font: 700 26px/1.1 var(--hrp-titre); color: var(--hrp-marine); }
 .texte-guide p { margin: 0 0 10px; }
 .texte-guide ul { margin: 0 0 10px; padding-left: 18px; }
 .compose-fenetre { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin: 8px 0; }
 .compose-fenetre label, .garder-compose { display: flex; align-items: center; gap: 8px; }
-.compose-fenetre input, .garder-compose input { accent-color: var(--hrp-marine); width: 15px; height: 15px; }
+.compose-fenetre input, .garder-compose input { accent-color: var(--hrp-marine); width: 16px; height: 16px; }
 .garder-compose { margin-top: 8px; }
 .modele-fenetre { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .modele-fenetre input { flex: 1; }
@@ -1585,6 +1591,6 @@ body.hrp > .barre-titre { display: none; }
 .modeles-enregistres:empty { display: none; }
 .modeles-enregistres li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--hrp-trait); }
 .modeles-enregistres li span { flex: 1; }
-.modeles-enregistres li b { font: 600 13px var(--hrp-titre); letter-spacing: 0.04em; text-transform: uppercase; color: var(--hrp-marine); }
-.modeles-enregistres .btn { font: 600 13px var(--hrp-texte); padding: 2px 8px; border: 1px solid var(--hrp-marine); background: none; color: var(--hrp-marine); box-shadow: none; text-transform: none; }
+.modeles-enregistres li b { font: 600 16px var(--hrp-texte); color: var(--hrp-marine); }
+.modeles-enregistres .btn { font: 600 15px var(--hrp-texte); padding: 2px 8px; border: 1px solid var(--hrp-marine); background: none; color: var(--hrp-marine); box-shadow: none; text-transform: none; }
 .modale-compose .boutons-hrp { margin-top: 12px; }

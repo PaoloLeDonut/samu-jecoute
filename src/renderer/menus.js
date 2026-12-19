@@ -181,9 +181,9 @@ function ouvrirRaccourcis() {
 function remplirRaccourcis() {
   if (!modaleRaccourcis) return;
   modaleRaccourcis.querySelector('tbody').innerHTML = ACTIONS_RACCOURCIS.map(([id, libelle]) => `<tr><td>${echapper(libelle)}</td>
-    <td><kbd>${echapper(toucheRaccourci(id) || '—')}</kbd></td>
+    <td>${toucheRaccourci(id) ? `<kbd>${echapper(toucheRaccourci(id))}</kbd>` : '<span class="sans-touche">Aucune</span>'}</td>
     <td class="cellule-action"><button type="button" class="btn btn-petit" data-modifier-raccourci="${id}">Modifier</button>
-    <button type="button" class="btn btn-petit" data-effacer-raccourci="${id}" title="Aucune touche">✕</button></td></tr>`).join('');
+    <button type="button" class="btn btn-petit" data-effacer-raccourci="${id}" title="Ne plus associer de touche à cette action">Retirer</button></td></tr>`).join('');
 }
 
 // ---- Modales simples (raccourcis, aide, guide, dossiers) -----------------------
@@ -538,6 +538,22 @@ function sousMenuDossiers(liste) {
     : [{ label: 'Aucun', disabled: true }];
 }
 
+/** Édition → Fonction : passer d'ARM à médecin régulateur (ou l'inverse) pour la partie en cours. */
+function menuFonction(etat) {
+  const op = etat && moi(etat);
+  if (!op) return { label: 'Fonction', disabled: true };
+  const enAppel = !!op.appelActifId;
+  const choix = (fonction, label) => ({
+    label, coche: op.fonction === fonction, disabled: enAppel && op.fonction !== fonction,
+    action: () => { if (op.fonction !== fonction) window.samu.dispatch({ type: 'CHANGER_FONCTION', fonction }); },
+  });
+  return {
+    label: `Fonction : ${op.fonction === 'MR' ? 'médecin régulateur' : 'ARM'}`,
+    titre: enAppel ? 'Terminez ou mettez en attente l\'appel en cours pour changer de fonction' : 'Pour la partie en cours',
+    sous: [choix('ARM', 'ARM'), choix('MR', 'Médecin régulateur')],
+  };
+}
+
 function MENUS() {
   const etat = etatImp();
   const dossiers = etat ? [...etat.dossiers].sort((a, b) => (b.creeA || 0) - (a.creeA || 0)) : [];
@@ -560,6 +576,8 @@ function MENUS() {
         : { label: 'Quitter le jeu', action: () => { if (window.confirm('Quitter la partie ?')) window.samu.controleFenetre('fermer'); } },
     ]],
     ['edition', 'É', 'dition', [
+      menuFonction(etat),
+      'sep',
       { label: 'Réglages du poste…', action: () => ouvrirPanneauEntete('.menu-reglages') },
       { label: 'Paramètres de la session (hôte)…', disabled: !document.querySelector('.menu-hote'), titre: 'Rythme des appels, collègues simulés, heure, météo, scénarios', action: () => ouvrirPanneauEntete('.menu-hote') },
       'sep',
@@ -647,7 +665,7 @@ if (window.samu.maj) {
 function aPropos() {
   const m = creerModaleMenu('À propos', `<p><b>PARS 15 v3.2.7</b> (<i>Paolo's Advanced Regulation Solution 15</i>), logiciel fictif de l'éditeur fictif Paolo's Solutions.</p>
     <p><b>SAMU J'écoute</b> <span data-version></span>, simulation de régulation médicale. Licence PolyForm Noncommercial 1.0.0.</p>
-    <p class="aide-hrp">Données : Base Adresse Nationale et découpage Etalab (Licence Ouverte), fonds de carte IGN – Géoplateforme, Leaflet. Polices Barlow, Barlow Condensed et IBM Plex Mono (SIL Open Font License, textes dans le dossier polices).</p>`);
+    <p class="aide-hrp">Données : Base Adresse Nationale et découpage Etalab (Licence Ouverte), fonds de carte IGN – Géoplateforme, Leaflet. Polices Barlow et Barlow Condensed (SIL Open Font License, textes dans le dossier polices).</p>`);
   if (window.samu.connexionDefaut) window.samu.connexionDefaut().then((d) => { const v = m.querySelector('[data-version]'); if (v && d && d.version) v.textContent = `version ${d.version}`; }).catch(() => {});
   m.hidden = false;
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-fermer-hrp]')) m.remove(); });

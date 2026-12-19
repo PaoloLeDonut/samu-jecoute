@@ -15,14 +15,15 @@
   <main id="accueil" class="accueil-hrp">
     <header class="tete-accueil">
       <img src="img/logo.svg" class="logo-accueil" alt="SAMU J'écoute">
-      <p class="sous-titre-accueil">Simulateur de régulation médicale<span>Centre 15 de l'Hérault, seul ou en réseau</span></p>
+      <p class="intro-accueil">Simulateur de régulation médicale du Centre&nbsp;15 de l'Hérault. Seul ou en réseau, au poste d'ARM ou de médecin régulateur.</p>
     </header>
+    <figure class="figure-carte" id="figure-carte">
+      <div id="carte-accueil"></div>
+      <figcaption id="legende-carte"></figcaption>
+    </figure>
     <nav class="menu-accueil" id="menu-accueil" aria-label="Accueil">
-      <button type="button" id="nouvelle-partie" class="entree-accueil">
-        <span class="num-entree">01</span><span class="titre-entree">Nouvelle partie</span>
-        <span class="detail-entree">Prendre un poste d'ARM ou de médecin régulateur.</span></button>
-      <button type="button" id="voir-sauvegardes" class="entree-accueil">
-        <span class="num-entree">02</span><span class="titre-entree">Parties sauvegardées</span>
+      <button type="button" id="nouvelle-partie" class="action-principale">Nouvelle partie</button>
+      <button type="button" id="voir-sauvegardes" class="action-seconde"><span class="titre-seconde">Reprendre une partie sauvegardée</span>
         <span class="detail-entree" id="detail-sauvegardes">Trois emplacements.</span></button>
     </nav>
     <section id="liste-sauvegardes" class="sauvegardes-hrp" hidden>
@@ -80,6 +81,7 @@
   <script src="../shared/mojibake.js"></script>
   <script src="sons-clavier.js"></script>
   <script src="common.js"></script>
+  <script src="carte-herault.js"></script>
   <script src="connexion.js"></script>
 </body>
 </html>

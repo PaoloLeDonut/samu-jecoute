@@ -1,7 +1,7 @@
 {
   "name": "samu-centre15",
   "productName": "SAMU J'écoute",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "SAMU J'écoute — simulateur de régulation médicale (SAMU Centre 15)",
   "main": "src/main/main.js",
@@ -10,7 +10,8 @@
     "build:win": "electron-builder --win nsis --x64",
     "test": "node --test",
     "serveur": "node src/server/index.js",
-    "fiches": "node scripts/fiches.js"
+    "fiches": "node scripts/fiches.js",
+    "carte-accueil": "node scripts/carte-accueil.js"
   },
   "build": {
     "appId": "fr.samu.centre15.sim",

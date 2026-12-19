@@ -221,18 +221,6 @@ function majBarreTitre(etat) {
     el.title = connectes.map((o) => `${o.poste || ''}  ${(o.nom || '').toUpperCase()} ${o.prenom || ''}`).join('\n');
   });
   document.body.classList.toggle('mode-mr', op.fonction === 'MR');
-  // Réglages : passer d'ARM à MR (ou l'inverse) pour la partie en cours.
-  const bouton = document.querySelector('[data-changer-fonction]');
-  if (bouton) {
-    const vers = op.fonction === 'MR' ? 'ARM' : 'MR';
-    const libelle = vers === 'MR' ? 'Passer médecin régulateur' : 'Passer ARM';
-    if (bouton.textContent !== libelle) bouton.textContent = libelle;
-    bouton.dataset.vers = vers;
-    bouton.disabled = !!op.appelActifId;
-    const actuelle = `Fonction : ${fonction} (${op.poste || '—'})`;
-    const span = document.querySelector('[data-fonction-actuelle]');
-    if (span.textContent !== actuelle) span.textContent = actuelle;
-  }
 }
 
 function abonner(rendu) {
@@ -1206,7 +1194,7 @@ const RYTHMES = [
 ];
 
 /** Ajoute « Session hôte » au menu, pour la partie hébergée sur ce PC. */
-/** Fenêtre de réglages (hors simulation) : fermeture par ✕, clic à côté ou Échap. */
+/** Fenêtre de réglages (hors simulation) : fermeture par le bouton Fermer, clic à côté ou Échap. */
 function fermetureModaleHrp(panneau) {
   panneau.hidden = true;
   panneau.addEventListener('click', (e) => {
@@ -1354,7 +1342,7 @@ function initSessionHote() {
       const vs = sc.variantes.filter((v) => garde(`${sc.titre} ${v.titre}`));
       if (!vs.length) return '';
       n += vs.length;
-      return `<optgroup label="${echapper(sc.titre)}"><option value="${sc.id}/">${echapper(sc.titre)} — au hasard</option>${vs.map((v) => `<option value="${sc.id}/${v.id}">${v.priorite ? `[${v.priorite}] ` : ''}${echapper(v.titre)}</option>`).join('')}</optgroup>`;
+      return `<optgroup label="${echapper(sc.titre)}"><option value="${sc.id}/">${echapper(sc.titre)} (variante au hasard)</option>${vs.map((v) => `<option value="${sc.id}/${v.id}">${v.priorite ? `[${v.priorite}] ` : ''}${echapper(v.titre)}</option>`).join('')}</optgroup>`;
     }).join('');
     select.innerHTML = groupes || '<option value="">Aucun scénario ne correspond</option>';
     panneau.querySelector('[data-info-scenario]').textContent = `${n} situation${n > 1 ? 's' : ''}`;
@@ -1369,9 +1357,9 @@ function initSessionHote() {
   const remplirPieges = () => {
     const select = panneau.querySelector('[data-piege]');
     const liste = (REF && REF.pieges) || [];
-    select.innerHTML = `<option value="">— au hasard —</option>${liste.map((p, i) => {
+    select.innerHTML = `<option value="">Scénario au hasard</option>${liste.map((p, i) => {
       const debut = String(p.pitch).split(/\s+/).slice(0, 7).join(' ');
-      return `<option value="${p.scenarioId}/${p.varianteId}">Cas ${i + 1} — « ${echapper(debut)}… »</option>`;
+      return `<option value="${p.scenarioId}/${p.varianteId}">Cas ${i + 1} : « ${echapper(debut)}… »</option>`;
     }).join('')}`;
   };
   entree.addEventListener('click', remplirPieges);
@@ -1451,10 +1439,6 @@ function initReglages() {
         ${interrupteur('bugs', 'Petits bugs du logiciel (réalisme)')}
         ${interrupteur('masquerIp', 'Masquer l\'adresse IP en haut de l\'écran')}
       </section>
-      <section class="section-hrp"><h3>Fonction</h3>
-        <div class="ligne-hrp"><span data-fonction-actuelle>Fonction : —</span>
-          <button type="button" class="bouton-hrp petit" data-changer-fonction title="Pour la partie en cours (terminez d'abord l'appel en cours)">Changer</button></div>
-      </section>
     </div>
   </div>`;
   document.body.appendChild(panneau);
@@ -1519,10 +1503,6 @@ function initReglages() {
   panneau.addEventListener('change', (e) => {
     if (e.target.dataset && e.target.dataset.reglage === 'volumeClavier') sonTouche('a');
   });
-  panneau.querySelector('[data-changer-fonction]').addEventListener('click', (e) => {
-    const vers = e.currentTarget.dataset.vers;
-    if (vers) window.samu.dispatch({ type: 'CHANGER_FONCTION', fonction: vers });
-  });
   // ---- Test du micro : vumètre pendant 6 s ----
   panneau.querySelector('[data-tester-micro]').addEventListener('click', async (e) => {
     const b = e.currentTarget;
@@ -1559,7 +1539,7 @@ function initReglages() {
       ctx.close();
       vu.hidden = true;
       b.disabled = false;
-      info.textContent = max > 12 ? '✔ Le micro capte bien la voix.'
+      info.textContent = max > 12 ? 'Le micro capte bien la voix.'
         : 'Le micro ne capte presque rien : vérifiez qu\'il n\'est pas coupé, son niveau dans Windows, ou choisissez-en un autre ci-dessus.';
     };
     boucle();
@@ -1572,7 +1552,7 @@ function initReglages() {
     etatPareFeu.classList.toggle('alerte', !!r.bloque || !!r.erreur);
     etatPareFeu.textContent = r.erreur ? `Pare-feu : ${r.erreur}`
       : r.bloque ? `Pare-feu : ⛔ le jeu est BLOQUÉ (${r.bloque} règle${r.bloque > 1 ? 's' : ''}). Cliquez sur « Autoriser ».`
-        : r.autorise ? 'Pare-feu : ✔ le jeu est autorisé.'
+        : r.autorise ? 'Pare-feu : le jeu est autorisé.'
           : 'Pare-feu : aucune règle pour le jeu (Windows demandera à la prochaine partie en réseau).';
   };
   if (!window.samu.pareFeu) sectionPareFeu.hidden = true;
@@ -1626,7 +1606,7 @@ function majSessionHote(etat) {
   const connectes = Object.values(etat.operateurs).filter((o) => o.connecte);
   const humains = connectes.filter((o) => !o.bot);
   const bots = connectes.filter((o) => o.bot);
-  panneau.querySelector('.info-hote').textContent = `${humains.length} joueur(s) connecté(s) : ${humains.map((o) => o.poste).join(', ')}${bots.length ? ` — simulés : ${bots.map((o) => o.poste).join(', ')}` : ''}`;
+  panneau.querySelector('.info-hote').textContent = `${humains.length} joueur(s) connecté(s) : ${humains.map((o) => o.poste).join(', ')}${bots.length ? `. Simulés : ${bots.map((o) => o.poste).join(', ')}` : ''}`;
 }
 
 // ---- Fenêtres modales déplaçables (glisser par la barre de titre) ----

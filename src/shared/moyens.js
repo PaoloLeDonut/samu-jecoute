@@ -4,6 +4,7 @@
 
 const geo = require('./geo');
 const ITINERAIRE = require('./itineraire');
+const { HOPITAUX } = require('./hopitaux');
 
 // Caractéristiques par type de moyen.
 //   declenchementS : délai avant le départ (alerte, habillage, départ)
@@ -146,14 +147,16 @@ const VLSM = [
   ['VLSM_079', 'BOUZ'], ['VLSM_083', 'MTAU'], ['VLSM_084', 'BEZI'],
 ];
 
-const SMUR_MTP = { lat: 43.6317, lon: 3.8519 }; // CHU Lapeyronie
-const SMUR_BEZ = { lat: 43.3530, lon: 3.2343 }; // CH Béziers
+// Les SMUR partent de leur hôpital, comme les VSAV de leur caserne.
+const hopital = (id) => { const h = HOPITAUX.find((x) => x.id === id); return { lat: h.lat, lon: h.lon }; };
+const SMUR_MTP = hopital('CHU_LAP');
+const SMUR_BEZ = hopital('CH_BEZ');
 
 // SMUR : [indicatif, type, base, position]
 const SMUR = [
-  ['VLM_COEUR_DHERAULT', 'VLM', 'SMUR Cœur d\'Hérault', 'Clermont-l\'Hérault'],
-  ['VLM_GANGES', 'VLM', 'CIS Ganges', 'Ganges'],
-  ['VLM_LUNEL', 'VLM', 'CIS Lunel', 'Lunel'],
+  ['VLM_COEUR_DHERAULT', 'VLM', 'SMUR Cœur d\'Hérault (CH Clermont)', hopital('CH_CLE')],
+  ['VLM_GANGES', 'VLM', 'SMUR Ganges (CH Ganges)', hopital('CH_GAN')],
+  ['VLM_LUNEL', 'VLM', 'SMUR Lunel (CH Lunel)', hopital('CH_LUN')],
   ['VLM_SIN_14', 'VLM', 'SMUR Montpellier', SMUR_MTP],
   ['VLM_SIN_15', 'VLM', 'SMUR Montpellier', SMUR_MTP],
   ['VLM_SIN_22', 'VLM', 'SMUR Montpellier', SMUR_MTP],
