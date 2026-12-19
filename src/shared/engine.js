@@ -3166,7 +3166,7 @@ class GameEngine extends EventEmitter {
       ? `Questions encore utiles sur cet appel : ${aPoser.join(' · ')}`
       : 'Les questions utiles sur cet appel ont été posées : faites la synthèse (motif, priorité, lieu).');
     const lieu = this.trouverDossier(appel.dossierId);
-    if (lieu && !lieu.localisation) indices[0] += ' — et le lieu n\'est pas encore localisé.';
+    if (lieu && !lieu.localisation) indices[0] += `${/[?.]$/.test(indices[0]) ? ' ' : '. '}Le lieu n'est pas encore localisé.`;
     if (niveau >= 2) {
       const motif = String((v.attendu && v.attendu.motif) || '').replace(/^[A-Z]+\d*\s*-\s*/, '');
       indices.push(motif ? `Motif de recours le plus proche : ${motif}.` : 'Motif de recours : à préciser avec l\'appelant.');

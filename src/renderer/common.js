@@ -1263,7 +1263,7 @@ function initSessionHote() {
   panneau.className = 'modale-hrp panneau-session';
   const solo = INFOS.mode === 'solo';
   panneau.innerHTML = `<div class="carte-hrp" role="dialog" aria-label="Session hôte">
-    <div class="entete-hrp"><h2>Session hôte</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">✕</button></div>
+    <div class="entete-hrp"><h2>Session hôte</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">Fermer</button></div>
     <div class="corps-hrp">
       <section class="section-hrp"><h3>Appels</h3>
         <label class="champ-hrp">Arrivée des appels
@@ -1292,7 +1292,7 @@ function initSessionHote() {
           title="Passer à ${pad2(h)} h 00">${pad2(h)} h</button>`).join('')}
           <button type="button" class="bouton-hrp petit" data-heure-reelle title="Revenir à l'heure de l'ordinateur">Heure réelle</button></div>
         <label class="champ-hrp">Météo
-          <select data-meteo><option value="">— inchangée —</option><option value="clair">Temps clair</option>
+          <select data-meteo><option value="">Inchangée</option><option value="clair">Temps clair</option>
           <option value="orage">Orages (hélicos au sol)</option><option value="brouillard">Brouillard (hélicos au sol)</option>
           <option value="vent">Vent violent (hélicos au sol)</option></select></label>
       </section>
@@ -1421,7 +1421,7 @@ function initReglages() {
     <input type="range" min="0" max="200" step="5" data-reglage="${cle}"></label>`;
   const interrupteur = (cle, libelle) => `<label class="interrupteur-hrp"><input type="checkbox" data-reglage-case="${cle}"><span></span> ${libelle}</label>`;
   panneau.innerHTML = `<div class="carte-hrp" role="dialog" aria-label="Réglages">
-    <div class="entete-hrp"><h2>Réglages</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">✕</button></div>
+    <div class="entete-hrp"><h2>Réglages</h2><button type="button" class="fermer-hrp" data-fermer-hrp title="Fermer (Échap)">Fermer</button></div>
     <div class="corps-hrp">
       <section class="section-hrp"><h3>Son</h3>
         ${curseur('volumeClavier', 'Volume des touches')}
@@ -1434,7 +1434,7 @@ function initReglages() {
         ${curseur('volumeVoix', 'Volume des voix')}
         <label class="champ-hrp">Micro (dictée vocale et interphone)
           <select data-reglage-micro><option value="">Micro par défaut (Windows)</option></select></label>
-        <div class="ligne-hrp"><button type="button" class="bouton-hrp petit" data-tester-micro>🎙 Tester le micro</button>
+        <div class="ligne-hrp"><button type="button" class="bouton-hrp petit" data-tester-micro>Tester le micro</button>
           <span class="vumetre" data-vumetre hidden><span></span></span></div>
         <p class="aide-hrp" data-info-micro></p>
       </section>
@@ -1443,11 +1443,11 @@ function initReglages() {
           (si « Annuler » a été cliqué à sa première alerte, Windows ne redemande plus).</p>
         <div class="ligne-hrp"><span data-etat-parefeu>Pare-feu : non vérifié</span>
           <span><button type="button" class="bouton-hrp petit" data-verifier-parefeu>Vérifier</button>
-          <button type="button" class="bouton-hrp petit" data-autoriser-parefeu title="Retire les blocages et autorise le jeu (droits administrateur demandés)">🛡 Autoriser le jeu dans le pare-feu</button></span></div>
+          <button type="button" class="bouton-hrp petit" data-autoriser-parefeu title="Retire les blocages et autorise le jeu (droits administrateur demandés)">Autoriser le jeu dans le pare-feu</button></span></div>
       </section>
       <section class="section-hrp"><h3>Affichage</h3>
         ${interrupteur('abreviations', 'Abréviations médicales dans les résumés de l\'ARM (DLR THO, ATCD, TTT…)')}
-        <div><button type="button" class="bouton-hrp petit" data-ouvrir-glossaire>📖 Glossaire des abréviations</button></div>
+        <div><button type="button" class="bouton-hrp petit" data-ouvrir-glossaire>Glossaire des abréviations</button></div>
         ${interrupteur('bugs', 'Petits bugs du logiciel (réalisme)')}
         ${interrupteur('masquerIp', 'Masquer l\'adresse IP en haut de l\'écran')}
       </section>
