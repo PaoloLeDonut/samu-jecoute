@@ -90,6 +90,7 @@ function afficherAccueil() {
   document.body.classList.add('hrp');
   document.title = 'SAMU J\'écoute';
   $('menu-accueil').hidden = false;
+  $('figure-carte').hidden = false;
   $('liste-sauvegardes').hidden = true;
   $('accueil').classList.remove('liste');
 }
@@ -113,15 +114,22 @@ function afficherSauvegardes(liste) {
   emplacements = liste;
   majDetailSauvegardes(liste);
   $('emplacements').innerHTML = liste.map((s) => `<div class="emplacement-hrp${s.vide ? ' libre' : ''}">
-    <div class="numero-emplacement">${deuxChiffres(s.n)}</div>
+    <div class="numero-emplacement">Emplacement ${s.n}</div>
     <div class="resume-emplacement">${s.vide ? '<span class="vide-hrp">Libre</span>' : `<b>${echapper(resumeSauvegarde(s))}</b><small>Enregistrée le ${dateCourte(s.enregistreeA)}</small>`}</div>
     ${s.vide ? '' : `<button type="button" class="bouton-hrp principal petit" data-reprendre="${s.n}">Reprendre</button>
     <button type="button" class="bouton-hrp petit danger" data-effacer="${s.n}">Effacer</button>`}</div>`).join('');
 }
 
+// Carte de l'Hérault (générée par scripts/carte-accueil.js à partir des données du jeu).
+if (typeof CARTE_HERAULT !== 'undefined') {
+  $('carte-accueil').innerHTML = CARTE_HERAULT.svg;
+  $('legende-carte').innerHTML = `Le secteur couvert : ${CARTE_HERAULT.communes} communes. <span class="cle-urgences"></span>${CARTE_HERAULT.urgences} hôpitaux avec urgences.`;
+}
+
 $('nouvelle-partie').addEventListener('click', () => afficherFormulaire(null));
 $('voir-sauvegardes').addEventListener('click', async () => {
   $('menu-accueil').hidden = true;
+  $('figure-carte').hidden = true;
   $('liste-sauvegardes').hidden = false;
   $('accueil').classList.add('liste');
   afficherSauvegardes((await window.samu.listerSauvegardes()).liste);
@@ -159,6 +167,8 @@ function afficherMaj(m) {
     prete: `Version ${m.version} prête.`,
   };
   bloc.hidden = !textes[m.phase];
+  // Le bandeau prend la place du pied de page (la fenêtre ne défile pas).
+  $('accueil').classList.toggle('avec-maj', !bloc.hidden);
   texte.textContent = textes[m.phase] || '';
   bouton.hidden = m.phase !== 'prete';
 }

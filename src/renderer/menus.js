@@ -181,9 +181,9 @@ function ouvrirRaccourcis() {
 function remplirRaccourcis() {
   if (!modaleRaccourcis) return;
   modaleRaccourcis.querySelector('tbody').innerHTML = ACTIONS_RACCOURCIS.map(([id, libelle]) => `<tr><td>${echapper(libelle)}</td>
-    <td><kbd>${echapper(toucheRaccourci(id) || '—')}</kbd></td>
+    <td>${toucheRaccourci(id) ? `<kbd>${echapper(toucheRaccourci(id))}</kbd>` : '<span class="sans-touche">Aucune</span>'}</td>
     <td class="cellule-action"><button type="button" class="btn btn-petit" data-modifier-raccourci="${id}">Modifier</button>
-    <button type="button" class="btn btn-petit" data-effacer-raccourci="${id}" title="Aucune touche">✕</button></td></tr>`).join('');
+    <button type="button" class="btn btn-petit" data-effacer-raccourci="${id}" title="Ne plus associer de touche à cette action">Retirer</button></td></tr>`).join('');
 }
 
 // ---- Modales simples (raccourcis, aide, guide, dossiers) -----------------------
@@ -665,7 +665,7 @@ if (window.samu.maj) {
 function aPropos() {
   const m = creerModaleMenu('À propos', `<p><b>PARS 15 v3.2.7</b> (<i>Paolo's Advanced Regulation Solution 15</i>), logiciel fictif de l'éditeur fictif Paolo's Solutions.</p>
     <p><b>SAMU J'écoute</b> <span data-version></span>, simulation de régulation médicale. Licence PolyForm Noncommercial 1.0.0.</p>
-    <p class="aide-hrp">Données : Base Adresse Nationale et découpage Etalab (Licence Ouverte), fonds de carte IGN – Géoplateforme, Leaflet. Polices Barlow, Barlow Condensed et IBM Plex Mono (SIL Open Font License, textes dans le dossier polices).</p>`);
+    <p class="aide-hrp">Données : Base Adresse Nationale et découpage Etalab (Licence Ouverte), fonds de carte IGN – Géoplateforme, Leaflet. Polices Barlow et Barlow Condensed (SIL Open Font License, textes dans le dossier polices).</p>`);
   if (window.samu.connexionDefaut) window.samu.connexionDefaut().then((d) => { const v = m.querySelector('[data-version]'); if (v && d && d.version) v.textContent = `version ${d.version}`; }).catch(() => {});
   m.hidden = false;
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-fermer-hrp]')) m.remove(); });

@@ -10,7 +10,8 @@
     "build:win": "electron-builder --win nsis --x64",
     "test": "node --test",
     "serveur": "node src/server/index.js",
-    "fiches": "node scripts/fiches.js"
+    "fiches": "node scripts/fiches.js",
+    "carte-accueil": "node scripts/carte-accueil.js"
   },
   "build": {
     "appId": "fr.samu.centre15.sim",
