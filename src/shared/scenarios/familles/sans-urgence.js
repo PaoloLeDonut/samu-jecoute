@@ -207,6 +207,69 @@ module.exports = [
     ],
   }),
 
+  // Appels pour les sapeurs-pompiers arrivés au 15 : personne de malade ni de
+  // blessé, la bonne réponse est le transfert au 18 (CTA-CODIS).
+  scenario({
+    id: 'pour-les-pompiers',
+    titre: 'Appel qui relève des pompiers',
+    pitch: "Bonjour, je ne sais pas si c'est vous qu'il faut appeler, mais il se passe quelque chose chez moi.",
+    appelant: { nom: 'Lambert, Sophie Lambert.', qualite: "J'habite là, c'est moi qui ai vu." },
+    patient: { sexe: 'F', age: "Personne n'est malade.", nom: "Personne n'est blessé." },
+    reponses: {
+      conscient: "Personne n'est malade, ce n'est pas pour ça.",
+      respire: "Oui, tout le monde va bien.",
+      douleur: "Non, personne n'a mal.",
+      sexe: "Il n'y a pas de malade.",
+      saigne_abondamment: "Non, personne n'est blessé.",
+      quoi: "Personne n'est blessé, mais il faut que quelqu'un vienne.",
+    },
+    variantes: [
+      v('gaz', 'Odeur de gaz dans l\'immeuble', 'DIV06', 'P2', {
+        pitch: "Bonjour, ça sent très fort le gaz dans la cage d'escalier, je ne sais pas qui appeler !",
+        bilan: "Forte odeur de gaz dans les parties communes d'un immeuble, personne de malade ni de blessé. Transfert aux pompiers (CTA) ; conseils : ne pas toucher aux interrupteurs, aérer, sortir de l'immeuble.",
+        r: {
+          quoi: "Ça sent le gaz dans tout l'escalier, surtout au deuxième. Personne n'est malade, mais ça m'inquiète.",
+          danger: "Je ne sais pas… ça sent vraiment fort. Je suis sortie sur le palier.",
+          entourage: "Il y a d'autres gens dans l'immeuble, oui, des familles.",
+        },
+      }),
+      v('fumee', 'Fumée chez le voisin absent', 'DIV06', 'P2', {
+        pitch: "Bonjour, il y a de la fumée qui sort de sous la porte de mon voisin, il est parti en vacances !",
+        bilan: "Fumée sortant d'un appartement inoccupé (voisin en vacances), personne à l'intérieur selon l'appelante, personne d'incommodé. Transfert aux pompiers (CTA) ; conseils : ne pas ouvrir, s'éloigner, fermer sa porte.",
+        r: {
+          quoi: "Ça fume sous sa porte, ça sent le brûlé dans le couloir. Il est parti hier, il n'y a personne chez lui.",
+          danger: "Je ne sais pas si c'est grave, je n'ai pas ouvert. Ça sent le brûlé.",
+          respire: "Moi oui, ça va, je suis dans le couloir, ça pique un peu les yeux.",
+        },
+      }),
+      v('cave-inondee', 'Cave inondée', 'DIV06', 'P3', {
+        pitch: "Bonjour, ma cave est inondée, il y a quarante centimètres d'eau, il faut pomper !",
+        bilan: "Cave inondée après un orage, personne de blessé, pas d'électricité à proximité de l'eau. Transfert aux pompiers (CTA).",
+        r: {
+          quoi: "Avec l'orage, l'eau est rentrée dans la cave, il y en a jusqu'aux genoux. Personne n'est blessé.",
+          danger: "Non, j'ai coupé le courant au disjoncteur, je ne descends pas.",
+        },
+      }),
+      v('arbre', 'Arbre tombé sur la route', 'DIV06', 'P3', {
+        pitch: "Bonjour, avec le vent un gros platane est tombé en travers de la route devant chez moi !",
+        bilan: "Arbre tombé en travers de la chaussée après un coup de vent, aucun véhicule touché, personne de blessé. Transfert aux pompiers (CTA).",
+        r: {
+          quoi: "Le platane est couché sur toute la route, les voitures ne passent plus. Il n'y avait personne dessous.",
+          danger: "Les voitures arrivent vite dans le virage, il fait nuit, elles risquent de taper dedans.",
+        },
+      }),
+      v('feu-garrigue', 'Fumée dans la garrigue', 'DIV06', 'P2', {
+        pitch: "Bonjour, je vois de la fumée dans la garrigue derrière le lotissement, ça a l'air de grossir !",
+        bilan: "Départ de feu de végétation aperçu à environ 500 m des habitations, personne de menacé pour l'instant, personne de blessé. Transfert aux pompiers (CTA) ; conseils : rester chez soi, fermer les volets, ne pas aller voir.",
+        r: {
+          quoi: "Il y a une colonne de fumée blanche, puis grise, dans les pins derrière les maisons. Le vent pousse vers nous.",
+          danger: "Pour l'instant c'est loin, cinq cents mètres peut-être. Mais ça grossit.",
+          entourage: "Mon mari est là, et les voisins sont sortis regarder.",
+        },
+      }),
+    ],
+  }),
+
   scenario({
     id: 'inquiet',
     titre: 'Inquiétude sans gravité',
