@@ -1549,11 +1549,12 @@ function initReglages() {
   const etatPareFeu = panneau.querySelector('[data-etat-parefeu]');
   const afficherPareFeu = (r) => {
     if (!r || r.disponible === false) { sectionPareFeu.hidden = true; return; }
-    etatPareFeu.classList.toggle('alerte', !!r.bloque || !!r.erreur);
+    etatPareFeu.classList.toggle('alerte', !!r.bloque || !!r.erreur || !!r.echec);
     etatPareFeu.textContent = r.erreur ? `Pare-feu : ${r.erreur}`
-      : r.bloque ? `Pare-feu : ⛔ le jeu est BLOQUÉ (${r.bloque} règle${r.bloque > 1 ? 's' : ''}). Cliquez sur « Autoriser ».`
-        : r.autorise ? 'Pare-feu : le jeu est autorisé.'
-          : 'Pare-feu : aucune règle pour le jeu (Windows demandera à la prochaine partie en réseau).';
+      : r.echec ? `Pare-feu : toujours bloqué, ${r.echec} Ouvrez « Pare-feu Windows Defender », Paramètres avancés, Règles de trafic entrant, et supprimez les règles « SAMU J'écoute » marquées d'un sens interdit.`
+        : r.bloque ? `Pare-feu : le jeu est bloqué (${r.bloque} règle${r.bloque > 1 ? 's' : ''}). Cliquez sur « Autoriser le jeu dans le pare-feu ».`
+          : r.autorise ? 'Pare-feu : le jeu est autorisé.'
+            : 'Pare-feu : aucune règle pour le jeu (Windows demandera à la prochaine partie en réseau).';
   };
   if (!window.samu.pareFeu) sectionPareFeu.hidden = true;
   panneau.querySelector('[data-verifier-parefeu]').addEventListener('click', async (e) => {
