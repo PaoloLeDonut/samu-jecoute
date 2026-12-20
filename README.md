@@ -45,6 +45,13 @@ moyens. Chacun a sa propre fonction (ARM ou MR) : les ARM décrochent et
 transfèrent, les MR régulent. On peut changer de fonction en cours de partie par
 **Édition → Fonction** (une fois l'appel en cours terminé ou mis en attente).
 
+L'**interphone** relie les postes au micro. On peut appeler un médecin
+régulateur en **urgent**, faire entrer un troisième poste dans la
+communication (**conférence à trois**), ou laisser une **demande de rappel**
+avec un motif quand le collègue ne répond pas. Le médecin régulateur et l'hôte
+peuvent aussi faire une **annonce à toute la salle** : elle s'affiche sur tous
+les postes, avec un accusé de lecture.
+
 **Sur un même réseau (maison, salle de formation)**
 1. Sur le PC hôte : lancez le jeu, choisissez **Héberger une partie en
    réseau** (port 8015 par défaut, mot de passe facultatif). L'adresse à

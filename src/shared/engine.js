@@ -920,6 +920,9 @@ class GameEngine extends EventEmitter {
       CLOTURER_DOSSIER: () => this.cloturerDossier(action.dossierId, `Clôturé par ${this.nomOperateur(operateurId)}`),
       REOUVRIR_DOSSIER: () => this.reouvrirDossier(action.dossierId),
       SIMULER_APPEL: () => this.genererAppel(),
+      DEMANDE_RAPPEL: () => this.demanderRappel(operateurId, action.a, action.motif),
+      ANNONCE_SALLE: () => this.annoncerSalle(operateurId, action.texte),
+      ANNONCE_LUE: () => this.annonceLue(operateurId, action.notifId),
     }[action.type];
     if (handler) handler();
   }
@@ -5771,9 +5774,52 @@ class GameEngine extends EventEmitter {
    * Notification affichée aux joueurs (avec un son). `pour` : 'tous' ou
    * 'MR' (médecins régulateurs seulement).
    */
-  notifier(type, texte, { dossierId = null, pour = 'tous' } = {}) {
-    this.state.notifications.push({ id: ++this.state.seq.notif, a: this.now(), type, texte, dossierId, pour });
+  notifier(type, texte, { dossierId = null, pour = 'tous', de = null } = {}) {
+    const n = { id: ++this.state.seq.notif, a: this.now(), type, texte, dossierId, pour };
+    if (de) n.de = de;
+    this.state.notifications.push(n);
     if (this.state.notifications.length > 100) this.state.notifications.shift();
+    return n;
+  }
+
+  /**
+   * Interphone : un collègue n'a pas pu répondre, on lui laisse une demande de
+   * rappel (motif court). Elle n'apparaît que chez lui, dans ses notifications.
+   */
+  demanderRappel(operateurId, a, motif) {
+    const cible = this.state.operateurs[a];
+    if (!cible || a === operateurId) return;
+    const texte = String(motif || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'sans motif précisé';
+    this.notifier('rappel', `${this.nomOperateur(operateurId)} vous demande de le rappeler : ${texte}.`, { pour: a, de: operateurId });
+    this.message(operateurId, `Demande de rappel laissée à ${this.nomOperateur(a)}.`);
+    this.changed();
+  }
+
+  /**
+   * Annonce à toute la salle (médecin régulateur ou hôte) : un message court
+   * qui s'affiche sur tous les postes, avec accusé de lecture.
+   */
+  annoncerSalle(operateurId, texte) {
+    const op = this.state.operateurs[operateurId];
+    if (!op) return;
+    if (op.fonction !== FONCTIONS.MR && operateurId !== this.hoteId) {
+      this.message(operateurId, 'Les annonces à toute la salle sont réservées au médecin régulateur et à l\'hôte de la partie.');
+      return;
+    }
+    const t = String(texte || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!t) return;
+    const n = this.notifier('annonce', t, { de: operateurId });
+    n.lus = [];
+    this.mainCourante(`Annonce à la salle de ${this.nomOperateur(operateurId)} : ${t}`);
+    this.changed();
+  }
+
+  /** Accusé de lecture d'une annonce. */
+  annonceLue(operateurId, notifId) {
+    const n = this.state.notifications.find((x) => x.id === notifId && x.type === 'annonce');
+    if (!n || n.de === operateurId || n.lus.includes(operateurId)) return;
+    n.lus.push(operateurId);
+    this.changed();
   }
 
   // ---- Divers -----------------------------------------------------------------

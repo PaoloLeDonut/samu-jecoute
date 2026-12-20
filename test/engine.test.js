@@ -2979,3 +2979,27 @@ test('transfert inter-hospitalier : situation actuelle, motif d\'hospitalisation
   const sepsis = scenarios.precisions('transfert-rea', 'sepsis');
   assert.match(sepsis.find((x) => x.id === 'p:examens').reponse, /Lactates/);
 });
+
+test('interphone : demande de rappel destinée à un seul poste, annonce à la salle réservée au MR ou à l\'hôte', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  engine.dispatch('arm1', { type: 'CONNEXION', nom: 'Roux', prenom: 'Paul', fonction: 'ARM' });
+  engine.dispatch('mr1', { type: 'CONNEXION', nom: 'Martin', prenom: 'Claire', fonction: 'MR' });
+  engine.dispatch('arm1', { type: 'DEMANDE_RAPPEL', a: 'mr1', motif: 'Bilan à passer' });
+  const rappel = engine.state.notifications.find((n) => n.type === 'rappel');
+  assert.ok(rappel, 'demande de rappel notifiée');
+  assert.strictEqual(rappel.pour, 'mr1');
+  assert.strictEqual(rappel.de, 'arm1');
+  assert.match(rappel.texte, /vous demande de le rappeler : Bilan à passer/);
+  // Un ARM (non hôte) ne peut pas faire d'annonce.
+  engine.dispatch('arm1', { type: 'ANNONCE_SALLE', texte: 'Test' });
+  assert.ok(!engine.state.notifications.some((n) => n.type === 'annonce'));
+  engine.dispatch('mr1', { type: 'ANNONCE_SALLE', texte: '  Plan blanc   déclenché au CHU. ' });
+  const annonce = engine.state.notifications.find((n) => n.type === 'annonce');
+  assert.strictEqual(annonce.texte, 'Plan blanc déclenché au CHU.');
+  assert.strictEqual(annonce.pour, 'tous');
+  engine.dispatch('arm1', { type: 'ANNONCE_LUE', notifId: annonce.id });
+  engine.dispatch('arm1', { type: 'ANNONCE_LUE', notifId: annonce.id });
+  engine.dispatch('mr1', { type: 'ANNONCE_LUE', notifId: annonce.id });
+  assert.deepStrictEqual(annonce.lus, ['arm1'], 'lu une fois, pas par son auteur');
+  assert.ok(engine.state.mainCourante.some((l) => /Annonce à la salle/.test(l.texte || l)));
+});

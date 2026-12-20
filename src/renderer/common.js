@@ -88,6 +88,12 @@ function moi(etat) {
   return (etat && etat.operateurs[window.samu.operateurId]) || null;
 }
 const estMR = (etat) => { const op = moi(etat); return !!op && op.fonction === 'MR'; };
+/** Notification destinée à ce poste : tous, les MR, ou un poste précis (demande de rappel). */
+function notifPourMoi(n, etat) {
+  if (n.pour === 'MR') return estMR(etat);
+  if (n.pour && n.pour !== 'tous') return n.pour === window.samu.operateurId;
+  return true;
+}
 
 // ---- Clavier : son des touches et saisie « progiciel » ----
 
@@ -1035,6 +1041,9 @@ const SONS_NOTIF = {
   radio: { onde: 'square', notes: [[1750, 0, 0.08], [880, 0.12, 0.2]], volume: 0.05 },
   novi: { onde: 'square', notes: [[988, 0, 0.12], [740, 0.14, 0.12], [988, 0.28, 0.12], [740, 0.42, 0.12], [988, 0.56, 0.25]], volume: 0.06 },
   meteo: { onde: 'triangle', notes: [[330, 0, 0.3], [262, 0.3, 0.4]], volume: 0.08 },
+  rappel: { onde: 'sine', notes: [[880, 0, 0.1], [880, 0.14, 0.1], [660, 0.3, 0.25]], volume: 0.1 },
+  // Annonce de salle : carillon à trois tons, comme une sonorisation.
+  annonce: { onde: 'sine', notes: [[784, 0, 0.45], [659, 0.45, 0.45], [523, 0.9, 0.8]], volume: 0.14 },
 };
 
 function jouerNotif(type) {
@@ -1063,7 +1072,7 @@ function jouerNotif(type) {
 const TITRES_NOTIF = {
   smur: 'SMUR SUR PLACE', arrivee: 'SUR PLACE', bilan_flash: 'BILAN FLASH', bilan: 'BILAN', hopital: 'ARRIVÉE HÔPITAL',
   regulation: 'À RÉGULER', partenaire: 'PARTENAIRE', demande: 'DEMANDE', citoyen: 'SAUV LIFE', cloture: 'CLÔTURE',
-  novi: 'PLAN NOVI', meteo: 'MÉTÉO', radio: 'RADIO',
+  novi: 'PLAN NOVI', meteo: 'MÉTÉO', radio: 'RADIO', rappel: 'À RAPPELER', annonce: 'ANNONCE À LA SALLE',
 };
 
 // ---- Historique des notifications (bouton « Notifications ») ----
@@ -1075,7 +1084,7 @@ let notifsLues = 0;
 
 function retenirNotifs(etat) {
   for (const n of etat.notifications || []) {
-    if (n.pour === 'MR' && !estMR(etat)) continue;
+    if (!notifPourMoi(n, etat)) continue;
     if (!historiqueNotifs.has(n.id)) historiqueNotifs.set(n.id, n);
   }
   while (historiqueNotifs.size > 500) historiqueNotifs.delete(historiqueNotifs.keys().next().value);
@@ -1127,6 +1136,8 @@ function initHistoriqueNotifs() {
   panneau.addEventListener('change', () => majHistoriqueNotifs());
   panneau.addEventListener('click', (e) => {
     if (e.target.closest('[data-fermer-notifs]')) { panneau.hidden = true; return; }
+    const r = e.target.closest('[data-notif-rappel]');
+    if (r) { rappelerCollegue(r.dataset.notifRappel); return; }
     const n = e.target.closest('[data-notif-dossier]');
     if (n && window.samu.ouvrirDossier) window.samu.ouvrirDossier(n.dataset.notifDossier);
   });
@@ -1145,7 +1156,8 @@ function majHistoriqueNotifs() {
   if (panneau.hidden) return;
   const filtre = panneau.querySelector('[data-filtre-notifs]').value;
   majHTML(panneau.querySelector('[data-liste-notifs]'), toutes.filter((n) => !filtre || n.type === filtre).map((n) => `
-    <div class="ligne-notif notif-${n.type}" ${n.dossierId ? `data-notif-dossier="${n.dossierId}" title="Ouvrir le dossier"` : ''}>
+    <div class="ligne-notif notif-${n.type}" ${n.type === 'rappel' && n.de ? `data-notif-rappel="${echapper(n.de)}" title="Rappeler à l'interphone"`
+    : n.dossierId ? `data-notif-dossier="${n.dossierId}" title="Ouvrir le dossier"` : ''}>
       <span class="mono">${formatHeure(n.a, true)}</span> <b>${echapper(TITRES_NOTIF[n.type] || 'INFO')}</b> ${echapper(n.texte)}</div>`).join('')
     || '<p class="vide">Aucune notification.</p>');
 }
@@ -1157,8 +1169,19 @@ function majNotifications(etat) {
   const max = liste.reduce((m, n) => Math.max(m, n.id), 0);
   // Premier état reçu : on n'affiche pas l'historique.
   if (derniereNotif === null) { derniereNotif = max; notifsLues = max; majHistoriqueNotifs(); return; }
-  const nouvelles = liste.filter((n) => n.id > derniereNotif && (n.pour !== 'MR' || estMR(etat)));
+  // Annonce acquittée dans l'autre fenêtre : on retire aussi son bandeau ici.
+  for (const el of document.querySelectorAll('[data-annonce-lue]')) {
+    const n = liste.find((x) => x.id === Number(el.dataset.annonceLue));
+    if (!n || (n.lus || []).includes(window.samu.operateurId)) el.closest('.annonce-salle').remove();
+  }
+  const toutes = liste.filter((n) => n.id > derniereNotif && notifPourMoi(n, etat));
   derniereNotif = Math.max(derniereNotif, max);
+  // Annonce à la salle : grand bandeau à acquitter (pas chez son auteur).
+  const annonces = toutes.filter((n) => n.type === 'annonce');
+  const fenetrePrincipale = document.body.classList.contains('fenetre1') || document.body.classList.contains('fenetre2');
+  if (fenetrePrincipale) for (const n of annonces) if (n.de !== window.samu.operateurId) afficherAnnonce(n, etat);
+  const nouvelles = toutes.filter((n) => n.type !== 'annonce');
+  if (annonces.some((n) => n.de !== window.samu.operateurId) && document.body.classList.contains('fenetre1')) jouerNotif('annonce');
   if (!nouvelles.length) return;
   let zone = document.querySelector('.notifications');
   if (!zone) {
@@ -1168,7 +1191,8 @@ function majNotifications(etat) {
     zone.addEventListener('pointerdown', (e) => {
       const n = e.target.closest('.notif');
       if (!n) return;
-      if (n.dataset.dossier && window.samu.ouvrirDossier) window.samu.ouvrirDossier(n.dataset.dossier);
+      if (n.dataset.rappel) rappelerCollegue(n.dataset.rappel);
+      else if (n.dataset.dossier && window.samu.ouvrirDossier) window.samu.ouvrirDossier(n.dataset.dossier);
       n.remove();
     });
   }
@@ -1179,12 +1203,49 @@ function majNotifications(etat) {
     el.innerHTML = `<b>${formatHeure(n.a, true)} — ${echapper(TITRES_NOTIF[n.type] || 'INFO')}</b><br>${echapper(n.texte)}`;
     el.title = n.dossierId ? 'Cliquer pour ouvrir le dossier' : '';
     zone.prepend(el);
+    // Demande de rappel : reste affichée jusqu'au clic (qui rappelle le collègue).
+    if (n.type === 'rappel' && n.de) {
+      el.dataset.rappel = n.de;
+      el.title = window.INTERPHONE ? 'Cliquer pour rappeler à l\'interphone' : 'Rappel à faire depuis le module de régulation';
+      el.innerHTML += '<br><u>Rappeler</u>';
+      continue;
+    }
     setTimeout(() => el.classList.add('sortie'), 8000);
     setTimeout(() => el.remove(), 8600);
   }
   while (zone.children.length > 5) zone.lastChild.remove();
   // Le son n'est joué que par la fenêtre principale (pas en double).
   if (document.body.classList.contains('fenetre1')) jouerNotif(nouvelles[nouvelles.length - 1].type);
+}
+
+/** Rappelle un collègue à l'interphone (fenêtre principale seulement). */
+function rappelerCollegue(id) {
+  if (window.INTERPHONE) window.INTERPHONE.appeler(id);
+}
+
+/** Annonce à toute la salle : bandeau au centre, à acquitter par « Lu ». */
+function afficherAnnonce(n, etat) {
+  let zone = document.querySelector('.annonces-salle');
+  if (!zone) {
+    zone = document.createElement('div');
+    zone.className = 'annonces-salle';
+    document.body.appendChild(zone);
+    zone.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-annonce-lue]');
+      if (!b) return;
+      window.samu.dispatch({ type: 'ANNONCE_LUE', notifId: Number(b.dataset.annonceLue) });
+      b.closest('.annonce-salle').remove();
+    });
+  }
+  const auteur = etat.operateurs[n.de];
+  const qui = auteur ? `${auteur.prenom} ${auteur.nom}`.trim() + (auteur.fonction === 'MR' ? ', médecin régulateur' : '') : 'la régulation';
+  const el = document.createElement('div');
+  el.className = 'annonce-salle';
+  el.setAttribute('role', 'alertdialog');
+  el.innerHTML = `<div class="annonce-entete">Annonce à toute la salle, ${formatHeure(n.a, true)}, de ${echapper(qui)}</div>
+    <p class="annonce-texte">${echapper(n.texte)}</p>
+    <button type="button" class="btn btn-vert" data-annonce-lue="${n.id}">Lu</button>`;
+  zone.appendChild(el);
 }
 
 // ---- Session de l'hôte : rythme des appels (menu discret) ----
