@@ -155,30 +155,43 @@ function majDetailSauvegardes(liste) {
 }
 window.samu.listerSauvegardes().then((r) => majDetailSauvegardes(r.liste)).catch(() => {});
 
-// Mise à jour automatique (jeu installé) : téléchargée en arrière-plan, installée en redémarrant.
+// Mise à jour (jeu installé) : dès le lancement, un message par-dessus l'accueil.
+// Rien de nouveau : le message disparaît. Une version plus récente : le joueur
+// choisit de la faire maintenant ou d'être redemandé au prochain lancement.
+let majReportee = false;
 function afficherMaj(m) {
   const bloc = $('maj-accueil');
   if (!m || !bloc) return;
-  const texte = bloc.querySelector('[data-texte-maj]');
-  const bouton = bloc.querySelector('[data-installer-maj]');
   const textes = {
     verification: 'Recherche d\'une mise à jour…',
-    telechargement: `Téléchargement de la version ${m.version || ''}… ${m.pourcent || 0} %`,
-    prete: `Version ${m.version} prête.`,
+    disponible: `La version ${m.version} est disponible. Vous avez la version ${m.actuelle}.`,
+    telechargement: `Téléchargement de la version ${m.version}… ${m.pourcent || 0} %`,
+    prete: `Version ${m.version} téléchargée. Le jeu redémarre pour l'installer…`,
   };
-  bloc.hidden = !textes[m.phase];
-  // Le bandeau prend la place du pied de page (la fenêtre ne défile pas).
-  $('accueil').classList.toggle('avec-maj', !bloc.hidden);
-  texte.textContent = textes[m.phase] || '';
-  bouton.hidden = m.phase !== 'prete';
+  const etaitCache = bloc.hidden;
+  bloc.hidden = majReportee || !textes[m.phase];
+  if (bloc.hidden) return;
+  bloc.querySelector('[data-texte-maj]').textContent = textes[m.phase];
+  const choix = bloc.querySelector('[data-choix-maj]');
+  choix.hidden = m.phase !== 'disponible';
+  const barre = bloc.querySelector('[data-barre-maj]');
+  barre.hidden = !['telechargement', 'prete'].includes(m.phase);
+  barre.firstElementChild.style.width = `${m.phase === 'prete' ? 100 : m.pourcent || 0}%`;
+  if (m.phase === 'disponible' && (etaitCache || choix.dataset.vu !== m.version)) {
+    choix.dataset.vu = m.version;
+    bloc.querySelector('[data-maj-maintenant]').focus();
+  }
 }
 if (window.samu.maj) {
   window.samu.maj.etat().then(afficherMaj).catch(() => {});
   window.samu.maj.onEtat(afficherMaj);
-  $('maj-accueil').querySelector('[data-installer-maj]').addEventListener('click', (e) => {
-    e.currentTarget.disabled = true;
-    $('maj-accueil').querySelector('[data-texte-maj]').textContent = 'Installation… le jeu va redémarrer.';
-    window.samu.maj.installer();
+  $('maj-accueil').querySelector('[data-maj-maintenant]').addEventListener('click', () => {
+    window.samu.maj.telecharger();
+  });
+  $('maj-accueil').querySelector('[data-maj-plus-tard]').addEventListener('click', () => {
+    majReportee = true;
+    $('maj-accueil').hidden = true;
+    $('nouvelle-partie').focus();
   });
 }
 
@@ -212,3 +225,20 @@ $('form').addEventListener('submit', async (e) => {
     $('valider').textContent = reprise ? 'Reprendre la partie' : 'Se connecter';
   }
 });
+
+// La fenêtre s'ajuste à ce qu'elle affiche (accueil, sauvegardes, formulaire
+// selon le mode choisi) : jamais de barre de défilement.
+let ajustement = 0;
+function ajusterFenetre() {
+  cancelAnimationFrame(ajustement);
+  ajustement = requestAnimationFrame(() => {
+    const vue = [$('accueil'), $('form')].find((el) => el && !el.hidden);
+    if (!vue || !window.samu.hauteurContenu) return;
+    const manque = vue.scrollHeight - vue.clientHeight;
+    // Accueil : contenu souple (pied de page en bas) ; on n'agrandit que s'il déborde.
+    if (manque > 0) window.samu.hauteurContenu(window.innerHeight + manque, window.innerHeight);
+  });
+}
+new MutationObserver(ajusterFenetre).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'], characterData: true });
+if (document.fonts) document.fonts.ready.then(ajusterFenetre);
+window.addEventListener('load', ajusterFenetre);

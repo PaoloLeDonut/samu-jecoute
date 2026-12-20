@@ -32,10 +32,22 @@
       <p class="aide-hrp">Une partie reprise est enregistrée dans son emplacement toutes les 2 minutes et en quittant. En cours de partie : menu Fichier, Sauvegarder la partie.</p>
       <button type="button" id="retour-accueil" class="bouton-hrp lien">Retour à l'accueil</button>
     </section>
-    <div id="maj-accueil" class="maj-accueil" hidden><span data-texte-maj></span>
-      <button type="button" class="bouton-hrp petit" data-installer-maj hidden>Redémarrer et installer</button></div>
     <footer class="pied-accueil"><span id="version-accueil"></span><span>Licence PolyForm Noncommercial 1.0.0</span></footer>
   </main>
+  <!-- Mise à jour : message par-dessus l'accueil, dès le lancement (jeu installé). -->
+  <div id="maj-accueil" class="modale-hrp maj-lancement" role="dialog" aria-modal="true" aria-labelledby="titre-maj" hidden>
+    <div class="carte-hrp">
+      <div class="entete-hrp"><h2 id="titre-maj">Mise à jour</h2></div>
+      <div class="corps-hrp">
+        <p class="texte-maj" data-texte-maj></p>
+        <div class="vumetre barre-maj" data-barre-maj hidden><span></span></div>
+        <div class="boutons-hrp" data-choix-maj hidden>
+          <button type="button" class="bouton-hrp principal" data-maj-maintenant>Mettre à jour maintenant</button>
+          <button type="button" class="bouton-hrp" data-maj-plus-tard>Demander au prochain lancement</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <form id="form" class="panneau cadre-connexion" autocomplete="off" hidden>
     <div class="logo-connexion">PARS 15<small>Paolo's Advanced Regulation Solution — CRRA 34</small></div>
     <div id="bandeau-reprise" class="bandeau-reprise" hidden></div>

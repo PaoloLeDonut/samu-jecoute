@@ -372,6 +372,22 @@ app.whenReady().then(() => {
   ipcMain.on('interphone:signal', (_e, a, donnees) => session && session.signal(a, donnees));
   ipcMain.on('fenetre:dossier', (_e, dossierId) => ouvrirDossier(dossierId));
   ipcMain.on('fenetre:module', (e, panneaux, titre) => ouvrirModule(BrowserWindow.fromWebContents(e.sender), panneaux, titre));
+  // Accueil et connexion : la fenêtre prend la hauteur de son contenu (pas de
+  // barre de défilement), dans la limite de l'écran.
+  // `hauteur` et `visible` sont en pixels de la page (le zoom peut les éloigner
+  // de ceux de la fenêtre) : on garde la proportion.
+  ipcMain.on('fenetre:hauteurContenu', (e, hauteur, visible) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || win.isDestroyed() || !Number.isFinite(hauteur) || !(visible > 0)) return;
+    const zone = screen.getDisplayMatching(win.getBounds()).workArea;
+    const [largeur, actuelle] = win.getContentSize();
+    const cadre = win.getSize()[1] - actuelle;
+    const cible = Math.max(600, Math.min(Math.ceil((hauteur * actuelle) / visible), zone.height - cadre));
+    if (Math.abs(cible - actuelle) < 2) return;
+    win.setContentSize(largeur, cible);
+    const b = win.getBounds();
+    if (b.y + b.height > zone.y + zone.height) win.setPosition(b.x, Math.max(zone.y, zone.y + zone.height - b.height));
+  });
   ipcMain.on('fenetre:outil', (e, outil) => ouvrirOutil(BrowserWindow.fromWebContents(e.sender), outil));
   ipcMain.on('fenetre:fiche', (e, dossierId, vid, vue) => ouvrirFiche(BrowserWindow.fromWebContents(e.sender), dossierId, vid, vue));
   ipcMain.handle('sauvegarde:liste', () => ({ liste: sauvegardes.lister(dossierSauvegardes()), emplacement: emplacementCourant }));
@@ -428,12 +444,15 @@ app.whenReady().then(() => {
   ipcMain.handle('maj:etat', () => miseAJour.etat());
   ipcMain.handle('maj:verifier', () => miseAJour.verifier());
   ipcMain.handle('maj:installer', () => miseAJour.installer());
+  ipcMain.handle('maj:telecharger', () => miseAJour.telecharger());
   miseAJour.demarrer((etat) => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('maj:etat', etat);
   });
 
-  fenetreConnexion = creerFenetre('connexion.html', 'SAMU J\'écoute', { width: 520, height: 640 }, {
-    minWidth: 520, minHeight: 600, resizable: false,
+  // Taille du contenu (sans la barre de titre de Windows) ; la page demande
+  // ensuite la hauteur exacte qu'il lui faut (fenetre:hauteurContenu).
+  fenetreConnexion = creerFenetre('connexion.html', 'SAMU J\'écoute', { width: 520, height: 660 }, {
+    minWidth: 520, minHeight: 600, resizable: false, useContentSize: true,
   });
   fenetreConnexion.on('closed', () => {
     fenetreConnexion = null;

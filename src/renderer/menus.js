@@ -619,10 +619,10 @@ function MENUS() {
       { label: 'Aide appel', raccourci: rac('aide_appel'), disabled: !appelEnCours(), action: ouvrirAideAppel },
       { label: 'Guide', sous: GUIDE.map(([id, t]) => ({ label: t, action: () => ouvrirGuide(id) })) },
       'sep',
-      majConnue && majConnue.phase === 'prete'
-        ? { label: `Installer la version ${majConnue.version} (redémarre le jeu)…`, action: installerMaj }
-        : { label: majConnue && majConnue.phase === 'telechargement' ? `Mise à jour : téléchargement ${majConnue.pourcent || 0} %` : 'Rechercher une mise à jour',
-          disabled: !window.samu.maj || (majConnue && ['verification', 'telechargement'].includes(majConnue.phase)), action: rechercherMaj },
+      majConnue && majConnue.phase === 'disponible'
+        ? { label: `Mettre à jour vers la version ${majConnue.version} (redémarre le jeu)…`, action: installerMaj }
+        : { label: majConnue && ['telechargement', 'prete'].includes(majConnue.phase) ? `Mise à jour : téléchargement ${majConnue.pourcent || 0} %` : 'Rechercher une mise à jour',
+          disabled: !window.samu.maj || (majConnue && ['verification', 'telechargement', 'prete'].includes(majConnue.phase)), action: rechercherMaj },
       { label: 'À propos de PARS 15…', action: aPropos },
     ]],
   ];
@@ -638,14 +638,19 @@ function rechercherMaj() {
   window.samu.maj.verifier().then(suivreMaj).catch(() => {});
 }
 function installerMaj() {
-  if (window.confirm(`Installer la version ${majConnue.version} maintenant ? Le jeu va redémarrer${estHote() ? ' (la partie est sauvegardée si elle a un emplacement)' : ''}.`)) window.samu.maj.installer();
+  if (!window.confirm(`Télécharger et installer la version ${majConnue.version} maintenant ? Le jeu redémarrera à la fin du téléchargement${estHote() ? ' (la partie est sauvegardée si elle a un emplacement)' : ''}.`)) return;
+  messageMenu(`Téléchargement de la version ${majConnue.version}…`);
+  window.samu.maj.telecharger();
 }
 function suivreMaj(m) {
   const avant = majConnue;
   majConnue = m;
   if (!m) return;
   if (m.phase === 'prete' && (!avant || avant.phase !== 'prete')) {
-    messageMenu(`Mise à jour ${m.version} prête : elle s'installera à la fermeture du jeu (ou menu ? → Installer).`);
+    messageMenu(`Version ${m.version} téléchargée : le jeu redémarre pour l'installer.`);
+  } else if (majDemandee && m.phase === 'disponible') {
+    majDemandee = false;
+    messageMenu(`La version ${m.version} est disponible : menu ?, Mettre à jour.`);
   } else if (majDemandee && m.phase === 'a-jour') {
     majDemandee = false;
     messageMenu(`Le jeu est à jour (version ${m.actuelle}).`);

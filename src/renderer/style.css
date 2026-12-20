@@ -1451,15 +1451,12 @@ body.hrp > .barre-titre { display: none; }
   margin: auto -28px 0; display: flex; justify-content: space-between; gap: 12px; padding: 8px 28px 10px;
   font: 400 14px var(--hrp-texte); font-variant-numeric: tabular-nums; color: var(--hrp-discret);
 }
-.maj-accueil {
-  display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 8px 10px 8px 12px;
-  background: var(--hrp-feuille); border-left: 4px solid var(--hrp-marine); font-size: 15px;
-}
-.maj-accueil[hidden] { display: none; }
-.maj-accueil span { flex: 1; }
-.accueil-hrp.avec-maj .pied-accueil { display: none; }
-.accueil-hrp.avec-maj .maj-accueil { margin: auto 0 16px; }
-.accueil-hrp.avec-maj .figure-carte { margin-top: 10px; }
+/* Message de mise à jour, par-dessus l'accueil au lancement */
+.maj-lancement .carte-hrp { width: 440px; }
+.texte-maj { margin: 4px 0 12px; }
+.barre-maj { height: 10px; margin-bottom: 8px; }
+.maj-lancement .boutons-hrp { gap: 8px; }
+.maj-lancement [hidden] { display: none; }
 
 /* Liste des sauvegardes (remplace la carte et les deux actions) */
 .sauvegardes-hrp { display: flex; flex-direction: column; margin-top: 22px; }
