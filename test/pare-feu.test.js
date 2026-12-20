@@ -16,3 +16,15 @@ test('pare-feu : sans objet hors Windows', async () => {
   assert.deepStrictEqual(await pareFeu.etat(), { disponible: false });
   assert.strictEqual((await pareFeu.autoriser()).ok, false);
 });
+
+test('pare-feu : les règles sont modifiées dans le magasin persistant (l\'ActiveStore est en lecture seule)', () => {
+  const { scriptAdmin, filtreRegles } = pareFeu._script;
+  const p = { chemin: "C:\\Jeu\\SAMU J'écoute.exe", nom: "SAMU J'écoute.exe" };
+  assert.match(filtreRegles(p), /-PolicyStore ActiveStore/);
+  const admin = scriptAdmin(p, 'C:\\Temp\\journal.txt');
+  assert.match(admin, /-PolicyStore PersistentStore/);
+  assert.doesNotMatch(admin, /ActiveStore/);
+  assert.match(admin, /Remove-NetFirewallRule\n/);
+  assert.match(admin, /Out-File -FilePath 'C:\\Temp\\journal\.txt'/);
+  assert.match(admin, /\$ErrorActionPreference = 'Stop'/);
+});
