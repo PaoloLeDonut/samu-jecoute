@@ -1,7 +1,7 @@
 {
   "name": "samu-centre15",
   "productName": "SAMU J'écoute",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "SAMU J'écoute — simulateur de régulation médicale (SAMU Centre 15)",
   "main": "src/main/main.js",
