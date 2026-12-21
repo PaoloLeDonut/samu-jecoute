@@ -62,21 +62,6 @@ secondes plus tard, la **géolocalisation AML** envoyée par le téléphone, pr�
 toujours auprès du patient. Sans AML (vieux téléphone, pas de données), il ne
 reste que le réseau et l'adresse de l'abonné.
 
-Sur le terrain, tout ne se passe pas comme prévu. L'équipe peut trouver un
-**accès bloqué** (chien dangereux, portail fermé, digicode) ou **personne sur
-place** : recontacter l'appelant débloque souvent la situation. Elle peut
-manquer de bras pour **relever ou brancarder** le patient et demander des
-personnels en plus (ASSU 2, VSAV 3, VLSM 1, SMUR 3, ou un VTU des pompiers
-via « Prévenir SP ») : le transport attend le renfort. Un VSAV qui ne trouve
-rien de grave demande si le **SMUR en route** est toujours nécessaire. Un
-appelant peut **rappeler pour annuler** parce que « ça va mieux », et rappeler
-plus tard si le patient retombe. Plus rarement, un **soignant de passage**
-prend le téléphone et donne un bilan, pas toujours juste.
-
-Deux nouvelles lignes partenaires : une **ambulance en transport programmé**
-dont le patient s'aggrave, et l'**unité sanitaire d'une prison** (contrôle
-d'accès à l'arrivée des secours, escorte par les forces de l'ordre).
-
 Dans l'interrogatoire, la catégorie **Crise suicidaire** sert à parler à une
 personne qui veut mourir et ne dit pas où elle est. Écouter, l'appeler par son
 prénom, poser la question franchement, parler de ceux qui comptent : le lien se
