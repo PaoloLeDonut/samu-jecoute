@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { GameEngine } = require('../src/shared/engine');
+const { distanceKm: geoDistance } = require('../src/shared/geo');
+const sc = require('../src/shared/scenarios');
 
 // Moteur avec horloge et minuteries manuelles, pour des tests déterministes.
 // Par défaut, tous les VSAV sont disponibles et les moyens ne tournent pas,
@@ -255,7 +257,6 @@ test('chaque scénario répond à toutes les questions, ses variantes sont valid
 });
 
 test('les variantes donnent des réponses différentes', () => {
-  const sc = require('../src/shared/scenarios');
   // la réponse dépend de l'état du patient
   assert.notStrictEqual(
     sc.reponse('detresse-respiratoire', 'fausse-route', 'respire', 'etouffe'),
@@ -688,7 +689,6 @@ test('déconnexion : l\'appel en cours retourne en file', () => {
 
 test('toutes les variantes se jouent : questions, consignes, bilans', () => {
   const { QUESTIONS, CONSIGNES } = require('../src/shared/catalog');
-  const sc = require('../src/shared/scenarios');
   for (const s of sc.SCENARIOS) {
     for (const v of s.variantes) {
       const etats = v.clinique ? Object.keys(v.clinique.etats) : [null];
@@ -703,7 +703,6 @@ test('toutes les variantes se jouent : questions, consignes, bilans', () => {
 
 test('bilans : secouriste court, médical détaillé sans demande de SMUR, infirmier peut en demander', () => {
   const { composerBilan, niveauBilan } = require('../src/shared/scenarios/bilans');
-  const sc = require('../src/shared/scenarios');
   assert.deepStrictEqual(['VSAV', 'ASSU', 'VLSM', 'VLM', 'AR'].map(niveauBilan),
     ['secouriste', 'secouriste', 'infirmier', 'medical', 'medical']);
   for (const s of sc.SCENARIOS) {
@@ -784,7 +783,6 @@ test('postes : ARM-01, ARM-02, MR-01 dans l\'ordre de connexion', () => {
 });
 
 test('réorienter un patient grave vers les urgences par ses moyens : l\'appelant proteste', () => {
-  const sc = require('../src/shared/scenarios');
   assert.match(sc.reponseConsigne('douleur-thoracique', 'infarctus', null, 'urgences_moyens'), /Envoy|personne|vous/);
   assert.strictEqual(sc.effetConsigne('douleur-thoracique', 'parietale', null, 'mmg').texte, null);
   assert.doesNotMatch(sc.reponseConsigne('douleur-thoracique', 'parietale', null, 'mmg'), /Envoy/);
@@ -807,7 +805,6 @@ test('situation précise : questions propres à l\'appel, avec leur réponse', (
   assert.match(appel.dialogue.at(-1).texte, /gorgée/);
   assert.ok(appel.questionsPosees.includes('p:quantite_avalee'));
   // Un appel sans situation précise n'en propose pas.
-  const sc = require('../src/shared/scenarios');
   assert.deepStrictEqual(sc.precisions('palpitations', 'fa'), []);
 });
 
@@ -894,7 +891,6 @@ test('session : seul l\'hôte règle le rythme des appels et la pause', () => {
 });
 
 test('transfert secondaire : l\'appel part d\'un établissement de santé', () => {
-  const sc = require('../src/shared/scenarios');
   const { engine } = creer({ premierAppelMs: 1e12 });
   const lieu = engine.lieuScenario(sc.trouverScenario('transfert-cardio'));
   const { HOPITAUX } = require('../src/shared/hopitaux');
@@ -914,7 +910,6 @@ test('humeur de l\'appelant : ton paniqué ou agacé, sans changer la réponse',
 
 // ---- v0.8 : saturation, nuit, conseil médical, NOVI, lignes partenaires, appelants ----
 
-const sc = require('../src/shared/scenarios');
 /** Premier scénario / variante qui vérifie `pred`. */
 function trouverTirage(pred) {
   for (const scenario of sc.SCENARIOS) {
@@ -1565,7 +1560,7 @@ test('réalisme : ligne qui grésille, bruit de fond, interlocuteur qui change, 
   appel.coupeApresMs = 1;
   avancer(2000);
   assert.strictEqual(appel.statut, 'termine');
-  assert.notStrictEqual(dossier.statut, 'termine');
+  assert.notStrictEqual(dossier.statut, 'termine', 'dossier réouvert');
   avancer(40000);
   const rappel = engine.getState().appels.find((a) => a.dossierId === dossier.id && a.type === 'rappel');
   assert.ok(rappel, 'rappel après la coupure');
@@ -1633,6 +1628,191 @@ test('radio : porte fermée, l\'équipe attend les sapeurs-pompiers pour entrer'
   avancer(200000);
   assert.ok(engine.state.radio.some((r) => /porte ouverte par les sapeurs-pompiers/.test(r.texte)));
   assert.ok(dossier.bilans.length > 0);
+});
+
+test('relevage : l\'équipe demande des personnels en plus, le transport attend le renfort', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const varianteMalaise = sc.trouverVariante(sc.trouverScenario('malaise-domicile'), 'vagal');
+  varianteMalaise.relevage = 3; // 3 personnels de plus
+  try {
+    const { dossier } = decrocher(engine, 'malaise-domicile', 'vagal');
+    localiser(engine, dossier, { ...LUNEL, precision: 'adresse', adresse: '1 rue de la Libération' });
+    const assu = engine.state.vehicules.find((x) => x.type === 'ASSU' && x.statut === 'disponible');
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: assu.id });
+    engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+    avancer(assu.mission.arriveeA - engine.now() + 1000);
+    assert.strictEqual(dossier.relevage.requis, 5, 'ASSU (2) + 3 personnels');
+    assert.ok(engine.state.radio.some((r) => /il nous faut 3 personnels de plus/.test(r.texte)));
+    assert.ok(dossier.demandesPart.some((d) => d.service === 'SP' && /VTU/.test(d.motif)));
+    avancer(200000);
+    assert.strictEqual(assu.statut, 'bilan');
+    engine.dispatch('local', { type: 'ORIENTER', vehiculeId: assu.id, hopitalId: 'CHU_LAP' });
+    assert.strictEqual(assu.statut, 'bilan', 'pas de départ sans le renfort');
+    assert.ok(dossier.orientationsEnAttente.V1.relevage);
+    // Un VSAV (3 personnels) : le compte y est.
+    const vsav = engine.state.vehicules.find((x) => x.type === 'VSAV' && x.statut === 'disponible');
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id, dossierId: dossier.id });
+    avancer(vsav.mission.arriveeA - engine.now() + 2000);
+    assert.ok(dossier.relevage.ok);
+    avancer(2000);
+    assert.strictEqual(assu.statut, 'transport', 'patient brancardé, départ');
+    assert.ok(dossier.journal.some((j) => /Patient brancardé : départ vers/.test(j.texte)));
+  } finally {
+    delete varianteMalaise.relevage;
+  }
+});
+
+test('relevage : les pompiers prévenus envoient un VTU (2 personnels)', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'malaise-domicile', 'vagal');
+  dossier.relevage = { requis: 2, a: engine.now(), par: 'X', raison: 'test', ok: false };
+  assert.strictEqual(engine.personnelsSurPlace(dossier), 0);
+  engine.dispatch('local', { type: 'PREVENIR', dossierId: dossier.id, service: 'SP' });
+  avancer(60000);
+  assert.ok(!dossier.relevage.ok, 'le VTU roule encore');
+  avancer(8 * 60000);
+  assert.strictEqual(engine.personnelsSurPlace(dossier), 2);
+  assert.ok(dossier.relevage.ok);
+});
+
+test('accès bloqué : chien, portail, digicode ; le requérant recontacté débloque', () => {
+  for (const motif of ['chien', 'portail', 'digicode']) {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine, 'malaise-domicile', 'vagal');
+    localiser(engine, dossier, { ...LUNEL, precision: 'adresse', adresse: '1 rue de la Libération' });
+    const v = engine.state.vehicules.find((x) => x.type === 'ASSU' && x.statut === 'disponible');
+    engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
+    engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+    avancer(v.mission.arriveeA - engine.now() - 1000);
+    v.mission.accesTire = true;
+    avancer(2000);
+    engine.bloquerAcces(v, dossier, motif);
+    avancer(120000);
+    assert.ok(!dossier.bilans.length, `${motif} : pas de bilan sans accès`);
+    engine.dispatch('local', { type: 'CONTRE_APPEL', dossierId: dossier.id });
+    avancer(10000);
+    const appel = engine.appelActif('local');
+    assert.ok(appel.dialogue.some((l) => l.qui === 'APPELANT' && /chien|portail|code/i.test(l.texte)), motif);
+    engine.dispatch('local', { type: 'RACCROCHER' });
+    avancer(70000);
+    assert.ok(v.mission.porte === null, `${motif} : accès ouvert`);
+    assert.ok(engine.state.radio.some((r) => /le chien est enfermé|le requérant nous a ouvert le portail|on a le code/.test(r.texte)));
+    avancer(200000);
+    assert.ok(dossier.bilans.length > 0, `${motif} : bilan après l'accès`);
+  }
+});
+
+test('patient introuvable : personne sur place, le requérant dit où il est parti', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'chute-rue', 'avc');
+  localiser(engine, dossier);
+  const v = engine.state.vehicules.find((x) => x.type === 'VSAV' && x.statut === 'disponible');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  avancer(v.mission.arriveeA - engine.now() + 1000);
+  v.mission.absent = { a: engine.now(), retrouveA: null };
+  v.mission.flashA = null;
+  v.mission.bilanA = null;
+  avancer(60000);
+  assert.ok(!dossier.bilans.length);
+  engine.dispatch('local', { type: 'CONTRE_APPEL', dossierId: dossier.id });
+  avancer(10000);
+  const appel = engine.appelActif('local');
+  assert.ok(appel.dialogue.some((l) => l.qui === 'APPELANT' && /parti|raccompagné|café/.test(l.texte)));
+  assert.ok(v.mission.absent.retrouveA);
+  engine.dispatch('local', { type: 'RACCROCHER' });
+  avancer(5 * 60000);
+  assert.ok(!v.mission.absent, 'patient retrouvé');
+  assert.ok(dossier.journal.some((j) => /patient retrouvé, prise en charge/.test(j.texte)));
+  avancer(300000);
+  assert.ok(dossier.bilans.length > 0);
+});
+
+test('le VSAV ne voit rien de grave : il demande si le SMUR en route est maintenu', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'malaise-domicile', 'vagal');
+  localiser(engine, dossier, { ...LUNEL, precision: 'adresse', adresse: '1 rue de la Libération' });
+  const vsav = engine.state.vehicules.find((x) => x.type === 'VSAV' && x.statut === 'disponible');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: vsav.id });
+  // Un SMUR loin, qui arrive bien après le VSAV.
+  const smur = engine.state.vehicules.find((x) => x.type === 'VLM' && x.statut === 'disponible');
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: smur.id });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  smur.mission.arriveeA = vsav.mission.arriveeA + 20 * 60000; // SMUR encore loin
+  avancer(vsav.mission.arriveeA - engine.now() + 1000);
+  avancer(120000);
+  assert.ok(dossier.smurInutile, 'le VSAV pose la question');
+  assert.ok(engine.state.radio.some((r) => new RegExp(`Le ${smur.nom} est toujours nécessaire`).test(r.texte)));
+  // Le régulateur fait rentrer le SMUR : le VSAV passe son bilan.
+  engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: smur.id });
+  avancer(200000);
+  assert.ok(dossier.bilans.some((b) => b.type === 'complet' && /VSAV/.test(b.vehicule || b.texte)));
+});
+
+test('l\'appelant rappelle pour annuler ; annulé à tort, il rappelle : il est retombé', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'douleur-thoracique', 'infarctus');
+  localiser(engine, dossier, { ...LUNEL, precision: 'adresse', adresse: '1 rue de la Libération' });
+  const v = engine.state.vehicules.filter((x) => x.type === 'ASSU' && x.statut === 'disponible')
+    .sort((a, b) => geoDistance(b.position, LUNEL) - geoDistance(a.position, LUNEL))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  dossier.annulationTiree = false;
+  engine.prevoirAnnulation(dossier, true);
+  avancer(2000);
+  const rappel = engine.state.appels.find((a) => a.annulation);
+  assert.ok(rappel, 'rappel pour annuler');
+  assert.match(rappel.pitch, /annuler/);
+  engine.dispatch('local', { type: 'APPEL_SUIVANT' });
+  engine.dispatch('local', { type: 'LIBERER_MOYEN', vehiculeId: v.id });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  avancer(2000);
+  assert.ok(dossier.journal.some((j) => /Secours annulés à la demande de l'appelant/.test(j.texte)));
+  assert.strictEqual(dossier.annulation.etape, 'retombe');
+  const retombeDe = () => engine.state.appels.find((a) => a.dossierId === dossier.id && /retombé/.test(a.pitch || ''));
+  for (let i = 0; i < 16 * 60 && !retombeDe(); i++) avancer(1000);
+  const retombe = retombeDe();
+  assert.ok(retombe, 'il rappelle : il est retombé');
+  assert.notStrictEqual(dossier.statut, 'termine', 'dossier réouvert');
+});
+
+test('soignant de passage : prend le téléphone et donne un bilan, parfois trop rassurant', () => {
+  const { engine } = creer({ premierAppelMs: 1e12 });
+  const s = sc.trouverScenario('douleur-thoracique');
+  const r = engine.relaisSoignant(s, sc.trouverVariante(s, 'infarctus'));
+  assert.ok(r && r.soignant);
+  assert.match(r.reprise, /infirmière|docteur/);
+  assert.match(r.reprise, /examiné/);
+  assert.doesNotMatch(r.reprise, /SMUR|Transport/);
+});
+
+test('transport programmé et prison : lignes partenaires', () => {
+  {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { dossier } = decrocher(engine, 'ambulance-transport', 'dialyse-malaise');
+    const assu = engine.moyensDuDossier(dossier.id)[0];
+    assert.strictEqual(assu.type, 'ASSU', 'l\'ambulance est déjà avec le patient');
+    assert.ok(dossier.journal.some((j) => /transport programmé/.test(j.texte)));
+    avancer(20000);
+    const appel = engine.appelActif('local');
+    assert.ok(appel.dialogue.some((l) => /Ambulancier du/.test(l.texte)));
+  }
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { dossier } = decrocher(engine, 'prison-unite-sanitaire', 'ingestion-lames');
+  const s = sc.trouverScenario('prison-unite-sanitaire');
+  const lieu = engine.lieuScenario(s, sc.trouverVariante(s, 'ingestion-lames'));
+  assert.strictEqual(lieu.commune, 'Béziers', 'adresse de la maison d\'arrêt');
+  localiser(engine, dossier, { ...lieu, precision: 'adresse' });
+  const v = engine.state.vehicules.filter((x) => x.type === 'VSAV' && x.statut === 'disponible')
+    .sort((a, b) => geoDistance(a.position, lieu) - geoDistance(b.position, lieu))[0];
+  engine.dispatch('local', { type: 'ENGAGER_MOYEN', vehiculeId: v.id });
+  engine.dispatch('local', { type: 'FERMER_DOSSIER' });
+  avancer(v.mission.arriveeA - engine.now() + 1000);
+  assert.strictEqual(v.mission.porte.motif, 'prison', 'contrôle d\'accès');
+  avancer(8 * 60000);
+  assert.ok(engine.state.radio.some((r) => /contrôle d'accès passé/.test(r.texte)));
+  avancer(5 * 60000);
+  assert.ok((dossier.demandesPart || []).some((d) => d.service === 'FDO'), 'escorte demandée');
 });
 
 test('cas pièges : lancés à la demande, sans débriefing ni score', () => {
@@ -2355,7 +2535,6 @@ test('hélico et Dragon font SMUR + transport, comme une AR', () => {
 
 test('bilans détaillés : bilan vital complet, constantes cohérentes et stables, antécédents rédigés', () => {
   const { composerBilan } = require('../src/shared/scenarios/bilans');
-  const sc = require('../src/shared/scenarios');
   const o = (s, v, niveau, graine = 'D1') => composerBilan({
     texte: sc.bilan(s, v, null, 'complet'), niveau, grave: sc.estGrave(s, v, null), graine,
     motif: sc.trouverVariante(sc.trouverScenario(s), v).attendu.motif, hypothese: 'x', reponse: (q) => sc.reponse(s, v, q, null),
@@ -2703,7 +2882,6 @@ test('dictée : « oui » et « non » sont des réponses à l\'appelant', () =>
 });
 
 test('situation précise : questions de l\'intoxication au monoxyde de carbone', () => {
-  const sc = require('../src/shared/scenarios');
   for (const [s, v] of [['piege-homme', 'fatigue-co'], ['camping-hotel', 'co-camping-car'], ['novi', 'co'], ['voisin-ne-repond-pas', 'co']]) {
     const ids = sc.precisions(s, v).map((p) => p.id);
     for (const id of ['p:co_appareil', 'p:co_plusieurs', 'p:co_dehors', 'p:co_detecteur']) assert.ok(ids.includes(id), `${s}/${v} : ${id}`);
@@ -3079,7 +3257,6 @@ test('crise suicidaire en ligne : le lieu ne vient qu\'avec le lien, le silence 
 });
 
 test('soins sans consentement : questions et réponses propres à chaque situation', () => {
-  const sc = require('../src/shared/scenarios');
   assert.match(sc.reponse('soins-contrainte', 'peril-sans-tiers', 'ssc_tiers'), /n'a personne/);
   assert.match(sc.reponse('soins-contrainte', 'curatelle', 'ssc_protection'), /curatelle renforcée/);
   assert.match(sc.reponse('soins-contrainte', 'epouse-hesite', 'ssc_expliquer'), /Je signerai/);
