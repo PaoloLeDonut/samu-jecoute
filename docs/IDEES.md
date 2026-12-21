@@ -84,6 +84,18 @@ nouvelles idées et noter la réaction.
 | Devenir des patients (nouvelles de l'hôpital) | · | ❌ | |
 | Centre antipoison en conférence | 👍 | ◐ | conférence à trois CAP / SP / PN-GN (v1.1), pas de dialogue guidé |
 | Médecin du SMUR qui demande un lit | · | ❌ | |
+| Feu de forêt l'été : VSAV pris par le feu, soutien sanitaire demandé par le COS, appels des riverains | · | ❌ | proposée le 21/12/2026 |
+| L'appelant rappelle pour annuler (« il va mieux ») : maintenir ou non le moyen | 👍 | ✅ | |
+| Patient introuvable à l'arrivée (parti à pied, rentré chez lui) | 👍 | ✅ | |
+| Le VSAV sur place juge que le SMUR n'est plus utile, il est en route | 👍 | ✅ | |
+| Une ambulance en transport programmé appelle : le patient s'aggrave | 👍 | ✅ | |
+| Coupure de courant : patients sous oxygène ou ventilation à domicile qui appellent | · | ❌ | proposée le 21/12/2026 |
+| Matières dangereuses (camion-citerne, produit chimique) : zone d'exclusion, décontamination avant transport | · | ❌ | proposée le 21/12/2026 |
+| L'infirmier de la VLSM demande l'accord du médecin pour un protocole (antalgie, morphine) | · | ❌ | proposée le 21/12/2026 |
+| Le patient veut une autre clinique que l'hôpital choisi | · | ❌ | proposée le 21/12/2026 |
+| Victime inaccessible : désincarcération, GRIMP ou PGHM avant le soin | · | ❌ | proposée le 21/12/2026 |
+| Appel d'une prison : escorte, extraction, unité sanitaire | 👍 | ✅ | |
+| Renfort pour relevage ou brancardage (patient lourd, étage sans ascenseur) | 👍 | ✅ | Demande d'un ou plusieurs moyens en plus selon le nombre de personnels : ASSU 2, VSAV 3, VLSM 1, VLM 3, « Prévenir SP » 2 (engagement type VTU) |
 
 ## Appelants
 
@@ -110,6 +122,12 @@ nouvelles idées et noter la réaction.
 | Appelant perdu, repères (PK, borne, clocher) | · | ◐ | lieux en pleine nature |
 | Appel d'un train en marche | · | ❌ | |
 | Appels des autorités pendant un afflux (préfecture, journaliste) | · | ❌ | |
+| Mineur blessé, parents injoignables (club de sport, colonie) | · | ❌ | proposée le 21/12/2026 |
+| Chien dangereux ou accès bloqué : l'équipe ne peut pas entrer | 👍 | ✅ | |
+| Qui garde les enfants ou le chien ? Le patient refuse de partir sans solution | · | ❌ | proposée le 21/12/2026 |
+| Adresses homonymes (même rue dans deux communes, commune oubliée) | · | ❌ | proposée le 21/12/2026 |
+| L'appelant veut emmener le patient lui-même en voiture | · | ❌ | proposée le 21/12/2026 |
+| Un soignant de passage prend le téléphone (bilan technique, parfois faux) | 👍 | ✅ | Rarement |
 
 ## Scénarios
 

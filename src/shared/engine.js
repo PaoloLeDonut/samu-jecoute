@@ -97,6 +97,11 @@ const RECHERCHE_CITOYEN_MS = [15000, 35000]; // l'application cherche un citoyen
 const ARRIVEE_CITOYEN_MS = [80000, 220000]; // il court jusqu'à la victime
 const POSE_DAE_CITOYEN_MS = 40000;
 const REPONSE_PARTENAIRE_MS = [15000, 45000]; // CODIS, CIC, CORG accusent réception
+// Personnels de chaque moyen, pour un relevage ou un brancardage difficile.
+// Les sapeurs-pompiers prévenus envoient un VTU (2 personnels).
+const PERSONNELS = { ASSU: 2, VSAV: 3, VLSM: 1, VLM: 3, AR: 3, AR_PED: 3 };
+const PERSONNELS_VTU = 2;
+const VTU_TRAJET_MS = 8 * 60000; // le VTU arrive quelques minutes après la réponse du CODIS
 const RYTHME_APPELS = [0.25, 5]; // bornes du multiplicateur réglé par l'hôte
 // Communes en zone police (les autres relèvent de la gendarmerie).
 const ZONE_POLICE = ['montpellier', 'beziers', 'sete', 'agde', 'lunel', 'frontignan', 'lattes', 'castelnau-le-lez',
@@ -267,6 +272,8 @@ class GameEngine extends EventEmitter {
       if (d.effecteur && this.avancerEffecteur(d)) change = true;
       if (d.suivi && this.suiviConseil(d)) change = true;
       if (d.relance && this.relancer(d)) change = true;
+      if (d.annulation && this.suivreAnnulation(d)) change = true;
+      if (d.relevage && !d.relevage.ok && this.suivreRelevage(d)) change = true;
       if (d.novi && this.avancerNovi(d)) change = true;
       if (d.orientationsEnAttente && this.orientationsDifferees(d)) change = true;
       if (d.reflexeSmur && d.reflexeSmur.statut === 'attendu' && this.surveillerReflexe(d)) change = true;
@@ -1281,6 +1288,36 @@ class GameEngine extends EventEmitter {
       grave: scenarios.estGrave(scenario.id, variante.id, null),
     }, this.random);
     if (victime && appel.relais && !appel.relais.enfant) appel.relais = null;
+    // Rarement, un soignant qui passait par là prend le téléphone.
+    if (!victime && !appel.relais && this.random() < 0.03) appel.relais = this.relaisSoignant(scenario, variante);
+  }
+
+  /**
+   * Une infirmière voisine ou un médecin de passage prend le téléphone et
+   * donne un bilan technique. Parfois trop rassurant quand c'est grave.
+   */
+  relaisSoignant(scenario, variante) {
+    const grave = scenarios.estGrave(scenario.id, variante.id, null);
+    const source = grave ? scenarios.bilan(scenario.id, variante.id, null, 'flash') : scenarios.bilan(scenario.id, variante.id, null, 'complet');
+    const phrases = String(source).split(/(?<=\.)\s+/)
+      .filter((p) => !/transport|orientation|urgences|SMUR|hôpital|laissée? sur place|demande|VSAV|ASSU|équipe|on vous/i.test(p));
+    const bilan = phrases.slice(0, 2).join(' ').trim();
+    if (!bilan || /situation de gravité/i.test(bilan)) return null;
+    const infirmiere = this.random() < 0.6;
+    const faux = grave && this.random() < 0.5;
+    const nom = infirmiere ? 'Une infirmière (voisine)' : 'Un médecin (de passage)';
+    return {
+      apresQuestions: 2 + Math.floor(this.random() * 2),
+      nom,
+      soignant: true,
+      annonce: infirmiere
+        ? 'Attendez, il y a une voisine qui est infirmière, elle arrive… je vous la passe.'
+        : 'Attendez, un monsieur s\'arrête, il dit qu\'il est médecin… je vous le passe.',
+      reprise: `${infirmiere ? 'Bonjour, je suis infirmière, j\'habite à côté.' : 'Bonjour, docteur Lambert, je passais par là.'} Je l'ai ${scenarios.sexeVictime(scenario, variante) === 'F' ? 'examinée' : 'examiné'} rapidement : ${bilan}${faux
+        ? this.choisir([' Franchement, je pense que c\'est un malaise vagal, ça va passer.', ' À mon avis, rien de bien méchant, c\'est le stress.', ' Je pense qu\'il n\'y a pas d\'urgence, il peut aller voir son médecin demain.'])
+        : ''}`,
+      humeur: 'calme',
+    };
   }
 
   /**
@@ -1333,7 +1370,7 @@ class GameEngine extends EventEmitter {
       this.ligne(appel, 'SYSTEME', `Nouvel interlocuteur : ${r.nom}`);
       this.ligne(appel, 'APPELANT', this.texte(appel, r.reprise));
       const dossier = this.trouverDossier(appel.dossierId);
-      if (dossier) this.journal(dossier, `Changement d'interlocuteur : ${r.nom}`);
+      if (dossier) this.journal(dossier, r.soignant ? `Changement d'interlocuteur : ${r.nom}, bilan donné au téléphone` : `Changement d'interlocuteur : ${r.nom}`);
       this.changed();
     }, 4000);
   }
@@ -2350,7 +2387,8 @@ class GameEngine extends EventEmitter {
         ? 'Bonjour, ici le médecin régulateur du SAMU. Je vous rappelle au sujet de votre appel.'
         : 'Bonjour, ici le SAMU. Je vous rappelle au sujet de votre appel.');
       this.changed();
-      this.plusTard(appel, () => this.ligne(appel, 'APPELANT', this.texte(appel,
+      const imprevu = this.contreAppelImprevu(appel, dossier);
+      this.plusTard(appel, () => this.ligne(appel, 'APPELANT', imprevu ? this.texte(appel, imprevu) : this.texte(appel,
         scenarios.reponseContreAppel(appel.scenarioId, appel.varianteId, this.etatPatient(dossier)))));
     }, this.aleas ? 3000 + this.random() * 5000 : 2500);
   }
@@ -2752,6 +2790,7 @@ class GameEngine extends EventEmitter {
     if (BILANTEURS.includes(v.type)) this.suspendreBilansSecouristes(dossier, v);
     if (SMUR_REFLEXE.includes(v.type)) this.noterReflexe(operateurId, dossier, v);
     this.prevoirRelance(dossier);
+    this.prevoirAnnulation(dossier);
     this.changed();
   }
 
@@ -2797,6 +2836,99 @@ class GameEngine extends EventEmitter {
     const v = sc && scenarios.trouverVariante(sc, dossier.varianteId);
     if (!sc || !v || sc.ligne || v.tapote || v.novi) return;
     dossier.relance = { a: this.now() + (forcer ? 0 : (7 + this.random() * 5) * 60000 * this.echelleTrajets) };
+  }
+
+  /**
+   * Parfois, l'appelant rappelle avant l'arrivée des secours : « il va
+   * mieux, vous pouvez annuler ». Au régulateur de maintenir ou non. Si on
+   * annule alors que c'était grave, il rappelle plus tard : il est retombé.
+   */
+  prevoirAnnulation(dossier, forcer = false) {
+    if (dossier.annulationTiree || dossier.novi) return;
+    dossier.annulationTiree = true;
+    if (!forcer && (!this.aleas || dossier.relance)) return;
+    const sc = scenarios.trouverScenario(dossier.scenarioId);
+    const v = sc && scenarios.trouverVariante(sc, dossier.varianteId);
+    if (!sc || !v || sc.ligne || sc.soignant || sc.ecall || sc.origines || v.tapote || v.novi || v.crise) return;
+    if (v.attendu.priorite === 'P0') return;
+    const p = scenarios.profilVictime(sc, v, null);
+    if (p.conscience === 'aucune' || p.decede) return;
+    if (!forcer && this.random() >= 0.06) return;
+    dossier.annulation = { etape: 'prevue', a: this.now() + (forcer ? 0 : (3 + this.random() * 4) * 60000 * this.echelleTrajets) };
+  }
+
+  suivreAnnulation(dossier) {
+    const an = dossier.annulation;
+    const now = this.now();
+    if (now < an.a) return false;
+    const engages = this.moyensDuDossier(dossier.id);
+    const enRoute = [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE];
+    const premier = this.trouverAppel(dossier.appelIds[0]);
+    const sc = scenarios.trouverScenario(dossier.scenarioId);
+    const v = scenarios.trouverVariante(sc, dossier.varianteId);
+    const elle = scenarios.sexeVictime(sc, v) === 'F';
+    const victime = scenarios.appelantEstVictime(sc, v);
+    const rappeler = (pitch, humeur) => {
+      const appel = this.nouvelAppel({
+        telephone: dossier.appelant.rappel || (premier && premier.telephone) || this.numeroAleatoire(),
+        type: TYPE_APPEL.RAPPEL, statut: STATUT_APPEL.ENTRANT, scenarioId: dossier.scenarioId, varianteId: dossier.varianteId,
+      });
+      Object.assign(appel, { dossierId: dossier.id, lieu: dossier.lieuReel || (premier && premier.lieu), trait: dossier.trait || null, humeur, pitch });
+      dossier.appelIds.push(appel.id);
+      return appel;
+    };
+    if (an.etape === 'prevue') {
+      // Seulement si les secours n'y sont pas encore et que personne n'est en ligne.
+      if (dossier.statut !== STATUT_DOSSIER.ACTIF || !engages.length || engages.some((x) => !enRoute.includes(x.statut))
+        || this.state.appels.some((a) => a.dossierId === dossier.id && a.statut !== STATUT_APPEL.TERMINE)) {
+        dossier.annulation = null;
+        return false;
+      }
+      const pitch = victime
+        ? this.choisir(['Allô, c\'est moi qui vous ai appelés tout à l\'heure… Finalement ça va mieux, je me sens bien. Vous pouvez annuler, je ne veux pas déranger.',
+          'Oui, bonjour, c\'est encore moi. Ça s\'est calmé, franchement ça va. Vous pouvez annuler l\'ambulance.'])
+        : this.choisir([`Allô, c'est moi qui ai appelé tout à l'heure… ${elle ? 'Elle' : 'Il'} va mieux, ${elle ? 'elle' : 'il'} s'est ${elle ? 'relevée' : 'relevé'}, ${elle ? 'elle' : 'il'} dit que ça va. Vous pouvez annuler, c'est bon.`,
+          `Oui, bonjour, je vous rappelle : finalement ${elle ? 'elle' : 'il'} a l'air d'aller mieux, ${elle ? 'elle' : 'il'} ne veut pas aller à l'hôpital. On peut annuler ?`]);
+      const appel = rappeler(pitch, 'calme');
+      appel.annulation = true;
+      an.etape = 'appel';
+      an.appelA = now;
+      this.journal(dossier, 'L\'appelant rappelle pour annuler les secours (« ça va mieux »)');
+      this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+      return true;
+    }
+    if (an.etape === 'appel') {
+      // Les secours sont arrivés : maintenus.
+      if (engages.some((x) => !enRoute.includes(x.statut))) {
+        dossier.annulation = null;
+        return false;
+      }
+      if (engages.length && dossier.statut !== STATUT_DOSSIER.TERMINE) return false;
+      // Tous les moyens ont été désengagés : annulé.
+      this.journal(dossier, 'Secours annulés à la demande de l\'appelant');
+      if (scenarios.estGrave(dossier.scenarioId, dossier.varianteId, null) || v.attendu.priorite === 'P1') {
+        an.etape = 'retombe';
+        an.a = now + (6 + this.random() * 8) * 60000 * this.echelleTrajets;
+      } else dossier.annulation = null;
+      return true;
+    }
+    // Annulé à tort : il rappelle, ça ne va plus.
+    dossier.annulation = null;
+    if (dossier.statut === STATUT_DOSSIER.TERMINE) this.reouvrirDossier(dossier.id);
+    if (this.moyensDuDossier(dossier.id).length) return false;
+    const cl = scenarios.clinique(dossier.scenarioId, dossier.varianteId);
+    if (cl && cl.etats.pire && dossier.clinique) {
+      Object.assign(dossier.clinique, { etat: 'pire', depuisA: now });
+      dossier.clinique.historique.push({ a: now, etat: 'pire' });
+    }
+    const pitch = victime
+      ? 'Allô… c\'est encore moi… je vous avais dit d\'annuler mais… ça recommence, c\'est pire qu\'avant… envoyez quelqu\'un…'
+      : `C'est encore moi ! Je vous avais dit d'annuler mais ${elle ? 'elle' : 'il'} est ${elle ? 'retombée' : 'retombé'}, ${elle ? 'elle' : 'il'} va pas bien du tout ! Envoyez quelqu'un, vite !`;
+    const appel = rappeler(pitch, 'panique');
+    this.journal(dossier, 'Après l\'annulation, l\'appelant rappelle : aggravation');
+    this.notifier('regulation', `Rappel après annulation : aggravation — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+    this.changed({ type: 'APPEL_ENTRANT', appelId: appel.id });
+    return true;
   }
 
   /** L'appelant rappelle pendant l'attente, énervé ; parfois l'état a changé. */
@@ -3035,6 +3167,21 @@ class GameEngine extends EventEmitter {
         this.changed();
         return;
       }
+      if (dossier.relevage && !dossier.relevage.ok) {
+        // Relevage difficile : le transport part quand le renfort est au complet.
+        const libServ = serv ? ` (${LIBELLES_SERVICES[serv]})` : '';
+        dossier.orientationsEnAttente = dossier.orientationsEnAttente || {};
+        dossier.orientationsEnAttente[vid || 'V1'] = {
+          hopitalId: h.id, hopital: h.court, service: serv, smurTransporte, a: this.now(), par: this.nomOperateur(operateurId), relevage: true,
+        };
+        const manque = dossier.relevage.requis - this.personnelsSurPlace(dossier);
+        this.journal(dossier, `Orientation décidée : ${h.court}${libServ} ; départ quand le renfort pour le brancardage sera sur place`);
+        for (const v of surPlace) this.radio(v, `${v.nom} : bien reçu, ${h.court}${libServ}. On attend le renfort pour descendre le patient (il manque ${manque} personnel${manque > 1 ? 's' : ''}).`, dossier);
+        if (!differee) this.message(operateurId, `Relevage : il manque ${manque} personnel${manque > 1 ? 's' : ''} sur place (ASSU 2, VSAV 3, VLSM 1, VLM 3, VTU des pompiers 2). Le transport partira à leur arrivée.`);
+        this.bilansVictime(dossier, vid).forEach((x) => { x.traite = true; });
+        this.changed();
+        return;
+      }
       if (dossier.orientationsEnAttente) delete dossier.orientationsEnAttente[vid || 'V1'];
       // Vecteur : transport médicalisé (AR, hélico, Dragon) si le SMUR
       // transporte, sinon le VSAV ou l'ASSU (à défaut, le seul moyen capable
@@ -3090,6 +3237,7 @@ class GameEngine extends EventEmitter {
       const v2 = dossier.victimes ? vid : null;
       const surPlace = this.equipe(dossier, v2).filter((v) => [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(v.statut));
       const victime = dossier.victimes ? dossier.victimes.find((x) => x.id === vid) : null;
+      if (o.relevage && dossier.relevage && !dossier.relevage.ok) continue;
       if (o.vecteurId) {
         const vec = this.trouverVehicule(o.vecteurId);
         if (!vec || vec.dossierId !== dossier.id) {
@@ -3111,7 +3259,9 @@ class GameEngine extends EventEmitter {
       }
       if (!surPlace.some((v) => TYPES_MOYENS[v.type].transporte)) continue;
       delete dossier.orientationsEnAttente[vid];
-      this.journal(dossier, `Moyen de transport sur place : départ vers ${o.hopital} (orientation décidée par ${o.par})`);
+      this.journal(dossier, o.relevage
+        ? `Patient brancardé : départ vers ${o.hopital} (orientation décidée par ${o.par})`
+        : `Moyen de transport sur place : départ vers ${o.hopital} (orientation décidée par ${o.par})`);
       // Même décision que si le régulateur la reprenait maintenant (sans repasser par les contrôles).
       this.orienter(this.hoteId || 'ARM-AUTO', {
         dossierId: dossier.id, victimeId: victime ? vid : null, smurTransporte: o.smurTransporte, service: o.service, differee: true,
@@ -3519,7 +3669,9 @@ class GameEngine extends EventEmitter {
     dossier.moyens.push({
       vehiculeId: v.id, nom: v.nom, type: v.type, engageA: now, departA: now, arriveeA: now, surPlaceA: null, hopital: null, libereA: null, parPartenaire: true,
     });
-    this.journal(dossier, `${v.nom} engagé par le CTA-CODIS, déjà sur les lieux`);
+    this.journal(dossier, type === 'ASSU'
+      ? `${v.nom} : ambulance déjà avec le patient (transport programmé)`
+      : `${v.nom} engagé par le CTA-CODIS, déjà sur les lieux`);
     this.arriverSurPlace(v, dossier);
     // Le bilan est l'objet de l'appel : le chef d'agrès le dicte au
     // téléphone (bilan complet, avec sa demande de renfort s'il y a lieu).
@@ -3799,8 +3951,14 @@ class GameEngine extends EventEmitter {
         this.arriverSurPlace(v, dossier);
         return true;
       case STATUT_VEHICULE.SUR_PLACE:
-        // Imprévu : porte fermée, il faut les sapeurs-pompiers pour entrer.
+        // Imprévu : porte fermée, chien, portail, digicode, contrôle d'accès.
         if (m.porte && !m.porte.ouverte) return this.porteFermee(v, dossier);
+        // Imprévu : personne sur place, le patient est parti.
+        if (m.absent) return this.chercherPatient(v, dossier);
+        if (m.smurInutileA && now >= m.smurInutileA) {
+          m.smurInutileA = null;
+          if (this.smurInutile(v, dossier)) return true;
+        }
         if (m.flashA && now >= m.flashA) {
           m.flashA = null;
           // Une seule demande de SMUR par dossier ; une VLSM engagée la fait
@@ -3957,7 +4115,7 @@ class GameEngine extends EventEmitter {
     }
     if (!dossier) return;
     if (!apresPorte) this.radio(v, `${v.nom}, sur les lieux.`, dossier);
-    if (!dossier.novi && this.tirerPorteFermee(v, dossier)) return;
+    if (!dossier.novi && !apresPorte && (this.controleAcces(v, dossier) || this.tirerPorteFermee(v, dossier) || this.tirerAcces(v, dossier) || this.tirerAbsent(v, dossier))) return;
     if (!dossier.secoursA) dossier.secoursA = now;
     this.secoursArrivesPendantRelance(dossier, v);
     this.arriveeCrise(dossier);
@@ -3983,6 +4141,204 @@ class GameEngine extends EventEmitter {
       m.flashA = tirer(BILAN_FLASH_MS);
     }
     m.bilanA = tirer(BILAN_COMPLET_MS);
+    // Le VSAV ou l'ASSU arrive le premier et ne voit rien de grave : le SMUR en route est-il utile ?
+    if (!TYPES_MOYENS[v.type].medicalise && v.type !== 'VLSM' && !besoin && !dossier.smurInutile
+      && this.equipe(dossier, vid).some((x) => TYPES_MOYENS[x.type].medicalise && [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE].includes(x.statut))) {
+      m.smurInutileA = tirer([60000, 110000]);
+    }
+    this.tirerRelevage(v, dossier);
+  }
+
+  // ---- Imprévus sur place -------------------------------------------------------
+
+  /** Personnels sur place pour porter le patient (moyens arrivés, VTU des pompiers). */
+  personnelsSurPlace(dossier) {
+    let n = 0;
+    for (const x of this.moyensDuDossier(dossier.id)) {
+      if ([STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(x.statut) && !(x.mission && (x.mission.porte || x.mission.absent))) n += PERSONNELS[x.type] || 0;
+    }
+    const sp = dossier.prevenus && dossier.prevenus.SP;
+    if (sp && sp.repondu && this.now() >= sp.reponseA + VTU_TRAJET_MS * this.echelleTrajets) n += PERSONNELS_VTU;
+    return n;
+  }
+
+  /**
+   * Relevage ou brancardage difficile (patient lourd, étage sans ascenseur,
+   * patient coincé) : l'équipe demande des personnels en plus. Le transport
+   * ne part qu'une fois le compte atteint (ASSU 2, VSAV 3, VLSM 1, VLM 3,
+   * VTU des pompiers 2).
+   */
+  tirerRelevage(v, dossier) {
+    if (dossier.relevageTire || dossier.novi || moyens.FAMILLES.AERO.includes(v.type)) return false;
+    dossier.relevageTire = true;
+    const s = scenarios.trouverScenario(dossier.scenarioId);
+    const vSc = s && scenarios.trouverVariante(s, dossier.varianteId);
+    if (!s || !vSc || s.ligne) return false;
+    const force = vSc.relevage;
+    if (!force && (!this.aleas || !['domicile', 'appartement'].includes(s.lieuType) || this.random() >= 0.05)) return false;
+    const present = this.personnelsSurPlace(dossier);
+    const manque = (typeof force === 'number' ? force : 2 + Math.floor(this.random() * 3));
+    const raison = typeof force === 'string' ? force : this.choisir([
+      'patient de plus de 150 kilos, on n\'arrivera pas à le descendre',
+      'quatrième étage sans ascenseur, escalier très étroit',
+      'patient coincé au sol entre la baignoire et le mur',
+      'maison de plain-pied mais accès par un jardin en pente, impossible avec le brancard à deux',
+    ]);
+    dossier.relevage = { requis: present + manque, a: this.now(), par: v.nom, raison, ok: false };
+    const texte = `${v.nom} : ${raison}. On est ${present} ; il nous faut ${manque} personnel${manque > 1 ? 's' : ''} de plus pour le brancardage`;
+    this.journal(dossier, `${texte} (relevage)`);
+    this.radio(v, `${texte}. Vous nous envoyez un renfort ?`, dossier, { urgent: true });
+    dossier.demandesPart = dossier.demandesPart || [];
+    if (!(dossier.prevenus && dossier.prevenus.SP)) {
+      dossier.demandesPart.push({
+        id: `DP${dossier.demandesPart.length + 1}`, service: 'SP', a: this.now(), vehicule: v.nom,
+        fdo: this.zonePolice(dossier) ? 'POLICE' : 'GENDARMERIE', motif: `relevage, brancardage : ${manque} personnel${manque > 1 ? 's' : ''} de plus (VTU)`, ignoree: false,
+      });
+    }
+    return true;
+  }
+
+  /** Le renfort est-il au complet ? L'équipe peut alors brancarder le patient. */
+  suivreRelevage(dossier) {
+    const r = dossier.relevage;
+    if (r.ok || dossier.statut === STATUT_DOSSIER.TERMINE) return false;
+    if (this.personnelsSurPlace(dossier) < r.requis) return false;
+    r.ok = true;
+    r.okA = this.now();
+    const v = this.moyensDuDossier(dossier.id).find((x) => x.nom === r.par) || this.moyensDuDossier(dossier.id)[0];
+    this.journal(dossier, `Relevage : renfort au complet après ${this.minutes(this.now() - r.a)}, brancardage du patient`);
+    if (v) this.radio(v, `${v.nom} : le renfort est là, on brancarde le patient.`, dossier);
+    return true;
+  }
+
+  /**
+   * Accès bloqué à l'arrivée : chien menaçant, portail fermé, digicode.
+   * Le requérant recontacté règle le problème ; sinon pompiers (portail),
+   * forces de l'ordre (chien), ou un voisin au bout d'un long moment.
+   */
+  tirerAcces(v, dossier) {
+    if (!this.aleas || v.mission.accesTire || moyens.FAMILLES.AERO.includes(v.type)) return false;
+    v.mission.accesTire = true;
+    const s = scenarios.trouverScenario(dossier.scenarioId);
+    if (!s || s.ligne || !['domicile', 'appartement'].includes(s.lieuType)) return false;
+    if (this.moyensDuDossier(dossier.id).some((x) => x !== v && [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(x.statut))) return false;
+    if (this.random() >= 0.04) return false;
+    const motif = s.lieuType === 'appartement' ? this.choisir(['digicode', 'chien']) : this.choisir(['chien', 'portail']);
+    this.bloquerAcces(v, dossier, motif);
+    return true;
+  }
+
+  /** Prison, centre de rétention : contrôle d'accès au portail avant de voir le patient. */
+  controleAcces(v, dossier) {
+    const s = scenarios.trouverScenario(dossier.scenarioId);
+    if (!s || s.ligne !== 'PRISON' || v.mission.controleFait) return false;
+    v.mission.controleFait = true;
+    const now = this.now();
+    v.mission.porte = { a: now, ouvertureA: now + (this.aleas ? 3 + this.random() * 4 : 5) * 60000, ouverte: false, motif: 'prison', par: 'controle' };
+    this.journal(dossier, `${v.nom} : contrôle d'accès au portail de l'établissement`);
+    this.radio(v, `${v.nom} : on est au portail, contrôle des identités et du matériel, on attend qu'on nous conduise à l'unité sanitaire.`, dossier);
+    return true;
+  }
+
+  bloquerAcces(v, dossier, motif) {
+    v.mission.porte = { a: this.now(), ouvertureA: null, ouverte: false, motif };
+    const textes = {
+      chien: `${v.nom} : un gros chien menaçant dans le jardin, on ne peut pas entrer ! Faites-le attacher par le requérant, ou il nous faut les forces de l'ordre.`,
+      portail: `${v.nom} : portail fermé, personne ne répond à l'interphone. Vous pouvez recontacter le requérant pour qu'il vienne ouvrir ?`,
+      digicode: `${v.nom} : porte de l'immeuble fermée, on n'a pas le code. Vous pouvez rappeler le requérant pour le digicode ?`,
+    };
+    this.journal(dossier, `${v.nom} : accès bloqué (${{ chien: 'chien menaçant', portail: 'portail fermé', digicode: 'digicode inconnu' }[motif]})`);
+    this.radio(v, textes[motif], dossier, { urgent: true });
+  }
+
+  /**
+   * Personne sur place : le patient est parti (à pied, raccompagné, chez
+   * lui). Le requérant recontacté dit où il est ; sinon l'équipe finit par
+   * le trouver, ou le régulateur lève l'intervention.
+   */
+  tirerAbsent(v, dossier) {
+    if (!this.aleas || v.mission.absentTire || moyens.FAMILLES.AERO.includes(v.type)) return false;
+    v.mission.absentTire = true;
+    const s = scenarios.trouverScenario(dossier.scenarioId);
+    const vSc = s && scenarios.trouverVariante(s, dossier.varianteId);
+    if (!s || !vSc || s.ligne || s.ecall || s.soignant || vSc.attendu.priorite === 'P0') return false;
+    if (this.moyensDuDossier(dossier.id).some((x) => x !== v && [STATUT_VEHICULE.SUR_PLACE, STATUT_VEHICULE.BILAN].includes(x.statut))) return false;
+    const profil = scenarios.profilVictime(s, vSc, this.etatPatient(dossier));
+    if (profil.conscience === 'aucune' || profil.decede || this.enArret(dossier)) return false;
+    const dehors = ['rue', 'public', 'route'].includes(s.lieuType);
+    const alcool = /alcool|ivre|bu\b|verres/i.test(scenarios.reponse(s.id, vSc.id, 'alcool', null) || '');
+    if (this.random() >= (dehors ? (alcool ? 0.15 : 0.06) : 0.01)) return false;
+    v.mission.absent = { a: this.now(), retrouveA: null };
+    this.journal(dossier, `${v.nom} : personne sur place, patient introuvable`);
+    this.radio(v, `${v.nom} : on est sur les lieux, il n'y a personne ! Ni le patient ni le requérant. Vous pouvez recontacter l'appelant ?`, dossier, { urgent: true });
+    return true;
+  }
+
+  chercherPatient(v, dossier) {
+    const a = v.mission.absent;
+    const now = this.now();
+    if (!a.retrouveA) {
+      if (now < a.a + 12 * 60000 * this.echelleTrajets) return false;
+      a.retrouveA = now + 30000;
+      this.radio(v, `${v.nom} : on a fait le tour du secteur, on vient de le retrouver assis un peu plus loin. On le prend en charge.`, dossier);
+      if (dossier) this.journal(dossier, `${v.nom} : patient retrouvé sans précisions, après ${this.minutes(now - a.a)} de recherche`);
+      return true;
+    }
+    if (now < a.retrouveA) return false;
+    v.mission.absent = null;
+    if (dossier) {
+      this.journal(dossier, `${v.nom} : patient retrouvé, prise en charge`);
+      if (!dossier.secoursA) dossier.secoursA = now;
+    }
+    this.arriverSurPlace(v, dossier, true);
+    return true;
+  }
+
+  /** Recontacté, le requérant débloque la situation (chien, portail, digicode, patient parti). */
+  contreAppelImprevu(appel, dossier) {
+    for (const v of this.moyensDuDossier(dossier.id)) {
+      const m = v.mission;
+      if (!m || v.statut !== STATUT_VEHICULE.SUR_PLACE) continue;
+      if (m.absent && !m.absent.retrouveA) {
+        const t = this.choisir([
+          'Ah, il est parti à pied, il ne voulait plus attendre ! Vers la place, il a un blouson foncé, il ne doit pas être loin.',
+          'Oui, on l\'a raccompagné chez lui, c\'est deux rues plus loin, au numéro 12. Désolé, on aurait dû vous rappeler !',
+          'Il est allé s\'asseoir au café d\'en face, il avait froid. Je vais faire signe à l\'ambulance !',
+        ]);
+        m.absent.retrouveA = this.now() + (2 + this.random() * 2) * 60000;
+        this.radio(v, `CRRA 34 pour ${v.nom} : précisions du requérant — « ${t} »`, dossier, { sens: 'emis' });
+        this.journal(dossier, `Précisions sur le patient parti transmises à ${v.nom}`);
+        return t;
+      }
+      const p = m.porte;
+      if (p && !p.ouverte && !p.ouvertureA && ['chien', 'portail', 'digicode'].includes(p.motif)) {
+        const t = {
+          chien: 'Oh pardon ! Le chien ! Je l\'enferme dans le garage tout de suite, ils peuvent entrer.',
+          portail: 'Ah, ils sont là ? J\'arrive, je descends leur ouvrir le portail !',
+          digicode: `Le code, c'est ${Math.floor(1000 + this.random() * 9000)} B, et c'est au deuxième. Désolé !`,
+        }[p.motif];
+        p.ouvertureA = this.now() + 60000;
+        p.par = 'appelant';
+        this.radio(v, `CRRA 34 pour ${v.nom} : le requérant s'en occupe — « ${t} »`, dossier, { sens: 'emis' });
+        this.journal(dossier, `Accès débloqué par le requérant (${p.motif})`);
+        return t;
+      }
+    }
+    return null;
+  }
+
+  /** Le VSAV ne voit rien de grave et demande si le SMUR en route est maintenu. */
+  smurInutile(v, dossier) {
+    if (!dossier || dossier.smurInutile) return false;
+    const smur = this.equipe(dossier, this.victimeDe(v)).find((x) => TYPES_MOYENS[x.type].medicalise
+      && [STATUT_VEHICULE.ALERTE, STATUT_VEHICULE.EN_ROUTE].includes(x.statut));
+    if (!smur) return false;
+    dossier.smurInutile = { a: this.now(), par: v.nom, smur: smur.nom };
+    const texte = `${v.nom} : patient conscient, constantes dans les normes, rien d'inquiétant pour nous. Le ${smur.nom} est toujours nécessaire ? On peut s'en passer`;
+    this.journal(dossier, texte);
+    this.radio(v, `${texte}, à vous de voir.`, dossier, { urgent: true });
+    this.notifier('demande', `${v.nom} : le SMUR (${smur.nom}) est-il maintenu ? — dossier ${dossier.numero}`, { dossierId: dossier.id, pour: 'MR' });
+    return true;
   }
 
   /** L'état du patient a-t-il évolué depuis le début (aggravation, arrêt, massage, reprise…) ? */
@@ -4321,9 +4677,10 @@ class GameEngine extends EventEmitter {
     const debut = DELAI_REPONSE_MS + 1500;
     this.schedule(() => {
       if (appel.statut === STATUT_APPEL.TERMINE) return;
-      this.ligne(appel, 'SYSTEME', `Mise en relation avec le chef d'agrès du ${v.nom}`);
-      appel.interlocuteur = `Chef d'agrès ${v.nom}`;
-      this.ligne(appel, 'APPELANT', `Chef d'agrès du ${v.nom}, je vous passe mon bilan, vous êtes prêt ?`);
+      const qui = v.type === 'ASSU' ? 'Ambulancier' : 'Chef d\'agrès';
+      this.ligne(appel, 'SYSTEME', `Mise en relation avec ${v.type === 'ASSU' ? 'l\'ambulancier' : 'le chef d\'agrès'} du ${v.nom}`);
+      appel.interlocuteur = `${qui} ${v.nom}`;
+      this.ligne(appel, 'APPELANT', `${qui} du ${v.nom}, je vous passe mon bilan, vous êtes prêt ?`);
       this.changed();
     }, debut);
     lignes.forEach((texte, i) => {
@@ -4856,9 +5213,15 @@ class GameEngine extends EventEmitter {
           else t = `On est à ${this.minutes(m.arriveeA - now)}${this.communeDossier(dossier) ? `, on arrive sur ${this.communeDossier(dossier)}` : ''}.`;
           break;
         case STATUT_VEHICULE.SUR_PLACE:
-          t = m.porte && !m.porte.ouverte
-            ? 'Toujours devant la porte, personne n\'ouvre. Il nous faut les pompiers pour l\'ouverture !'
-            : 'Sur place, on s\'occupe du patient, on vous passe le bilan dans un instant.';
+          t = m.absent ? 'Toujours personne, on cherche le patient dans le secteur. Le requérant ne peut pas nous dire où il est parti ?'
+            : m.porte && !m.porte.ouverte ? ({
+              chien: 'Toujours bloqués par le chien, on ne peut pas entrer !',
+              portail: 'Toujours devant le portail, personne ne vient ouvrir.',
+              digicode: 'Toujours devant l\'immeuble, on n\'a pas le code.',
+              prison: 'On est au portail de l\'établissement, contrôle d\'accès en cours.',
+            }[m.porte.motif] || 'Toujours devant la porte, personne n\'ouvre. Il nous faut les pompiers pour l\'ouverture !')
+              : dossier && dossier.relevage && !dossier.relevage.ok ? 'On attend le renfort pour brancarder le patient.'
+                : 'Sur place, on s\'occupe du patient, on vous passe le bilan dans un instant.';
           break;
         case STATUT_VEHICULE.BILAN: t = 'Bilan passé, on attend votre décision pour l\'orientation.'; break;
         case STATUT_VEHICULE.TRANSPORT: t = `En route vers ${h ? h.court : 'l\'hôpital'}, on y est dans ${this.minutes(m.arriveeA - now)}.`; break;
@@ -4939,16 +5302,26 @@ class GameEngine extends EventEmitter {
   porteFermee(v, dossier) {
     const p = v.mission.porte;
     const now = this.now();
+    const motif = p.motif || 'porte';
     if (!p.ouvertureA) {
       const sp = (dossier && dossier.prevenus && dossier.prevenus.SP && dossier.prevenus.SP.repondu)
         || (dossier && this.moyensDuDossier(dossier.id).some((x) => familleSP(x.type)));
-      if (sp) p.ouvertureA = now + 60000;
-      else if (now >= p.a + 600000) p.ouvertureA = now;
+      const fdo = dossier && dossier.prevenus && dossier.prevenus.FDO && dossier.prevenus.FDO.repondu;
+      if (sp && ['porte', 'portail'].includes(motif)) { p.ouvertureA = now + 60000; p.par = 'sp'; } else if (fdo && motif === 'chien') {
+        p.ouvertureA = now + 120000; p.par = 'fdo';
+      } else if (now >= p.a + 600000) { p.ouvertureA = now; p.par = 'tard'; }
       return false;
     }
     if (now < p.ouvertureA) return false;
     p.ouverte = true;
-    this.radio(v, `${v.nom} : porte ouverte${now >= p.a + 600000 ? ' (un voisin avait un double)' : ' par les sapeurs-pompiers'}, on accède au patient.`, dossier);
+    const textes = {
+      porte: `porte ouverte${p.par === 'tard' ? ' (un voisin avait un double)' : ' par les sapeurs-pompiers'}`,
+      portail: p.par === 'appelant' ? 'le requérant nous a ouvert le portail' : p.par === 'sp' ? 'portail ouvert par les sapeurs-pompiers' : 'un voisin nous a ouvert le portail',
+      digicode: p.par === 'appelant' ? 'on a le code, on est dans l\'immeuble' : 'un voisin nous a ouvert la porte de l\'immeuble',
+      chien: p.par === 'appelant' ? 'le chien est enfermé' : p.par === 'fdo' ? 'les forces de l\'ordre ont maîtrisé le chien' : 'le propriétaire a fini par rentrer le chien',
+      prison: 'contrôle d\'accès passé, on est à l\'unité sanitaire avec le patient',
+    };
+    this.radio(v, `${v.nom} : ${textes[motif] || textes.porte}, on accède au patient.`, dossier);
     if (dossier) {
       this.journal(dossier, `${v.nom} : accès au patient après ${this.minutes(now - p.a)} devant la porte`);
       if (!dossier.secoursA) dossier.secoursA = now;
