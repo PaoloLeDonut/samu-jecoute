@@ -52,25 +52,6 @@ avec un motif quand le collègue ne répond pas. Le médecin régulateur et l'h�
 peuvent aussi faire une **annonce à toute la salle** : elle s'affiche sur tous
 les postes, avec un accusé de lecture.
 
-La **localisation de l'appelant** arrive d'elle-même, sans rien demander :
-l'opérateur doit la transmettre sans délai (article D98-8 du Code des postes et
-des communications électroniques). D'abord la localisation du réseau, à
-quelques centaines de mètres près, et l'adresse de l'abonné, qui n'est pas
-forcément le lieu de l'appel (rien avec une carte prépayée). Puis, quelques
-secondes plus tard, la **géolocalisation AML** envoyée par le téléphone, précise
-à 5 à 50 m. C'est la position du téléphone de l'appelant, qui n'est pas
-toujours auprès du patient. Sans AML (vieux téléphone, pas de données), il ne
-reste que le réseau et l'adresse de l'abonné.
-
-Dans l'interrogatoire, la catégorie **Crise suicidaire** sert à parler à une
-personne qui veut mourir et ne dit pas où elle est. Écouter, l'appeler par son
-prénom, poser la question franchement, parler de ceux qui comptent : le lien se
-crée, et elle finit par dire où elle est. Un interrogatoire administratif ou un
-long silence l'éloigne, jusqu'à ce qu'elle raccroche. La catégorie **Soins sans
-consentement** aide à préparer une hospitalisation quand la personne refuse les
-soins : un proche peut-il faire la demande, y a-t-il un danger, est-ce sur la
-voie publique, y a-t-il une tutelle.
-
 **Sur un même réseau (maison, salle de formation)**
 1. Sur le PC hôte : lancez le jeu, choisissez **Héberger une partie en
    réseau** (port 8015 par défaut, mot de passe facultatif). L'adresse à
