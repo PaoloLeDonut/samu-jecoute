@@ -3,8 +3,9 @@
 // « Menace de suicide en ligne » : c'est la personne elle-même qui appelle,
 // elle ne dit pas où elle est. Il faut créer le lien (catégorie CRISE
 // SUICIDAIRE, voir ../crise.js) pour qu'elle le dise, la garder en ligne
-// jusqu'aux secours, et, sans géolocalisation AML, demander la réquisition
-// de l'opérateur par la police.
+// jusqu'aux secours. Sans géolocalisation AML, il n'y a que la localisation
+// du réseau (quelques centaines de mètres) et l'adresse de l'abonné, qui
+// n'est pas forcément l'endroit où elle se trouve.
 //
 // « Soins sans consentement » : la personne refuse les soins ; selon qu'un
 // proche peut faire la demande, qu'il y a péril imminent ou trouble à l'ordre
@@ -30,6 +31,7 @@ module.exports = [
     },
     variantes: [
       v('pont', 'Sur un pont, au-dessus du fleuve', 'PSY01', 'P1', {
+        abonne: 'ailleurs', // téléphone au nom de son domicile, pas du pont
         pitch: '… Allô ? Je suis… je suis au bord. En hauteur. Je voulais juste entendre une voix avant de sauter.',
         bilan: 'Homme de 34 ans en crise suicidaire, assis sur le parapet d\'un pont au-dessus de l\'Hérault, gardé en ligne par le CRRA. Police et pompiers sur place, mis en sécurité, pas de blessure, alcoolisation modérée. Transport aux urgences pour évaluation psychiatrique.',
         flash: 'Homme de 34 ans sur le parapet d\'un pont, mis en sécurité par la police. Pas de blessure.',
@@ -55,10 +57,11 @@ module.exports = [
       }),
       v('medicaments-sans-aml', 'A pris des médicaments, chez elle, vieux téléphone', 'PSY01', 'P1', {
         pitch: '… Allô. Je… j\'ai pris des cachets. Je voulais pas mourir toute seule sans rien dire. Me demandez pas où je suis.',
-        bilan: 'Femme de 45 ans, intoxication médicamenteuse volontaire (benzodiazépines et alcool), seule à domicile, refusait de donner son adresse, localisée par réquisition opérateur. Somnolente, Glasgow 13, respire normalement. Transport aux urgences, avis psychiatrique.',
+        bilan: 'Femme de 45 ans, intoxication médicamenteuse volontaire (benzodiazépines et alcool), seule à domicile, refusait de donner son adresse, téléphone sans AML ni adresse d\'abonné, localisée par la localisation réseau et le dialogue. Somnolente, Glasgow 13, respire normalement. Transport aux urgences, avis psychiatrique.',
         flash: 'Femme de 45 ans, intoxication médicamenteuse volontaire, somnolente, Glasgow 13.',
         prevenir: ['FDO'],
         aml: false,
+        abonne: false, // carte prépayée : pas d'adresse d'abonné
         r: {
           sexe: 'Une femme. Je suis une femme.', age: 'Quarante-cinq.', qualite: 'C\'est moi… c\'est pour moi.',
           produit: 'Des cachets pour dormir. Toute la boîte. Et du vin.', quantite_prise: 'Une boîte. Vingt, peut-être.',
@@ -107,10 +110,11 @@ module.exports = [
       }),
       v('voiture-garrigue', 'Dans sa voiture, en pleine garrigue, sans données', 'PSY01', 'P1', {
         pitch: 'Allô… Je suis dans ma voiture. J\'ai tout ce qu\'il faut. Je voulais juste… parler à quelqu\'un une dernière fois.',
-        bilan: 'Femme de 28 ans en crise suicidaire, seule dans sa voiture sur un chemin de garrigue, médicaments et alcool à disposition, ingestion de quelques comprimés de paracétamol. Localisée par réquisition opérateur et recherche de la gendarmerie, consciente. Transport aux urgences, dosage du paracétamol, avis psychiatrique.',
+        bilan: 'Femme de 28 ans en crise suicidaire, seule dans sa voiture sur un chemin de garrigue, médicaments et alcool à disposition, ingestion de quelques comprimés de paracétamol. Localisée par la localisation réseau et la recherche de la gendarmerie, consciente. Transport aux urgences, dosage du paracétamol, avis psychiatrique.',
         flash: 'Femme de 28 ans dans sa voiture, quelques comprimés de paracétamol, consciente.',
         prevenir: ['FDO'],
         aml: false,
+        abonne: 'ailleurs',
         r: {
           sexe: 'Je suis une femme.', age: 'Vingt-huit ans.', qualite: 'C\'est moi, c\'est pour moi.',
           lieu: 'Dans ma voiture. Sur un chemin. Il n\'y a personne.', produit: 'Du Doliprane. J\'en ai pris quelques-uns.',
@@ -132,6 +136,7 @@ module.exports = [
         },
       }),
       v('toit', 'Jeune homme sur un toit d\'immeuble', 'PSY01', 'P1', {
+        abonne: 'ailleurs',
         pitch: 'Allô… Je suis sur le toit. Je voulais juste dire à quelqu\'un que c\'est pas la faute de ma mère.',
         bilan: 'Homme de 19 ans en crise suicidaire sur le toit d\'un immeuble, harcèlement et rupture, gardé en ligne par le CRRA jusqu\'à l\'arrivée de la police et des pompiers, mis en sécurité, pas de blessure. Transport aux urgences pour évaluation psychiatrique, mère prévenue.',
         flash: 'Homme de 19 ans sur un toit, mis en sécurité. Pas de blessure.',

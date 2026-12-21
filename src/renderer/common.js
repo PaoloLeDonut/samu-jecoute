@@ -1,6 +1,9 @@
 // Outils communs aux deux fenêtres : horloge, formatage, abonnement à l'état.
 /* global BroadcastChannel, saisieProgiciel, window, document, HORAIRES, imprimerRecap */
 
+// États de géolocalisation de l'appelant où une position est connue (AML, réseau ; 'bornage' et 'approx' : anciennes sauvegardes).
+const GEOLOC_RECUE = ['precise', 'reseau', 'bornage', 'approx'];
+
 const pad2 = (n) => String(n).padStart(2, '0');
 // Heure de jeu = heure réelle + décalage choisi par l'hôte (début de nuit…).
 let DECALAGE = 0;

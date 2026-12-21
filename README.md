@@ -52,11 +52,15 @@ avec un motif quand le collègue ne répond pas. Le médecin régulateur et l'h�
 peuvent aussi faire une **annonce à toute la salle** : elle s'affiche sur tous
 les postes, avec un accusé de lecture.
 
-La **géolocalisation AML** arrive quelques secondes après le décroché, précise
+La **localisation de l'appelant** arrive d'elle-même, sans rien demander :
+l'opérateur doit la transmettre sans délai (article D98-8 du Code des postes et
+des communications électroniques). D'abord la localisation du réseau, à
+quelques centaines de mètres près, et l'adresse de l'abonné, qui n'est pas
+forcément le lieu de l'appel (rien avec une carte prépayée). Puis, quelques
+secondes plus tard, la **géolocalisation AML** envoyée par le téléphone, précise
 à 5 à 50 m. C'est la position du téléphone de l'appelant, qui n'est pas
-toujours auprès du patient. Sans AML (vieux téléphone, pas de données), on peut
-demander une **réquisition à l'opérateur** par la police : la réponse arrive
-après plusieurs minutes, à quelques centaines de mètres près.
+toujours auprès du patient. Sans AML (vieux téléphone, pas de données), il ne
+reste que le réseau et l'adresse de l'abonné.
 
 Dans l'interrogatoire, la catégorie **Crise suicidaire** sert à parler à une
 personne qui veut mourir et ne dit pas où elle est. Écouter, l'appeler par son

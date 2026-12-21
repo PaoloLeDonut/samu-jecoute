@@ -1698,25 +1698,30 @@ test('plusieurs victimes : un seul VSAV sur place demande un renfort', () => {
   assert.ok(engine.state.radio.some((r) => /2 victimes sur place pour 1 moyen de transport, demande 1 VSAV supplémentaire/.test(r.texte)));
 });
 
-test('géolocalisation AML : position à 5–50 m quelques secondes après le décroché', () => {
+test('localisation (D98-8) : réseau d\'abord, puis AML à 5–50 m, sans rien demander', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const { appel, dossier } = decrocher(engine, 'chute-rue', 'avc');
   const geo = require('../src/shared/geo');
   const g = dossier.geoloc;
-  assert.ok(g && g.etat === 'attente', 'AML pas encore reçue au décroché');
+  assert.ok(g && g.etat === 'attente', 'rien de reçu au décroché');
   engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
   assert.ok(!dossier.localisation, 'rien à utiliser avant la réception');
-  avancer(12000);
-  assert.strictEqual(g.etat, 'precise');
+  avancer(4000);
+  assert.strictEqual(g.etat, 'reseau', 'l\'opérateur transmet sans délai la localisation réseau');
+  assert.ok(g.rayon >= 150 && g.rayon <= 2000);
+  assert.ok(geo.distanceKm(g, appel.lieu) * 1000 <= g.rayon);
+  avancer(8000);
+  assert.strictEqual(g.etat, 'precise', 'puis l\'AML du téléphone');
   assert.ok(g.rayon >= 5 && g.rayon <= 50);
   assert.ok(geo.distanceKm(g, appel.lieu) * 1000 <= g.rayon, 'le lieu est dans le cercle');
   engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
   assert.strictEqual(dossier.localisation.precision, 'adresse');
   assert.match(dossier.localisation.libelle, /Géolocalisation AML ± \d+ m/);
   assert.ok(dossier.circonstances.commune);
+  assert.ok(dossier.journal.some((j) => /Données de l'opérateur reçues : localisation réseau/.test(j.texte || j)));
 });
 
-test('géolocalisation AML : appelant à distance, puis sans AML la réquisition opérateur', () => {
+test('localisation (D98-8) : appelant à distance, adresse d\'abonné, et sans AML le réseau seul', () => {
   const geo = require('../src/shared/geo');
   {
     const { engine, avancer } = creer({ premierAppelMs: 1e12 });
@@ -1724,21 +1729,34 @@ test('géolocalisation AML : appelant à distance, puis sans AML la réquisition
     avancer(12000);
     assert.ok(dossier.geoloc.ailleurs, 'le frère appelle de chez lui');
     assert.ok(geo.distanceKm(dossier.geoloc, appel.lieu) > 3, 'la position est celle du téléphone, pas du patient');
+    const ab = dossier.geoloc.abonne;
+    assert.ok(ab && ab.adresse !== appel.lieu.adresse, 'l\'abonné habite ailleurs');
+  }
+  {
+    // Appel de chez soi : l'adresse d'abonné est celle du lieu, utilisable directement.
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { appel, dossier } = decrocher(engine, 'suicide-en-ligne', 'fusil');
+    avancer(4000);
+    assert.strictEqual(dossier.geoloc.abonne.adresse, appel.lieu.adresse);
+    engine.dispatch('local', { type: 'LOCALISER_ABONNE', dossierId: dossier.id });
+    assert.strictEqual(dossier.localisation.precision, 'adresse');
+    assert.strictEqual(dossier.circonstances.adresse, appel.lieu.adresse);
   }
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const { appel, dossier } = decrocher(engine, 'suicide-en-ligne', 'medicaments-sans-aml');
-  assert.strictEqual(dossier.geoloc.etat, 'absente');
-  engine.dispatch('local', { type: 'DEMANDER_BORNAGE', dossierId: dossier.id });
-  assert.strictEqual(dossier.geoloc.etat, 'requisition');
+  assert.strictEqual(dossier.geoloc.etat, 'attente');
+  avancer(4000);
+  assert.strictEqual(dossier.geoloc.etat, 'reseau');
+  assert.strictEqual(dossier.geoloc.abonne, null, 'carte prépayée : pas d\'adresse d\'abonné');
   avancer(60000);
-  assert.strictEqual(dossier.geoloc.etat, 'requisition', 'l\'opérateur met plusieurs minutes');
-  avancer(5 * 60000);
-  assert.strictEqual(dossier.geoloc.etat, 'bornage');
-  assert.ok(dossier.geoloc.rayon >= 300);
+  assert.strictEqual(dossier.geoloc.etat, 'reseau', 'pas d\'AML : le réseau seul');
+  assert.ok(dossier.geoloc.rayon >= 150);
   assert.ok(geo.distanceKm(dossier.geoloc, appel.lieu) * 1000 <= dossier.geoloc.rayon);
   engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
   assert.strictEqual(dossier.localisation.precision, 'commune');
-  assert.match(dossier.localisation.libelle, /Bornage opérateur/);
+  assert.match(dossier.localisation.libelle, /Localisation réseau ± \d+ m/);
+  engine.dispatch('local', { type: 'LOCALISER_ABONNE', dossierId: dossier.id });
+  assert.match(dossier.localisation.libelle, /Localisation réseau/, 'rien à localiser sans abonné');
 });
 
 test('médecin de garde : refuse, ou ne passe que dans 2 h (délai accepté), rappel si ça s\'aggrave', () => {

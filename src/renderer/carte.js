@@ -1,6 +1,6 @@
 // Carte de l'Hérault (fond IGN Plan, Géoplateforme) avec les hôpitaux, les
 // moyens et les lieux d'intervention. Utilise Leaflet (vendor/leaflet).
-/* global libelleStatutVehicule, L, ITINERAIRE, REF, echapper, formatHeure, positionVehicule, familleMoyen, LIBELLES_STATUT_VEHICULE */
+/* global GEOLOC_RECUE, libelleStatutVehicule, L, ITINERAIRE, REF, echapper, formatHeure, positionVehicule, familleMoyen, LIBELLES_STATUT_VEHICULE */
 
 const URL_TUILES_IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
   + '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png'
@@ -131,7 +131,7 @@ function creerCarte(el, { onVehicule = null, onDossier = null, disponibles = tru
     // cours, ou tous les dossiers ouverts sur la carte de suivi).
     for (const d of etat.dossiers) {
       const g = d.geoloc;
-      if (!g || !Number.isFinite(g.lat) || !['precise', 'bornage', 'approx'].includes(g.etat) || d.statut === 'termine' || (dossier && d.id !== dossier.id)) continue;
+      if (!g || !Number.isFinite(g.lat) || !GEOLOC_RECUE.includes(g.etat) || d.statut === 'termine' || (dossier && d.id !== dossier.id)) continue;
       const precise = g.etat === 'precise';
       L.circle([g.lat, g.lon], {
         radius: g.rayon, interactive: false,

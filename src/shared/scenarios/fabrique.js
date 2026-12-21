@@ -245,6 +245,9 @@ function variante(id, titre, code, priorite, o = {}) {
     ...(o.reflexe !== undefined ? { reflexe: o.reflexe } : {}),
     // Pas de géolocalisation AML (vieux téléphone, pas de données) : false.
     ...(o.aml === false ? { aml: false } : {}),
+    // Adresse de l'abonné fournie par l'opérateur : false (carte prépayée),
+    // 'ailleurs' (l'appelant n'est pas chez lui) ou 'lieu' (il appelle de chez lui).
+    ...(o.abonne !== undefined ? { abonne: o.abonne } : {}),
     // Crise suicidaire en ligne : l'appelant est la personne en crise (voir crise.js).
     ...(o.crise ? { crise: o.crise } : {}),
     reponses: o.r || {},
