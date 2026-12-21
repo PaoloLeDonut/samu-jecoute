@@ -103,6 +103,8 @@ document.addEventListener('keydown', (e) => {
 ui.infoLieu.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-geoloc]');
   if (b) envoyer({ type: 'LOCALISER_GEOLOC', dossierId: b.dataset.geoloc });
+  const r = e.target.closest('[data-bornage]');
+  if (r) envoyer({ type: 'DEMANDER_BORNAGE', dossierId: r.dataset.bornage });
   const f = e.target.closest('[data-fiche-etab]');
   if (f) basculerFicheEtablissement(f.dataset.ficheEtab);
 });
@@ -257,7 +259,7 @@ function renduCarte(dossier) {
   carte.maj(etat, { dossier });
   const loc = dossier && dossier.localisation;
   // Pas encore localisé : on centre sur la géolocalisation de l'appelant.
-  const g = dossier && !loc && dossier.geoloc;
+  const g = dossier && !loc && dossier.geoloc && Number.isFinite(dossier.geoloc.lat) && ['precise', 'bornage', 'approx'].includes(dossier.geoloc.etat) && dossier.geoloc;
   const cible = loc || g;
   const cle = cible ? `${dossier.id}|${cible.lat}|${cible.lon}` : null;
   if (cle && cle !== lieuCentre) {
@@ -347,13 +349,16 @@ function historiqueNumero(appel, dossier) {
 }
 
 /** Dossiers auxquels rattacher l'appel en cours : les plus proches, puis les plus récents. */
+/** Position de géolocalisation déjà reçue (AML ou bornage), sinon null. */
+const geolocRecue = (d) => (d.geoloc && Number.isFinite(d.geoloc.lat) && ['precise', 'bornage', 'approx'].includes(d.geoloc.etat) ? d.geoloc : null);
+
 function candidatsRattachement(dossier) {
-  const ref = dossier.localisation || dossier.geoloc;
+  const ref = dossier.localisation || geolocRecue(dossier);
   const now = Date.now();
   return etat.dossiers
     .filter((d) => d.id !== dossier.id && (d.statut !== 'termine' || now - (d.termineA || 0) < 3600e3))
     .map((d) => {
-      const lieu = d.localisation || d.geoloc;
+      const lieu = d.localisation || geolocRecue(d);
       return { d, km: ref && lieu ? distanceKm(ref, lieu) : null };
     })
     .sort((x, y) => (x.km ?? 999) - (y.km ?? 999) || (y.d.creeA || 0) - (x.d.creeA || 0))
@@ -477,9 +482,14 @@ function renduMoyens(dossier) {
   // Géolocalisation de l'appelant : utilisable pour localiser le dossier.
   const g = dossier && dossier.geoloc;
   const dejaGeoloc = lieu && g && lieu.lat === g.lat && lieu.lon === g.lon;
-  const boutonGeoloc = g && !dejaGeoloc
-    ? ` <button type="button" class="btn btn-petit btn-geoloc ${g.etat}" data-geoloc="${dossier.id}" title="Localiser l'intervention sur la position du téléphone de l'appelant">📍 ${g.etat === 'precise' ? `Géoloc. précise ± ${g.rayon} m` : `Géoloc. approx. ± ${g.rayon} m (affinage en cours…)`} — Utiliser</button>`
-    : g && g.etat === 'approx' ? ' <span class="geoloc-attente">📍 affinage de la géolocalisation en cours…</span>' : '';
+  const utilisable = g && ['precise', 'bornage', 'approx'].includes(g.etat);
+  const libelleGeoloc = g && (g.etat === 'precise' ? `AML ± ${g.rayon} m (${g.source || 'GPS'})${g.ailleurs ? ', téléphone de l\'appelant' : ''}`
+    : g.etat === 'bornage' ? `Bornage opérateur ± ${g.rayon} m` : `Géoloc. approx. ± ${g.rayon} m`);
+  const boutonGeoloc = utilisable && !dejaGeoloc
+    ? ` <button type="button" class="btn btn-petit btn-geoloc ${g.etat}" data-geoloc="${dossier.id}" title="Localiser l'intervention sur la position du téléphone de l'appelant">📍 ${libelleGeoloc} — Utiliser</button>`
+    : g && g.etat === 'attente' ? ' <span class="geoloc-attente">📍 géolocalisation AML en attente…</span>'
+      : g && g.etat === 'absente' ? ` <span class="geoloc-attente">📍 pas d'AML pour ce numéro</span> <button type="button" class="btn btn-petit" data-bornage="${dossier.id}" title="Demander aux forces de l'ordre une réquisition à l'opérateur téléphonique : réponse en quelques minutes, à quelques centaines de mètres près">Réquisition opérateur</button>`
+        : g && g.etat === 'requisition' ? ' <span class="geoloc-attente">📍 réquisition opérateur en cours…</span>' : '';
   const etab = dossier && dossier.etablissement && window.ETABLISSEMENTS
     && window.ETABLISSEMENTS.ETABLISSEMENTS.find((x) => x.id === dossier.etablissement);
   const boutonEtab = etab ? ` <button type="button" class="btn btn-petit btn-etab" data-fiche-etab="${etab.id}" title="Établissement remarquable : accès, personnel, DAE, protocoles">${etab.type === 'EHPAD' ? '🏠' : '🏫'} Fiche ${echapper(etab.nom)}</button>` : '';

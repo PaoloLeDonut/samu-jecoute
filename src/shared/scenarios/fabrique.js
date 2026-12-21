@@ -243,6 +243,10 @@ function variante(id, titre, code, priorite, o = {}) {
     // Appelant à garder en ligne jusqu'aux secours (voir scenario).
     // Départ réflexe SMUR imposé (true) ou exclu (false), sinon déduit (departs-reflexes.js).
     ...(o.reflexe !== undefined ? { reflexe: o.reflexe } : {}),
+    // Pas de géolocalisation AML (vieux téléphone, pas de données) : false.
+    ...(o.aml === false ? { aml: false } : {}),
+    // Crise suicidaire en ligne : l'appelant est la personne en crise (voir crise.js).
+    ...(o.crise ? { crise: o.crise } : {}),
     reponses: o.r || {},
   };
 }

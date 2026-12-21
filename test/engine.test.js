@@ -1698,26 +1698,48 @@ test('plusieurs victimes : un seul VSAV sur place demande un renfort', () => {
   assert.ok(engine.state.radio.some((r) => /2 victimes sur place pour 1 moyen de transport, demande 1 VSAV supplémentaire/.test(r.texte)));
 });
 
-test('géolocalisation : cercle de 500 m, puis position précise à quelques mètres', () => {
+test('géolocalisation AML : position à 5–50 m quelques secondes après le décroché', () => {
   const { engine, avancer } = creer({ premierAppelMs: 1e12 });
   const { appel, dossier } = decrocher(engine, 'chute-rue', 'avc');
   const geo = require('../src/shared/geo');
   const g = dossier.geoloc;
-  assert.ok(g && g.etat === 'approx' && g.rayon === 500);
-  const ecart = geo.distanceKm(g, appel.lieu) * 1000;
-  assert.ok(ecart > 50 && ecart <= 500, `centre à ${ecart} m du lieu`);
+  assert.ok(g && g.etat === 'attente', 'AML pas encore reçue au décroché');
   engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
-  assert.strictEqual(dossier.localisation.precision, 'commune');
-  assert.match(dossier.localisation.libelle, /Zone géolocalisée ± 500 m/);
-  avancer(50000);
+  assert.ok(!dossier.localisation, 'rien à utiliser avant la réception');
+  avancer(12000);
   assert.strictEqual(g.etat, 'precise');
-  assert.ok(geo.distanceKm(g, appel.lieu) * 1000 < 30);
+  assert.ok(g.rayon >= 5 && g.rayon <= 50);
+  assert.ok(geo.distanceKm(g, appel.lieu) * 1000 <= g.rayon, 'le lieu est dans le cercle');
   engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
   assert.strictEqual(dossier.localisation.precision, 'adresse');
-  assert.match(dossier.localisation.libelle, /Géolocalisation ± 10 m/);
+  assert.match(dossier.localisation.libelle, /Géolocalisation AML ± \d+ m/);
   assert.ok(dossier.circonstances.commune);
 });
 
+test('géolocalisation AML : appelant à distance, puis sans AML la réquisition opérateur', () => {
+  const geo = require('../src/shared/geo');
+  {
+    const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+    const { appel, dossier } = decrocher(engine, 'psy-sans-consentement', 'rupture-traitement');
+    avancer(12000);
+    assert.ok(dossier.geoloc.ailleurs, 'le frère appelle de chez lui');
+    assert.ok(geo.distanceKm(dossier.geoloc, appel.lieu) > 3, 'la position est celle du téléphone, pas du patient');
+  }
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel, dossier } = decrocher(engine, 'suicide-en-ligne', 'medicaments-sans-aml');
+  assert.strictEqual(dossier.geoloc.etat, 'absente');
+  engine.dispatch('local', { type: 'DEMANDER_BORNAGE', dossierId: dossier.id });
+  assert.strictEqual(dossier.geoloc.etat, 'requisition');
+  avancer(60000);
+  assert.strictEqual(dossier.geoloc.etat, 'requisition', 'l\'opérateur met plusieurs minutes');
+  avancer(5 * 60000);
+  assert.strictEqual(dossier.geoloc.etat, 'bornage');
+  assert.ok(dossier.geoloc.rayon >= 300);
+  assert.ok(geo.distanceKm(dossier.geoloc, appel.lieu) * 1000 <= dossier.geoloc.rayon);
+  engine.dispatch('local', { type: 'LOCALISER_GEOLOC', dossierId: dossier.id });
+  assert.strictEqual(dossier.localisation.precision, 'commune');
+  assert.match(dossier.localisation.libelle, /Bornage opérateur/);
+});
 
 test('médecin de garde : refuse, ou ne passe que dans 2 h (délai accepté), rappel si ça s\'aggrave', () => {
   // Samedi soir 21 h : permanence des soins ouverte.
@@ -3002,4 +3024,48 @@ test('interphone : demande de rappel destinée à un seul poste, annonce à la s
   engine.dispatch('mr1', { type: 'ANNONCE_LUE', notifId: annonce.id });
   assert.deepStrictEqual(annonce.lus, ['arm1'], 'lu une fois, pas par son auteur');
   assert.ok(engine.state.mainCourante.some((l) => /Annonce à la salle/.test(l.texte || l)));
+});
+
+test('crise suicidaire en ligne : le lieu ne vient qu\'avec le lien, le silence fait raccrocher', () => {
+  const { engine, avancer } = creer({ premierAppelMs: 1e12 });
+  const { appel, dossier } = decrocher(engine, 'suicide-en-ligne', 'pont');
+  const dire = (q) => { engine.dispatch('local', { type: 'POSER_QUESTION', questionId: q }); avancer(6000); return appel.dialogue[appel.dialogue.length - 1].texte; };
+  assert.ok(appel.crise, 'crise démarrée au décroché');
+  // Demander l'adresse d'emblée : refus, le lien baisse.
+  const refus = dire('adresse');
+  assert.doesNotMatch(refus, /Près de|pont, à/);
+  assert.ok(appel.crise.lien < 25);
+  // Écouter, prénom, question franche, proches, rester en ligne, raisons.
+  assert.match(dire('crise_ecoute'), /femme est partie/);
+  assert.match(dire('crise_prenom'), /Karim/);
+  dire('crise_intention');
+  assert.match(dire('crise_proche'), /filles/);
+  dire('crise_rester');
+  assert.match(dire('crise_raisons'), /filles/);
+  assert.ok(appel.crise.lien >= 60, `lien ${appel.crise.lien}`);
+  assert.match(dire('crise_eloigner'), /de l'autre côté/);
+  const lieu = dire('crise_ou');
+  assert.ok(appel.crise.lien >= 70 ? /à .+\. Près de/.test(lieu) : /Hérault/.test(lieu), lieu);
+  assert.ok(dossier.journal.length);
+  // Une question administrative alors que le lien est solide : réponse normale.
+  dire('age');
+  assert.ok(!appel.crise.fini);
+
+  // Autre appel : on ne lui parle plus, il finit par raccrocher.
+  const b = creer({ premierAppelMs: 1e12 });
+  const { appel: a2, dossier: d2 } = decrocher(b.engine, 'suicide-en-ligne', 'toit');
+  b.avancer(6 * 60000);
+  assert.strictEqual(a2.statut, 'termine', 'il a raccroché');
+  assert.ok(d2.journal.some((j) => /a raccroché/.test(j.texte)));
+  assert.ok(a2.dialogue.some((l) => /encore là|raccrocher|en avez rien à faire|respirer|respire fort/.test(l.texte)));
+});
+
+test('soins sans consentement : questions et réponses propres à chaque situation', () => {
+  const sc = require('../src/shared/scenarios');
+  assert.match(sc.reponse('soins-contrainte', 'peril-sans-tiers', 'ssc_tiers'), /n'a personne/);
+  assert.match(sc.reponse('soins-contrainte', 'curatelle', 'ssc_protection'), /curatelle renforcée/);
+  assert.match(sc.reponse('soins-contrainte', 'epouse-hesite', 'ssc_expliquer'), /Je signerai/);
+  assert.match(sc.reponse('psy-sans-consentement', 'rupture-traitement', 'ssc_tiers'), /frère/);
+  // Hors psychiatrie : une réponse neutre, pas d'invention.
+  assert.match(sc.reponse('chute-rue', 'avc', 'ssc_tiers'), /Pourquoi signer/);
 });

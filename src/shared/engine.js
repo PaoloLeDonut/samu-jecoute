@@ -9,6 +9,7 @@
 const EventEmitter = require('events');
 const catalog = require('./catalog');
 const scenarios = require('./scenarios');
+const crise = require('./scenarios/crise');
 const parole = require('./scenarios/parole');
 const { composerBilan, composerFlash, niveauBilan, ecgDeduit, gravite } = require('./scenarios/bilans');
 const { ONGLETS_DOSSIER, CHAMPS_DOSSIER, dossierVide } = require('./formulaire');
@@ -890,6 +891,7 @@ class GameEngine extends EventEmitter {
       REPONDRE_AVIS: () => this.repondreAvis(operateurId, action.dossierId, action.choixId),
       RADIO_APPELER: () => this.radioAppeler(operateurId, action.vehiculeId),
       LOCALISER_GEOLOC: () => this.localiserGeoloc(operateurId, action.dossierId),
+      DEMANDER_BORNAGE: () => this.demanderBornage(operateurId, action.dossierId),
       ACQUITTER_BILAN: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       REFUSER_SMUR: () => this.acquitterBilan(operateurId, action.dossierId, action.bilanId),
       IGNORER_DEMANDE: () => this.ignorerDemande(operateurId, action.dossierId, action.demandeId),
@@ -1352,6 +1354,7 @@ class GameEngine extends EventEmitter {
           }
         }
       }
+      if (appel.crise && !appel.crise.fini && this.silenceCrise(appel, now)) change = true;
       if (appel.ligneQualite === 'zone_blanche' && appel.coupeApresMs && now >= appel.decrocheA + appel.coupeApresMs) {
         appel.coupeApresMs = null;
         this.couperReseau(appel);
@@ -1359,6 +1362,65 @@ class GameEngine extends EventEmitter {
       }
     }
     return change;
+  }
+
+  /** Crise suicidaire de l'appel (créée au premier échange), ou null. */
+  criseDe(appel) {
+    if (!appel) return null;
+    if (appel.crise) return appel.crise.fini ? null : appel.crise;
+    const v = scenarios.trouverVariante(scenarios.trouverScenario(appel.scenarioId), appel.varianteId);
+    if (!v || !v.crise) return null;
+    // La crise suit le dossier : au contre-appel, on reprend où on en était
+    // (il décroche, un peu plus fermé qu'avant de raccrocher).
+    const dossier = this.trouverDossier(appel.dossierId);
+    let c = dossier && dossier.crise;
+    if (c && c.secours) return null;
+    if (!c) c = crise.demarrer(v.crise);
+    else if (c.fini) Object.assign(c, { fini: false, lien: Math.max(15, c.lien) });
+    if (dossier) dossier.crise = c;
+    appel.crise = c;
+    c.dernierA = appel.decrocheA || this.now();
+    return c;
+  }
+
+  /**
+   * Crise suicidaire : un silence de l'ARM trop long, et la personne
+   * s'éloigne ; quand le lien est rompu, elle raccroche.
+   */
+  silenceCrise(appel, now) {
+    const c = appel.crise;
+    const dernier = appel.dialogue[appel.dialogue.length - 1];
+    if (now - (c.dernierA || appel.decrocheA) < 40000 || (dernier && now - dernier.a < 8000)) return false;
+    c.dernierA = now;
+    this.ligne(appel, 'APPELANT', crise.silence(c, this.random));
+    if (c.lien > 0) return true;
+    const dossier = this.trouverDossier(appel.dossierId);
+    const operateurId = appel.operateurId;
+    this.ligne(appel, 'SYSTEME', 'L\'appelant a raccroché.');
+    c.fini = true;
+    this.terminerAppel(appel);
+    if (operateurId) this.message(operateurId, 'La personne a raccroché. Contre-appelez son numéro.');
+    if (dossier) this.journal(dossier, 'La personne en crise a raccroché');
+    return true;
+  }
+
+  /** Les secours arrivent auprès de la personne en crise, encore en ligne. */
+  arriveeCrise(dossier) {
+    const appel = this.state.appels.find((a) => a.dossierId === dossier.id && a.statut === STATUT_APPEL.PRISE_EN_CHARGE && a.crise && !a.crise.fini);
+    if (!appel) return;
+    const v = scenarios.trouverVariante(scenarios.trouverScenario(appel.scenarioId), appel.varianteId);
+    const r = crise.arrivee(v.crise, appel.crise);
+    appel.crise.fini = true;
+    appel.crise.secours = true;
+    this.ligne(appel, 'APPELANT', this.texte(appel, r.texte));
+    if (r.reste) {
+      this.ligne(appel, 'SYSTEME', 'Les secours sont auprès de la personne : vous pouvez terminer l\'appel.');
+      this.journal(dossier, 'Secours auprès de la personne, toujours en ligne avec le 15');
+    } else {
+      this.ligne(appel, 'SYSTEME', 'L\'appelant a raccroché.');
+      this.journal(dossier, 'La personne a raccroché à l\'arrivée des secours');
+      this.terminerAppel(appel);
+    }
   }
 
   /** Portable en zone blanche : la communication coupe, l'appelant rappelle. */
@@ -2116,6 +2178,7 @@ class GameEngine extends EventEmitter {
     if (!appel.dossierId) appel.dossierId = this.creerDossier(appel, operateurId).id;
     if (!this.operateur(operateurId).bot) this.operateur(operateurId).dossierOuvertId = appel.dossierId;
     if (!appel.ecall) this.demarrerGeoloc(appel);
+    this.criseDe(appel);
     this.ligne(appel, 'ARM', 'Le SAMU, j\'écoute.');
     if (appel.ecall && appel.type === TYPE_APPEL.INITIAL) this.ligne(appel, 'SYSTEME', this.texteEcall(appel));
     this.changed();
@@ -2317,10 +2380,28 @@ class GameEngine extends EventEmitter {
     this.ligne(appel, this.parleur(operateurId), catalog.texteQuestion(question, this.victimeAuTelephone(appel), this.victimeFeminin(appel)));
     const reposee = appel.questionsPosees.includes(questionId);
     if (!reposee) appel.questionsPosees.push(questionId);
+    const enCrise = this.criseDe(appel);
+    if (enCrise) enCrise.dernierA = this.now();
     this.changed();
     // La réponse est calculée au moment où l'appelant parle : son état a pu changer.
     this.plusTard(appel, () => {
       const dossier = this.trouverDossier(appel.dossierId);
+      // Personne en crise suicidaire : sa réponse dépend du lien créé.
+      if (enCrise && !precise && !enCrise.fini) {
+        const v = scenarios.trouverVariante(scenarios.trouverScenario(appel.scenarioId), appel.varianteId);
+        const rc = crise.repondre(v.crise, enCrise, questionId, this.random);
+        if (rc) {
+          crise.ajuster(enCrise, rc.delta);
+          this.ligne(appel, 'APPELANT', this.texte(appel, rc.texte));
+          appel.parleA = this.now();
+          if (questionId === 'crise_ou' && enCrise.lieuDonne && dossier && !enCrise.lieuNote) {
+            enCrise.lieuNote = true;
+            this.journal(dossier, 'La personne a fini par dire où elle se trouve');
+          }
+          return;
+        }
+        crise.ajuster(enCrise, crise.deltaOrdinaire(questionId));
+      }
       let reponse = this.reponseAppelant(appel, dossier, questionId);
       // Question reposée après un « je ne sais pas » : il a réfléchi, il sait.
       appel.nePasSavoir = appel.nePasSavoir || [];
@@ -2437,6 +2518,11 @@ class GameEngine extends EventEmitter {
     const delai = consigneId === 'delai_secours';
     this.ligne(appel, this.parleur(operateurId), delai ? this.texteDelaiSecours(dossier) : consigne.texte);
     if (!appel.consignesDonnees.includes(consigneId)) appel.consignesDonnees.push(consigneId);
+    const enCrise = this.criseDe(appel);
+    if (enCrise) {
+      enCrise.dernierA = this.now();
+      if (consigneId === 'calme') crise.ajuster(enCrise, 5);
+    }
     if (dossier) {
       dossier.consignes.push({ a: this.now(), id: consigneId });
       this.journal(dossier, `Consigne : ${consigne.label}`);
@@ -3872,6 +3958,7 @@ class GameEngine extends EventEmitter {
     if (!dossier.novi && this.tirerPorteFermee(v, dossier)) return;
     if (!dossier.secoursA) dossier.secoursA = now;
     this.secoursArrivesPendantRelance(dossier, v);
+    this.arriveeCrise(dossier);
     const smur = BILANTEURS.includes(v.type);
     this.notifier(smur ? 'smur' : 'arrivee', `${v.nom} sur place — dossier ${dossier.numero}`, { dossierId: dossier.id });
     this.demandesPartenaires(v, dossier);
@@ -4569,49 +4656,112 @@ class GameEngine extends EventEmitter {
 
   // ---- Géolocalisation de l'appelant (AML) --------------------------------------
   //
-  // À l'appel d'un portable, une première position arrive dans un cercle
-  // d'environ 500 m, puis, au bout d'un moment, une position précise à
-  // quelques mètres près.
+  // AML (Advanced Mobile Location) : quelques secondes après le décroché, le
+  // smartphone de l'appelant envoie de lui-même sa position (GPS ou Wi-Fi),
+  // précise à 5 à 50 m. C'est la position du téléphone, pas forcément celle
+  // du patient. Pas d'AML avec un vieux téléphone ou sans réseau de données :
+  // on peut alors demander, par les forces de l'ordre, une réquisition à
+  // l'opérateur (bornage de l'antenne, à quelques centaines de mètres près).
 
   demarrerGeoloc(appel) {
     if (appel.geoloc || !appel.lieu || !Number.isFinite(appel.lieu.lat) || appel.type === TYPE_APPEL.CONTRE_APPEL) return;
     const s = scenarios.trouverScenario(appel.scenarioId);
     if (!s || s.ligne || s.origines) return; // lignes partenaires, établissements : pas de géolocalisation
+    const v = scenarios.trouverVariante(s, appel.varianteId);
     const dossier = this.trouverDossier(appel.dossierId);
     if (dossier && dossier.geoloc) { appel.geoloc = dossier.geoloc; return; }
     const now = this.now();
-    const rayon = appel.ligneQualite === 'zone_blanche' ? 1500 : 500;
-    // Centre du cercle : pas exactement sur le lieu (le lieu est quelque part dedans).
-    const decalage = this.aleas ? (0.2 + this.random() * 0.5) * rayon : 0.6 * rayon;
-    const centre = geo.decaler(appel.lieu, `${appel.id}-${Math.floor(this.random() * 1e6)}`, decalage / 1000);
-    const delai = this.aleas ? 30000 + this.random() * 60000 : 45000;
-    appel.geoloc = {
-      lat: centre.lat, lon: centre.lon, rayon, etat: 'approx', a: now,
-      preciseA: now + delai * (rayon > 500 ? 2 : 1),
-    };
-    if (dossier) {
-      dossier.geoloc = appel.geoloc;
-      this.journal(dossier, `Géolocalisation de l'appelant : position approximative (± ${rayon} m)`);
+    // Pas d'AML : vieux téléphone (variante), zone blanche (une fois sur deux), ou au hasard (rare).
+    const sansAml = (v && v.aml === false)
+      || (appel.ligneQualite === 'zone_blanche' && this.random() < 0.5)
+      || (this.aleas && this.random() < 0.04);
+    if (sansAml) {
+      appel.geoloc = { etat: 'absente', a: now };
+      if (dossier) {
+        dossier.geoloc = appel.geoloc;
+        this.journal(dossier, 'Pas de géolocalisation AML reçue pour ce numéro');
+      }
+      return;
     }
+    // Position du téléphone : sur le lieu, ou ailleurs si l'appelant n'est pas auprès du patient.
+    const loin = this.appelantAilleurs(s, v);
+    let position = appel.lieu;
+    if (loin) {
+      const proches = geo.COMMUNES.filter((c) => { const d = geo.distanceKm(c, appel.lieu); return d > 6 && d < 40; });
+      const c = proches.length ? proches[Math.floor(this.random() * proches.length)] : null;
+      position = c ? geo.decaler(c, `${appel.id}-tel`, 0.3) : geo.decaler(appel.lieu, `${appel.id}-tel`, 8);
+    }
+    const rayon = this.aleas ? 5 + Math.round(this.random() * 45) : 12;
+    const p = geo.decaler(position, `${appel.id}-aml`, (rayon * 0.5) / 1000);
+    appel.geoloc = {
+      lat: p.lat, lon: p.lon, rayon, etat: 'attente', a: now, source: rayon <= 15 ? 'GPS' : 'Wi-Fi',
+      recuA: now + (this.aleas ? 5000 + this.random() * 15000 : 10000), ...(loin ? { ailleurs: true } : {}),
+    };
+    if (dossier) dossier.geoloc = appel.geoloc;
   }
 
-  /** La position précise arrive (le téléphone a trouvé son GPS). */
+  /** L'appelant n'est pas auprès du patient (il appelle de chez lui pour un proche). */
+  appelantAilleurs(s, v) {
+    if (!s || scenarios.appelantEstVictime(s, v)) return false;
+    // Seulement quand l'appelant dit être ailleurs (« chez moi », « à Lyon »…) :
+    // « pas à côté » (enfermé dans la chambre, voisin du dessus) reste sur place.
+    const r = (v && v.reponses && v.reponses.aupres) || (s.reponses && s.reponses.aupres) || '';
+    return /^non\b/i.test(r) && /chez moi(?!, (au-dessus|en dessous|juste))|au bureau|au laboratoire|je suis à [A-ZÉ]|pas sur place/.test(r);
+  }
+
+  /** Les positions AML et les réponses des opérateurs arrivent. */
   geolocs() {
     let change = false;
     const now = this.now();
     for (const d of this.state.dossiers) {
       const g = d.geoloc;
-      if (!g || g.etat !== 'approx' || now < g.preciseA || d.statut === STATUT_DOSSIER.TERMINE) continue;
-      const appel = this.state.appels.find((a) => a.geoloc === g || (a.dossierId === d.id && a.geoloc));
-      const lieu = (appel && appel.lieu) || d.lieuReel;
-      if (!lieu) continue;
-      const rayon = this.aleas ? 5 + Math.round(this.random() * 20) : 10;
-      const p = geo.decaler(lieu, `${d.id}-precis`, (rayon * 0.6) / 1000);
-      Object.assign(g, { lat: p.lat, lon: p.lon, rayon, etat: 'precise', precisA: now });
-      this.journal(d, `Géolocalisation affinée : ± ${rayon} m`);
-      change = true;
+      if (!g || d.statut === STATUT_DOSSIER.TERMINE) continue;
+      // Ancienne sauvegarde : position approximative en attente d'affinage.
+      if (g.etat === 'approx' && now >= g.preciseA) {
+        const appel = this.state.appels.find((a) => a.geoloc === g || (a.dossierId === d.id && a.geoloc));
+        const lieu = (appel && appel.lieu) || d.lieuReel;
+        if (!lieu) continue;
+        const p = geo.decaler(lieu, `${d.id}-precis`, 0.006);
+        Object.assign(g, { lat: p.lat, lon: p.lon, rayon: 12, etat: 'precise', source: 'GPS', precisA: now });
+        change = true;
+      } else if (g.etat === 'attente' && now >= g.recuA) {
+        g.etat = 'precise';
+        g.precisA = now;
+        this.journal(d, `Géolocalisation AML reçue : ± ${g.rayon} m (${g.source})${g.ailleurs ? ', position du téléphone de l\'appelant' : ''}`);
+        change = true;
+      } else if (g.etat === 'requisition' && now >= g.recuA) {
+        g.etat = 'bornage';
+        g.precisA = now;
+        this.journal(d, `Réponse de l'opérateur (réquisition) : téléphone borné dans un rayon de ${g.rayon} m`);
+        this.notifier('demande', `Réquisition opérateur : position du téléphone reçue (± ${g.rayon} m) — dossier ${d.numero}`, { dossierId: d.id });
+        change = true;
+      }
     }
     return change;
+  }
+
+  /**
+   * Pas d'AML : on demande, par les forces de l'ordre, une réquisition à
+   * l'opérateur téléphonique. La réponse (antenne qui capte le téléphone)
+   * arrive après plusieurs minutes, à quelques centaines de mètres près.
+   */
+  demanderBornage(operateurId, dossierId) {
+    const appel = this.appelActif(operateurId);
+    const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId) || this.operateur(operateurId).dossierOuvertId);
+    if (!dossier || !dossier.geoloc || dossier.geoloc.etat !== 'absente') return;
+    const source = this.state.appels.find((a) => a.dossierId === dossier.id && a.lieu && Number.isFinite(a.lieu.lat));
+    const lieu = (source && source.lieu) || dossier.lieuReel;
+    if (!lieu) return;
+    const now = this.now();
+    const rayon = this.aleas ? 300 + Math.round(this.random() * 1700) : 800;
+    const p = geo.decaler(lieu, `${dossier.id}-bornage`, (rayon * 0.5) / 1000);
+    Object.assign(dossier.geoloc, {
+      lat: p.lat, lon: p.lon, rayon, etat: 'requisition', source: 'opérateur', demandeA: now,
+      recuA: now + (this.aleas ? 4 * 60000 + this.random() * 5 * 60000 : 5 * 60000),
+    });
+    this.journal(dossier, 'Réquisition opérateur demandée aux forces de l\'ordre (localisation du téléphone)');
+    this.message(operateurId, 'Réquisition transmise à la police : l\'opérateur répondra dans quelques minutes. Gardez l\'appelant en ligne.');
+    this.changed();
   }
 
   /** Localise le dossier sur la position de géolocalisation (approximative ou précise). */
@@ -4619,7 +4769,7 @@ class GameEngine extends EventEmitter {
     const appel = this.appelActif(operateurId);
     const dossier = this.trouverDossier(dossierId || (appel && appel.dossierId) || this.operateur(operateurId).dossierOuvertId);
     const g = dossier && dossier.geoloc;
-    if (!g) return;
+    if (!g || !['precise', 'bornage', 'approx'].includes(g.etat)) return;
     const commune = geo.COMMUNES.slice().sort((a, b) => geo.distanceKm(a, g) - geo.distanceKm(b, g))[0];
     const nom = dossier.circonstances.commune || (commune && commune.nom) || '';
     const precise = g.etat === 'precise';
@@ -4633,7 +4783,7 @@ class GameEngine extends EventEmitter {
       lat: g.lat, lon: g.lon, commune: nom,
       precision: precise ? 'adresse' : 'commune',
       geoloc: precise ? 'precise' : 'approx',
-      libelle: `${precise ? `Géolocalisation ± ${g.rayon} m` : `Zone géolocalisée ± ${g.rayon} m`}${nom ? `, ${nom}` : ''}`,
+      libelle: `${precise ? `Géolocalisation AML ± ${g.rayon} m` : g.etat === 'bornage' ? `Bornage opérateur ± ${g.rayon} m` : `Zone géolocalisée ± ${g.rayon} m`}${nom ? `, ${nom}` : ''}`,
     };
     dossier.modifieA = this.now();
     this.journal(dossier, `Lieu localisé : ${dossier.localisation.libelle}`);

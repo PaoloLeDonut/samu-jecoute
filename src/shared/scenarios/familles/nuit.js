@@ -140,6 +140,9 @@ module.exports = [
       v('delire', 'Décompensation délirante', 'PSY03', 'P2', {
         bilan: 'Homme de 27 ans, schizophrène en rupture de traitement, délire de persécution, non agressif, accepte les soins. Transport aux urgences psychiatriques.',
         r: {
+          ssc_accepte: 'Oui, je crois qu\'il veut bien. Il a peur, il veut qu\'on l\'aide.', ssc_danger: 'Non, il a peur, il n\'est pas méchant.',
+          ssc_tiers: 'Mon mari et moi, oui, s\'il le faut. Mais il veut bien venir.', ssc_mesure: 'Oui, une fois, il y a deux ans.',
+          ssc_suivi: 'Le CMP, le docteur Roche.', ssc_voie_publique: 'Non, il est à la maison.',
           quoi: 'Il dit qu\'on veut l\'empoisonner, qu\'il y a des caméras partout, il a débranché tous les appareils.',
           conscient: 'Oui, il parle, mais il dit n\'importe quoi.', danger: 'Non, il n\'est pas violent, il a peur.',
         },
@@ -149,6 +152,9 @@ module.exports = [
         bilan: 'Homme de 27 ans, agitation délirante avec menace au couteau, maîtrisé par la police. Sédation par le SMUR, transport aux urgences psychiatriques sous contrainte.',
         flash: 'Agitation délirante avec arme blanche, police sur place. Demande SMUR pour sédation.',
         r: {
+          ssc_accepte: 'Il ne veut rien entendre !', ssc_danger: 'Oui ! Pour nous ! Il a un couteau !',
+          ssc_tiers: 'Oui, je signerai, je suis sa mère ! Mais venez vite !', ssc_mesure: 'Oui, une fois, il y a deux ans.',
+          ssc_securite: 'On est enfermés dans la chambre, on ne bouge pas.',
           quoi: 'Il a pris un couteau dans la cuisine, il crie qu\'il va tuer tout le monde ! On s\'est enfermés dans la chambre !',
           danger: 'Oui ! Il a un couteau, il tape dans la porte !', conscient: 'Oui, il hurle.', aupres: 'Non, on est enfermés dans la chambre.',
         },
@@ -156,6 +162,8 @@ module.exports = [
       v('idees-suicidaires', 'Idées suicidaires', 'PSY01', 'P1', {
         bilan: 'Homme de 27 ans, idées suicidaires avec scénario précis, pas de passage à l\'acte, accepte l\'hospitalisation. Transport aux urgences psychiatriques.',
         r: {
+          ssc_accepte: 'Il dit qu\'il veut bien aller à l\'hôpital, mais j\'ai peur qu\'il change d\'avis.', ssc_danger: 'Pour lui, oui.',
+          ssc_tiers: 'Oui, moi, je suis sa mère.', ssc_mesure: 'Une fois, il y a deux ans.', ssc_suivi: 'Le CMP, le docteur Roche.',
           quoi: 'Il dit qu\'il veut mourir, qu\'il a tout préparé, il a écrit une lettre…', conscient: 'Oui, il est calme, trop calme.',
           danger: 'Il a parlé de se jeter du pont.', evolution: 'Il ne veut plus parler.',
         },

@@ -131,7 +131,7 @@ function creerCarte(el, { onVehicule = null, onDossier = null, disponibles = tru
     // cours, ou tous les dossiers ouverts sur la carte de suivi).
     for (const d of etat.dossiers) {
       const g = d.geoloc;
-      if (!g || d.statut === 'termine' || (dossier && d.id !== dossier.id)) continue;
+      if (!g || !Number.isFinite(g.lat) || !['precise', 'bornage', 'approx'].includes(g.etat) || d.statut === 'termine' || (dossier && d.id !== dossier.id)) continue;
       const precise = g.etat === 'precise';
       L.circle([g.lat, g.lon], {
         radius: g.rayon, interactive: false,
