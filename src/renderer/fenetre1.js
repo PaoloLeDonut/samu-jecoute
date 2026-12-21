@@ -1,5 +1,5 @@
 // Fenêtre 1 : prise d'appel (dialogue, dossier, interrogatoire, moyens).
-/* global Audio, ouvrirFichePatient, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
+/* global GEOLOC_RECUE, Audio, ouvrirFichePatient, libelleStatutVehicule, window, document, abonner, echapper, majHTML, formatHeure, formatDuree,
    htmlDialogue, creerFormulaire, creerQuestions, syntheseDossier, creerCarte, REF,
    distanceKm, positionVehicule, delaiArriveeMs, familleMoyen, STATUTS_ENGAGEABLES,
    LIBELLES_STATUT_VEHICULE, LIBELLES_STATUT_DOSSIER, estMR, htmlPartenaires, gererClicPartenaires, htmlDecisions,
@@ -103,6 +103,8 @@ document.addEventListener('keydown', (e) => {
 ui.infoLieu.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-geoloc]');
   if (b) envoyer({ type: 'LOCALISER_GEOLOC', dossierId: b.dataset.geoloc });
+  const a = e.target.closest('[data-abonne]');
+  if (a) envoyer({ type: 'LOCALISER_ABONNE', dossierId: a.dataset.abonne });
   const f = e.target.closest('[data-fiche-etab]');
   if (f) basculerFicheEtablissement(f.dataset.ficheEtab);
 });
@@ -257,7 +259,7 @@ function renduCarte(dossier) {
   carte.maj(etat, { dossier });
   const loc = dossier && dossier.localisation;
   // Pas encore localisé : on centre sur la géolocalisation de l'appelant.
-  const g = dossier && !loc && dossier.geoloc;
+  const g = dossier && !loc && dossier.geoloc && Number.isFinite(dossier.geoloc.lat) && GEOLOC_RECUE.includes(dossier.geoloc.etat) && dossier.geoloc;
   const cible = loc || g;
   const cle = cible ? `${dossier.id}|${cible.lat}|${cible.lon}` : null;
   if (cle && cle !== lieuCentre) {
@@ -347,13 +349,16 @@ function historiqueNumero(appel, dossier) {
 }
 
 /** Dossiers auxquels rattacher l'appel en cours : les plus proches, puis les plus récents. */
+/** Position de géolocalisation déjà reçue (AML ou réseau), sinon null. */
+const geolocRecue = (d) => (d.geoloc && Number.isFinite(d.geoloc.lat) && GEOLOC_RECUE.includes(d.geoloc.etat) ? d.geoloc : null);
+
 function candidatsRattachement(dossier) {
-  const ref = dossier.localisation || dossier.geoloc;
+  const ref = dossier.localisation || geolocRecue(dossier);
   const now = Date.now();
   return etat.dossiers
     .filter((d) => d.id !== dossier.id && (d.statut !== 'termine' || now - (d.termineA || 0) < 3600e3))
     .map((d) => {
-      const lieu = d.localisation || d.geoloc;
+      const lieu = d.localisation || geolocRecue(d);
       return { d, km: ref && lieu ? distanceKm(ref, lieu) : null };
     })
     .sort((x, y) => (x.km ?? 999) - (y.km ?? 999) || (y.d.creeA || 0) - (x.d.creeA || 0))
@@ -477,13 +482,24 @@ function renduMoyens(dossier) {
   // Géolocalisation de l'appelant : utilisable pour localiser le dossier.
   const g = dossier && dossier.geoloc;
   const dejaGeoloc = lieu && g && lieu.lat === g.lat && lieu.lon === g.lon;
-  const boutonGeoloc = g && !dejaGeoloc
-    ? ` <button type="button" class="btn btn-petit btn-geoloc ${g.etat}" data-geoloc="${dossier.id}" title="Localiser l'intervention sur la position du téléphone de l'appelant">📍 ${g.etat === 'precise' ? `Géoloc. précise ± ${g.rayon} m` : `Géoloc. approx. ± ${g.rayon} m (affinage en cours…)`} — Utiliser</button>`
-    : g && g.etat === 'approx' ? ' <span class="geoloc-attente">📍 affinage de la géolocalisation en cours…</span>' : '';
+  const utilisable = g && GEOLOC_RECUE.includes(g.etat);
+  const libelleGeoloc = g && (g.etat === 'precise' ? `AML ± ${g.rayon} m (${g.source || 'GPS'})${g.ailleurs ? ', téléphone de l\'appelant' : ''}`
+    : g.etat === 'approx' ? `Géoloc. approx. ± ${g.rayon} m` : `Réseau ± ${g.rayon} m`);
+  const boutonGeoloc = utilisable && !dejaGeoloc
+    ? ` <button type="button" class="btn btn-petit btn-geoloc ${g.etat}" data-geoloc="${dossier.id}" title="Localiser l'intervention sur la position du téléphone de l'appelant">📍 ${libelleGeoloc} — Utiliser</button>`
+    : g && g.etat === 'attente' ? ' <span class="geoloc-attente">📍 données de l\'opérateur en attente…</span>' : '';
+  // AML attendue (le réseau arrive d'abord), ou absente : le téléphone n'envoie pas sa position.
+  const etatAml = g && g.etat === 'reseau' ? (g.aml ? ' <span class="geoloc-attente">AML en attente…</span>' : g.sansAml ? ' <span class="geoloc-attente">pas d\'AML</span>' : '') : '';
+  // Adresse de l'abonné (liste d'abonnés de l'opérateur) : pas forcément le lieu de l'appel.
+  const ab = utilisable && g.abonne;
+  const dejaAbonne = ab && lieu && lieu.lat === ab.lat && lieu.lon === ab.lon;
+  const boutonAbonne = !utilisable ? ''
+    : ab ? (dejaAbonne ? '' : ` <button type="button" class="btn btn-petit" data-abonne="${dossier.id}" title="Adresse de l'abonné transmise par l'opérateur : ce n'est pas forcément là que se trouve l'appelant">Abonné : ${echapper(`${ab.adresse}, ${ab.commune}`)} — Utiliser</button>`)
+      : ' <span class="geoloc-attente">pas d\'adresse d\'abonné</span>';
   const etab = dossier && dossier.etablissement && window.ETABLISSEMENTS
     && window.ETABLISSEMENTS.ETABLISSEMENTS.find((x) => x.id === dossier.etablissement);
   const boutonEtab = etab ? ` <button type="button" class="btn btn-petit btn-etab" data-fiche-etab="${etab.id}" title="Établissement remarquable : accès, personnel, DAE, protocoles">${etab.type === 'EHPAD' ? '🏠' : '🏫'} Fiche ${echapper(etab.nom)}</button>` : '';
-  majHTML(ui.infoLieu, `${echapper(texteLieu)}${boutonGeoloc}${boutonEtab}`);
+  majHTML(ui.infoLieu, `${echapper(texteLieu)}${boutonGeoloc}${etatAml}${boutonAbonne}${boutonEtab}`);
 
   const lignes = etat.vehicules
     .filter((v) => v.statut !== 'hors_garde')

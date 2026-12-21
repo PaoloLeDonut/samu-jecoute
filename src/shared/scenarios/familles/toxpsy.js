@@ -122,7 +122,19 @@ module.exports = [
     variantes: [
       v('idees', 'Idées suicidaires', 'PSY01', 'P2', {
         bilan: 'Homme de 23 ans, idées suicidaires avec scénario, sans passage à l\'acte, accepte une évaluation. Orientation urgences psychiatriques.',
-        r: { quoi: 'Il dit qu\'il veut en finir, il a écrit une lettre.' },
+        r: {
+          quoi: 'Il dit qu\'il veut en finir, il a écrit une lettre.',
+          crise_ecoute: 'Il est enfermé dans sa chambre depuis ce matin. Il a laissé une lettre sur la table, il dit qu\'il est un poids pour nous.',
+          crise_prenom: 'Bastien.', crise_intention: 'Oui, il me l\'a dit, il a dit « ce soir ».',
+          crise_moyen: 'Je ne sais pas… il y a mes médicaments dans la salle de bains. Et les couteaux de la cuisine.',
+          crise_deja: 'Je ne crois pas. Je l\'entends marcher dans sa chambre.',
+          crise_proche: 'Sa sœur, il l\'adore. Elle est à Montpellier, elle peut venir.',
+          crise_raisons: 'Sa sœur, et son chien. Il dit toujours qu\'il ne pourrait pas laisser son chien.',
+          crise_eloigner: 'D\'accord, je prends mes médicaments et je les mets dans ma voiture.',
+          crise_ou: 'Il est dans sa chambre, à la maison, avec moi.', crise_rester: 'D\'accord, je reste avec vous.',
+          ssc_accepte: 'Il a dit qu\'il voulait bien voir quelqu\'un… mais il ne sort pas de sa chambre.',
+          ssc_tiers: 'Moi, je suis sa mère. Je signerai ce qu\'il faut.',
+        },
       }),
       v('pendaison', 'Pendaison', 'PSY02', 'P0', {
         pitch: 'Mon fils s\'est pendu !',
@@ -159,7 +171,13 @@ module.exports = [
     variantes: [
       v('psychose', 'Décompensation psychotique', 'PSY03', 'P2', {
         bilan: 'Homme de 32 ans schizophrène, arrêt de traitement, délire de persécution, agitation. Police présente, orientation psychiatrie (SDT).',
-        r: { antecedents: 'Il est schizophrène, il a arrêté son traitement.' },
+        r: {
+          antecedents: 'Il est schizophrène, il a arrêté son traitement.',
+          ssc_accepte: 'Non, il hurle qu\'il n\'ira nulle part.', ssc_danger: 'Il casse tout, j\'ai peur qu\'il frappe quelqu\'un.',
+          ssc_tiers: 'Je suis son frère, je peux signer.', ssc_mesure: 'Oui, une fois, il y a trois ans.',
+          ssc_suivi: 'Il était suivi au CMP, il n\'y va plus.', ssc_voie_publique: 'Non, il est à la maison.',
+          ssc_securite: 'D\'accord, je sors de la pièce, je ne le retiens pas.',
+        },
       }),
       v('delirium', 'Delirium tremens', 'TOX06', 'P1', {
         bilan: 'Homme de 32 ans, sevrage alcoolique depuis 3 jours, hallucinations, tremblements, sueurs, fièvre 38,5 °C, FC 130. SMUR.',

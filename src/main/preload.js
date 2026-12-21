@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('samu', {
     etat: () => ipcRenderer.invoke('maj:etat'),
     verifier: () => ipcRenderer.invoke('maj:verifier'),
     installer: () => ipcRenderer.invoke('maj:installer'),
+    telecharger: () => ipcRenderer.invoke('maj:telecharger'),
     onEtat: (cb) => {
       const h = (_e, etat) => cb(etat);
       ipcRenderer.on('maj:etat', h);
@@ -61,6 +62,8 @@ contextBridge.exposeInMainWorld('samu', {
   ouvrirOutil: (outil) => ipcRenderer.send('fenetre:outil', outil),
   /** Barre de titre maison : 'reduire', 'agrandir' (bascule) ou 'fermer' la fenêtre. */
   controleFenetre: (commande) => ipcRenderer.send('fenetre:controle', commande),
+  /** Accueil : demande une fenêtre assez haute pour tout afficher sans défilement. */
+  hauteurContenu: (hauteur, visible) => ipcRenderer.send('fenetre:hauteurContenu', hauteur, visible),
   /** Appelle cb('agrandie' | 'normale') quand la fenêtre change de taille. */
   onFenetre: (cb) => {
     const h = (_e, etat) => cb(etat);

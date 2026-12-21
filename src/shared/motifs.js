@@ -207,6 +207,7 @@ const CONSIGNES = [
   o('info_medecin_garde', 'Médecin de garde (116 117)', 'Pour joindre un médecin de garde, appelez le 116 117, le numéro de la permanence des soins. Si ça s\'aggrave, rappelez le 15.'),
   o('info_dentiste', 'Dentiste de garde', 'Pour un dentiste de garde, appelez le numéro de la garde dentaire du département : il est sur le site de l\'Ordre des chirurgiens-dentistes. Je vous le donne : notez.'),
   o('reorienter_17', 'Réorienter vers le 17', 'Ce n\'est pas une urgence médicale : pour ça, il faut appeler la police ou la gendarmerie, au 17.'),
+  o('reorienter_18', 'Réorienter vers le 18', 'Ça, ce sont les sapeurs-pompiers qui s\'en occupent : je vous transfère au 18, ne raccrochez pas. Si quelqu\'un est blessé ou fait un malaise, dites-le-leur tout de suite.'),
   o('reorienter_115', 'Réorienter vers le 115', 'Pour un hébergement ou de l\'aide ce soir, appelez le 115, le Samu social : c\'est gratuit, jour et nuit. Le CCAS de votre mairie peut aussi vous aider.'),
   o('ecoute', 'Ligne d\'écoute (3114)', 'Si vous avez besoin de parler, vous pouvez appeler le 31 14, jour et nuit, ou SOS Amitié. Et si vous avez des idées noires, rappelez-nous.'),
   o('reorienter_prive', 'Pas du ressort des secours', 'Ça ne relève pas des secours : il faut contacter un professionnel (désinsectiseur, vétérinaire, association…). Si quelqu\'un est blessé, rappelez le 15.'),

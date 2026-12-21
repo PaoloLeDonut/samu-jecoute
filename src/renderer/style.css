@@ -940,7 +940,7 @@ body.gel-bug-blanc > *:not(.fond-bug) { filter: brightness(1.35) saturate(0.4); 
 /* ---- Interphone entre postes ---- */
 .btn-interphone { font-weight: bold; padding: 5px 10px; background: #e8e2c8; flex: 0 0 auto; }
 .btn-interphone[hidden] { display: none; }
-.interphone-panneau { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 2100; width: 420px;
+.interphone-panneau { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 2100; width: 600px;
   background: var(--fond, #d4d0c8); border: 2px outset #fff; box-shadow: 2px 2px 8px rgba(0,0,0,0.35); font-size: 12px; }
 .interphone-panneau[hidden] { display: none; }
 .interphone-titre { display: flex; justify-content: space-between; align-items: center; padding: 3px 6px;
@@ -958,6 +958,15 @@ body.gel-bug-blanc > *:not(.fond-bug) { filter: brightness(1.35) saturate(0.4); 
 .interphone-bandeau.sonne { background: #ffe2a0; border-color: #c06000; animation: interphone-clignote 0.9s steps(2) infinite; }
 .interphone-bandeau.en-ligne { background: #daf3d6; border-color: #2a8a2a; }
 @keyframes interphone-clignote { 50% { border-color: #ffb000; } }
+/* Appel urgent vers un médecin régulateur : rouge, clignotement plus rapide, distinct d'un appel normal. */
+.btn-urgent { background: #c41a1a; color: #fff; font-weight: bold; border-color: #7a0000; }
+.btn-urgent:disabled { background: #d8a8a8; color: #f4eaea; }
+.interphone-bandeau.urgent { background: #ffd6d6; border: 3px solid #c41a1a; }
+.interphone-bandeau.sonne.urgent { background: #c41a1a; color: #fff; border-color: #7a0000; animation: interphone-urgent 0.5s steps(2) infinite; }
+.interphone-bandeau.sonne.urgent .interphone-attente-ligne small { color: #ffe0e0; }
+@keyframes interphone-urgent { 50% { background: #8a0000; } }
+.interphone-attente-ligne.urgent { color: #a00000; }
+.interphone-bandeau.sonne.urgent .interphone-attente-ligne.urgent { color: #fff; }
 
 /* Questions réflexes : première catégorie, en rouge */
 .btn-categorie.categorie-reflexes { color: #a00000; border-color: #a00000; }
@@ -1180,6 +1189,21 @@ body.fenetre-fiche { display: flex; flex-direction: column; height: 100vh; overf
 .interphone-attente { flex-basis: 100%; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
 .interphone-attente-ligne { display: flex; align-items: center; gap: 6px; }
 .interphone-attente-ligne small { color: #666; }
+/* Demande de rappel, conférence, annonce à la salle. */
+.interphone-bandeau.rappel { background: #f3f1ea; border-color: #3a6ea5; }
+.interphone-rappel { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.interphone-rappel > div { flex-basis: 100%; font-weight: bold; }
+.interphone-bandeau.conference { border-color: #1a6a8a; background: #d6eef3; }
+.interphone-ajout { flex-basis: 100%; display: flex; align-items: center; gap: 6px; font-style: italic; }
+.interphone-annonce { padding: 6px; border-top: 2px solid #8a8a8a; display: flex; flex-direction: column; gap: 4px; }
+.interphone-annonce-saisie { display: flex; gap: 6px; }
+.interphone-annonce-saisie input { flex: 1; }
+.interphone-suivi { margin: 0; color: #333; }
+.notif-rappel { border-left-color: #3a6ea5; cursor: pointer; }
+.annonces-salle { position: fixed; top: 110px; left: 50%; transform: translateX(-50%); z-index: 2300; display: flex; flex-direction: column; gap: 8px; width: 560px; }
+.annonce-salle { background: #fff; border: 3px solid #c41a1a; box-shadow: 3px 3px 12px rgba(0,0,0,0.45); padding: 10px 14px; }
+.annonce-entete { background: #c41a1a; color: #fff; font-weight: bold; margin: -10px -14px 8px; padding: 4px 14px; }
+.annonce-texte { font-size: 17px; line-height: 1.5; margin: 0 0 10px; font-weight: bold; }
 /* Bannière du logiciel PARS 15 (écran d'identification, dans le jeu) */
 .logo-connexion small { display: block; font-size: 10px; font-weight: normal; color: #555; letter-spacing: 0.3px; margin-top: 2px; }
 
@@ -1451,15 +1475,12 @@ body.hrp > .barre-titre { display: none; }
   margin: auto -28px 0; display: flex; justify-content: space-between; gap: 12px; padding: 8px 28px 10px;
   font: 400 14px var(--hrp-texte); font-variant-numeric: tabular-nums; color: var(--hrp-discret);
 }
-.maj-accueil {
-  display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 8px 10px 8px 12px;
-  background: var(--hrp-feuille); border-left: 4px solid var(--hrp-marine); font-size: 15px;
-}
-.maj-accueil[hidden] { display: none; }
-.maj-accueil span { flex: 1; }
-.accueil-hrp.avec-maj .pied-accueil { display: none; }
-.accueil-hrp.avec-maj .maj-accueil { margin: auto 0 16px; }
-.accueil-hrp.avec-maj .figure-carte { margin-top: 10px; }
+/* Message de mise à jour, par-dessus l'accueil au lancement */
+.maj-lancement .carte-hrp { width: 440px; }
+.texte-maj { margin: 4px 0 12px; }
+.barre-maj { height: 10px; margin-bottom: 8px; }
+.maj-lancement .boutons-hrp { gap: 8px; }
+.maj-lancement [hidden] { display: none; }
 
 /* Liste des sauvegardes (remplace la carte et les deux actions) */
 .sauvegardes-hrp { display: flex; flex-direction: column; margin-top: 22px; }
