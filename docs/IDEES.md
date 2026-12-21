@@ -84,6 +84,8 @@ nouvelles idées et noter la réaction.
 | Devenir des patients (nouvelles de l'hôpital) | · | ❌ | |
 | Centre antipoison en conférence | 👍 | ◐ | conférence à trois CAP / SP / PN-GN (v1.1), pas de dialogue guidé |
 | Médecin du SMUR qui demande un lit | · | ❌ | |
+| Feu de forêt l'été : VSAV pris par le feu, soutien sanitaire demandé par le COS, appels des riverains | · | ❌ | proposée le 21/12/2026 |
+| Renfort pour relevage ou brancardage (patient lourd, étage sans ascenseur) | · | ❌ | proposée le 21/12/2026 |
 
 ## Appelants
 
@@ -110,6 +112,10 @@ nouvelles idées et noter la réaction.
 | Appelant perdu, repères (PK, borne, clocher) | · | ◐ | lieux en pleine nature |
 | Appel d'un train en marche | · | ❌ | |
 | Appels des autorités pendant un afflux (préfecture, journaliste) | · | ❌ | |
+| Qui garde les enfants ou le chien ? Le patient refuse de partir sans solution | · | ❌ | proposée le 21/12/2026 |
+| Adresses homonymes (même rue dans deux communes, commune oubliée) | · | ❌ | proposée le 21/12/2026 |
+| L'appelant veut emmener le patient lui-même en voiture | · | ❌ | proposée le 21/12/2026 |
+| Un soignant de passage prend le téléphone (bilan technique, parfois faux) | · | ❌ | proposée le 21/12/2026 |
 
 ## Scénarios
 
