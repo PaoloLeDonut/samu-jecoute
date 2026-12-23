@@ -96,6 +96,9 @@ nouvelles idées et noter la réaction.
 | Victime inaccessible : désincarcération, GRIMP ou PGHM avant le soin | · | ❌ | proposée le 21/12/2026 |
 | Appel d'une prison : escorte, extraction, unité sanitaire | 👍 | ✅ | |
 | Renfort pour relevage ou brancardage (patient lourd, étage sans ascenseur) | 👍 | ✅ | Demande d'un ou plusieurs moyens en plus selon le nombre de personnels : ASSU 2, VSAV 3, VLSM 1, VLM 3, « Prévenir SP » 2 (engagement type VTU) |
+| Tour de garde ambulancier : appeler les sociétés une à une, refus, délais | · | ❌ | proposée le 23/12/2026 |
+| Équipe injoignable à la radio (zone blanche des Hauts Cantons) | · | ❌ | proposée le 23/12/2026 |
+| Intoxication collective (repas de mariage, cantine) : beaucoup de malades, sans plan NOVI | · | ❌ | proposée le 23/12/2026 |
 
 ## Appelants
 
@@ -128,6 +131,8 @@ nouvelles idées et noter la réaction.
 | Adresses homonymes (même rue dans deux communes, commune oubliée) | · | ❌ | proposée le 21/12/2026 |
 | L'appelant veut emmener le patient lui-même en voiture | · | ❌ | proposée le 21/12/2026 |
 | Un soignant de passage prend le téléphone (bilan technique, parfois faux) | 👍 | ✅ | Rarement |
+| Plateforme de téléassistance qui appelle (bracelet déclenché, voisin qui a la clé) | · | ❌ | proposée le 23/12/2026 |
+| Appelant qui exige de parler au médecin et refuse de répondre à l'ARM | · | ❌ | proposée le 23/12/2026 |
 
 ## Scénarios
 
@@ -148,6 +153,7 @@ nouvelles idées et noter la réaction.
 | Pics d'appels (Nouvel An, canicule, match) | · | ❌ | proposée 4 fois |
 | Grands événements de l'Hérault avec PMA | · | ◐ | appels de DPS seulement |
 | Pannes de la salle / mode dégradé papier | · | ❌ | proposée 4 fois |
+| Soirée étudiante à Montpellier : jeunes inconscients (GHB), amis qui mentent sur ce qui a été pris | · | ❌ | proposée le 23/12/2026 |
 
 ## Gestes guidés
 

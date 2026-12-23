@@ -83,6 +83,8 @@ function actionMenuDossier(b) {
 // pour qu'un rafraîchissement ne puisse pas avaler le clic.
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('.menu-contexte')) menuContexte.hidden = true;
+  // Seul le clic gauche agit : le clic droit ouvre le menu contextuel.
+  if (e.button !== 0) return;
   const choix = e.target.closest('[data-menu-dossier]');
   if (choix) { if (!choix.disabled) actionMenuDossier(choix); return; }
   if (e.target.closest('.menu-contexte')) return;
